@@ -1,0 +1,10 @@
+{
+  "name": "progress-today",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "npm run build -w memo-pad && npm run build -w progress-pad",
+    "typecheck": "npm run typecheck -w progress-pad && npm run typecheck -w memo-pad"
+  }
+}
