@@ -20,6 +20,12 @@ const nextConfig: NextConfig = {
       path: { browser: "./lib/node-stub.ts" },
     },
   },
+  async redirects() {
+    return [
+      // Memo Pad's own Vercel address has nothing at the root; open the app instead of a 404.
+      { source: "/", destination: "/memo-pad", basePath: false, permanent: false },
+    ];
+  },
   async headers() {
     return [
       // Lets the offline worker cover the home page itself (/memo-pad), not only the pages under it.
