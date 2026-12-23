@@ -9,6 +9,17 @@ if (existsSync(sharedEnv)) {
   process.loadEnvFile(sharedEnv);
 }
 
+// The main site (Progress Pad's Vercel project), where signing in happens. Memo Pad's own Vercel address sends people
+// there. On Vercel it is this deployment's twin: production to production, a branch to the same branch.
+function mainSite(): string {
+  if (process.env.PROGRESS_PAD_ORIGIN) return process.env.PROGRESS_PAD_ORIGIN;
+  if (!process.env.VERCEL) return "http://localhost:3000";
+  const host = process.env.VERCEL_ENV === "production" ? process.env.VERCEL_PROJECT_PRODUCTION_URL : process.env.VERCEL_BRANCH_URL;
+  return host?.startsWith("progress-today-memo-pad")
+    ? `https://${host.replace("progress-today-memo-pad", "progress-today")}`
+    : "https://progress-today.vercel.app";
+}
+
 const nextConfig: NextConfig = {
   basePath: "/memo-pad",
   transpilePackages: ["@progress-today/analytics", "@progress-today/auth"],
@@ -22,8 +33,9 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
-      // Memo Pad's own Vercel address has nothing at the root; open the app instead of a 404.
-      { source: "/", destination: "/memo-pad", basePath: false, permanent: false },
+      // Only reached on Memo Pad's own address: the main site answers these itself.
+      { source: "/", destination: `${mainSite()}/memo-pad`, basePath: false, permanent: false },
+      { source: "/progress-pad/:path*", destination: `${mainSite()}/progress-pad/:path*`, basePath: false, permanent: false },
     ];
   },
   async headers() {
