@@ -24,3 +24,7 @@ export async function signedIn(req: Request) {
 export async function readBody(req: Request): Promise<any> {
   try { return await req.json(); } catch { return {}; }
 }
+
+/** The Anthropic key, tidied after pasting: no spaces, line breaks, quotes or a leading "ANTHROPIC_API_KEY=". */
+export const anthropicKey = () =>
+  (process.env.ANTHROPIC_API_KEY || '').replace(/^\s*ANTHROPIC_API_KEY\s*=\s*/, '').replace(/[\s"']/g, '');

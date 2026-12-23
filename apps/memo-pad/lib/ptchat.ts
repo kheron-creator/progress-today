@@ -75,7 +75,7 @@ async function ask(body) {
   if (!tok) throw new Error('Sign in to talk to PT.');
   const r = await fetch(at('/api/pt'), { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ ...body, pad: { ...snapshot(), ...(body.extra || {}) }, today: localDay(), now: new Date().toLocaleString('en-GB', { weekday: 'long', hour: '2-digit', minute: '2-digit' }) }) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error === 'not_configured' || j.error === 'bad_key' ? 'PT needs the Anthropic key on this deployment.' : j.error === 'busy' ? 'PT is busy. Try again in a moment.' : j.error === 'sign_in' ? 'Sign in to talk to PT.' : 'PT could not answer (' + (j.error || r.status) + ').');
+  if (!r.ok) throw new Error(j.error === 'not_configured' ? 'PT needs the Anthropic key on this deployment.' : j.error === 'bad_key' ? 'Claude turned down PT\'s key. Make a new key and paste it into Vercel again.' : j.error === 'busy' ? 'PT is busy. Try again in a moment.' : j.error === 'sign_in' ? 'Sign in to talk to PT.' : 'PT could not answer (' + (j.error || r.status) + ').');
   return j;
 }
 const filed = items => items.length ? `<div class="ptfiled">${items.map(x => { const k = KIND[x.kind] || [x.kind, 'b']; return `<div class="ptf"><span class="ptchip ${k[1]}">${k[0]}</span><span>${esc(x.text)}</span></div>`; }).join('')}<div class="ptnote">Practice mode: shown here, not saved to your Progress Pad.</div></div>` : '';
@@ -98,6 +98,7 @@ export function ptMount() {
   root.querySelector('[data-memcheck]')?.addEventListener('click', e => { e.stopPropagation(); localStorage.setItem(MEMCHECK, localDay()); memView = false; talk('Let’s do my Memory Box check.'); });
   if (memView) memFilter(root);
   const mf = root.querySelector('.ptmemadd'); if (mf) (mf as El).onsubmit = async e => { e.preventDefault(); e.stopPropagation(); const t = mf.querySelector('input').value.trim(); if (t) { if ((await memSave([t])).length) track('Memo Pad: Added Memory Box Note'); rerender(); } };
+  root.querySelectorAll('[data-pp]').forEach(b => (b as El).onclick = e => { e.preventDefault(); e.stopPropagation(); document.getElementById((b as El).dataset.pp)?.click(); });
   root.querySelector('[data-ptback]')?.addEventListener('click', e => { e.stopPropagation(); stopPt(); goBack(); });
   root.querySelector('[data-new]')?.addEventListener('click', e => { e.stopPropagation(); conv = []; convFresh = true; rerender(); });
   bindGo(root);
@@ -494,7 +495,7 @@ function convPart() {
   const liveHtml = listening ? `<div class="ptu ptlive"><span class="ptsaid">${live ? `${esc(parts.join(' '))} <span class="glow">${esc(last)}</span>` : 'Listening…'}</span></div>` : '';
   const cap = listening ? 'Listening… tap the mic to send' : convBusy ? 'PT is thinking…' : '';
   const touchCap = 'Tap the mic to talk · tap again to send';
-  const box = `<form class="ptconvin"><div class="ptbox"><textarea rows="1" maxlength="3000" placeholder="${list.length ? 'Reply to PT…' : 'Talk to PT…'}" aria-label="Message PT" enterkeyhint="send">${esc(convDraft)}</textarea><div class="ptboxrow"><span class="ptboxcap">${esc(cap)}</span>${SR ? `<button type="button" class="ptring ptmini${listening ? ' on' : ''}" aria-label="Talk to PT"><span class="ptmic">${MIC}</span></button>` : ''}<button type="submit" class="ptsend${convDraft.trim() ? ' has' : ''}" aria-label="Send"${convBusy ? ' disabled' : ''}>${SEND}</button></div></div></form>`;
+  const box = `<form class="ptconvin"><div class="ptbox"><textarea rows="1" maxlength="3000" placeholder="${list.length ? 'Reply to PT…' : 'Talk to PT…'}" aria-label="Message PT" enterkeyhint="send">${esc(convDraft)}</textarea><div class="ptboxrow"><span class="ptboxcap">${esc(cap)}</span>${SR ? `<button type="button" class="ptring ptmini${listening ? ' on' : ''}" aria-label="Talk to PT"><span class="ptmic">${MIC}</span></button>` : ''}<button type="submit" class="ptsend${convDraft.trim() ? ' has' : ''}" aria-label="Send"${convBusy ? ' disabled' : ''}>${SEND}</button></div></div>${listening ? '' : playStrip()}</form>`;
   if (!list.length) {
     const hr = new Date().getHours(), hello = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
     const words = live ? `${esc(parts.join(' '))} <span class="glow">${esc(last)}</span>` : listening ? 'Listening…' : convBusy ? esc(conv?.[0]?.text || '') : '';
@@ -623,18 +624,29 @@ function sidePart(target, greet, compact) {
     ${mini ? miniPart() : `<button type="button" class="ptmopen">💬 Chat with PT here</button>`}
   </div>`;
 }
+// Kheron: a thin player under the reply box (previous, play/pause, next) that drives the main player
+const PREV = '<svg viewBox="0 0 32 32" width="18" height="18" fill="currentColor"><rect x="6" y="7" width="3.4" height="18" rx="1.2"/><path d="M26 7.5v17a1 1 0 0 1-1.5.9L11 16.9a1 1 0 0 1 0-1.8l13.5-8.5a1 1 0 0 1 1.5.9z"/></svg>';
+const NEXT = '<svg viewBox="0 0 32 32" width="18" height="18" fill="currentColor"><rect x="22.6" y="7" width="3.4" height="18" rx="1.2"/><path d="M6 7.5v17a1 1 0 0 0 1.5.9L21 16.9a1 1 0 0 0 0-1.8L7.5 6.6A1 1 0 0 0 6 7.5z"/></svg>';
+export const PP_PLAY = '<svg viewBox="0 0 64 64" width="16" height="16" fill="currentColor"><path d="M18 10 L54 32 L18 54 Z"/></svg>', PP_PAUSE = '<svg viewBox="0 0 64 64" width="16" height="16" fill="currentColor"><path d="M16 10 h10 v44 h-10 Z M38 10 h10 v44 h-10 Z"/></svg>';
+function playStrip() {
+  const a = document.getElementById('audio') as HTMLAudioElement | null, on = a && !a.paused, t = (document.getElementById('ttl')?.textContent || '').trim();
+  return `<div class="ptplay"><span class="ptplayt">${esc(t || 'MemoPad')}</span><button type="button" data-pp="prevCh" aria-label="Previous affirmation">${PREV}</button><button type="button" class="pp${on ? ' on' : ''}" data-pp="play" aria-label="Play or pause">${on ? PP_PAUSE : PP_PLAY}</button><button type="button" data-pp="nextCh" aria-label="Next affirmation">${NEXT}</button></div>`;
+}
 // a little chat under the PT line on every strip tab (Kheron): talk or type, PT answers here and you stay on the tab
 let mini = false;
 function miniPart() {
   const list = conv || [], from = Math.max(0, list.length - 4);
   const shown = list.slice(from).map((m, i) => bubble(m, from + i)).join('');
   const box = `<form class="ptconvin"><textarea rows="1" maxlength="3000" placeholder="${list.length ? 'Reply to PT…' : 'Type to PT…'}" aria-label="Message PT" enterkeyhint="send">${esc(convDraft)}</textarea><button type="submit" class="ptsend" aria-label="Send"${convBusy ? ' disabled' : ''}>${SEND}</button></form>`;
-  return `<div class="ptminic">${from > 0 ? `<button type="button" class="ptcont ptmore">See the whole chat (${list.length}) ›</button>` : ''}<div class="ptthread" aria-live="polite">${shown}${convBusy ? '<div class="ptp"><span class="ptav">PT</span><div class="ptdots"><i></i><i></i><i></i></div></div>' : ''}</div>${box}
+  // Kheron: a fold button and a ↓ that jumps to the reply box, so the tab underneath is never far away
+  const top = `<div class="ptmtop"><button type="button" class="ptmclose" aria-label="Fold the chat away">▴ Fold chat</button>${list.length > 1 ? '<button type="button" class="ptmdown" aria-label="Jump to the newest message">↓ Latest</button>' : ''}</div>`;
+  return `<div class="ptminic">${top}${from > 0 ? `<button type="button" class="ptcont ptmore">See the whole chat (${list.length}) ›</button>` : ''}<div class="ptthread" aria-live="polite">${shown}${convBusy ? '<div class="ptp"><span class="ptav">PT</span><div class="ptdots"><i></i><i></i><i></i></div></div>' : ''}</div>${box}
     <div class="ptmrow"><button type="button" class="ptmclose">Close chat</button><button type="button" class="ptcont">Open full chat ›</button></div></div>`;
 }
 function bindMini(root) {
   root.querySelector('.ptmopen')?.addEventListener('click', e => { e.stopPropagation(); mini = true; if (conv == null) loadConv(); rerender(); setTimeout(() => (document.querySelector('#padList .ptminic textarea') as El)?.focus(), 30); });
-  root.querySelector('.ptmclose')?.addEventListener('click', e => { e.stopPropagation(); mini = false; rerender(); });
+  root.querySelectorAll('.ptmclose').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); mini = false; rerender(); }));
+  root.querySelector('.ptmdown')?.addEventListener('click', e => { e.stopPropagation(); root.querySelector('.ptminic .ptconvin')?.scrollIntoView({ block: 'end', behavior: 'smooth' }); });
   const f = root.querySelector('.ptminic .ptconvin'); if (f) {
     const ta = f.querySelector('textarea'), grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 120) + 'px'; }; grow();
     if (!f.dataset.bound) {
@@ -812,6 +824,8 @@ async function send(text) {
 // open the little chat from anywhere (the PT logo on Sprints)
 export function ptMiniOpen() { mini = true; if (conv == null) loadConv(); rerender(); setTimeout(() => (document.querySelector('#padList .ptminic textarea') as El)?.focus(), 30); }
 export function ptMiniOn() { return mini; }
+// moving to another tab folds the little chat, so the tab's own lists come first (Kheron)
+export function ptMiniFold() { if (!convBusy) mini = false; }
 export function stopPt() { stopRec(); if (chatRec) try { chatRec.stop(); } catch {} }
 // "Plan your day with PT": jump into the PT chat and let PT lead three short questions.
 export function ptPlan(text) { stopRec(); openPt(); talk(text); }

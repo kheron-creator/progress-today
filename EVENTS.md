@@ -177,7 +177,7 @@ The full list is in [`apps/memo-pad/lib/analytics.ts`](apps/memo-pad/lib/analyti
 | `Added Memory Box Note` / `Deleted Memory Box Note` | You add or remove something PT remembers | — |
 | `Got Sprint Ideas From PT` / `Deleted Sprint Idea` | PT turns the Mind Sweep into sprint ideas; you remove one | `count` (ideas only) |
 | `Started Sprint` / `Finished Sprint` | Micro sprint started or finished | `step_count`, `via` (started only) |
-| `Updated Sprint` | Sprint steps, dates, order, name or pin changed | `change` |
+| `Updated Sprint` | Sprint steps, dates, order, name or pin changed, or the sprints put in a new order | `change` |
 | `Completed Sprint Step` / `Reopened Sprint Step` | Sprint step ticked or unticked | — |
 
 ---

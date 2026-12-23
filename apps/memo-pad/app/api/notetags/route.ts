@@ -2,7 +2,7 @@
 // Claude gives each one to three short tags, reusing the person's existing tags where they fit.
 // Signed-in users only. Needs ANTHROPIC_API_KEY (already set for PT).
 import Anthropic from '@anthropic-ai/sdk';
-import { fromOurSite, json, readBody, signedIn } from '@/lib/server/request';
+import { anthropicKey, fromOurSite, json, readBody, signedIn } from '@/lib/server/request';
 export const maxDuration = 60;
 
 const s = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -21,7 +21,7 @@ export async function POST(req: Request) {
   if (!notes) return json(200, { notes: [] });
   const known = [...new Set((Array.isArray(b?.known) ? b.known : []).map(tagClean).filter(Boolean))].slice(0, 80);
   try {
-    const client = new Anthropic();
+    const client = new Anthropic({ apiKey: anthropicKey() });
     const msg = await client.beta.messages.create({
       model: 'claude-opus-5-5',
       max_tokens: 2000,

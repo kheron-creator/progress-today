@@ -4,7 +4,7 @@
 // mode 'titles' plans the chapter titles first; mode 'intro' writes the spoken introduction from the basic template
 // ("Thank you for pressing play, let's make progress today." + title, short intro, benefits), or in the person's own way (introHow).
 import Anthropic from '@anthropic-ai/sdk';
-import { fromOurSite, json, readBody, signedIn } from '@/lib/server/request';
+import { anthropicKey, fromOurSite, json, readBody, signedIn } from '@/lib/server/request';
 export const maxDuration = 90;
 
 const s = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -74,7 +74,7 @@ End there: the affirmations start straight after, so no "let's begin", no breath
   ].filter(Boolean).join('\n');
 
   try {
-    const client = new Anthropic();
+    const client = new Anthropic({ apiKey: anthropicKey() });
     const msg = await client.beta.messages.create({
       model: 'claude-opus-5-5',
       max_tokens: 8000,

@@ -134,7 +134,9 @@ export function startAnalytics(pageKey: MemoPadPageKey) {
     app: 'Memo Pad',
     debug: process.env.NODE_ENV === 'development',
   });
-  track(`Memo Pad: Viewed ${page} Page`, { path: location.pathname });
+  // The Pad in the side window is this same page inside itself (?embed=1), so it isn't a second page view.
+  const inSideWindow = window.parent !== window && new URLSearchParams(location.search).has('embed');
+  if (!inSideWindow) track(`Memo Pad: Viewed ${page} Page`, { path: location.pathname });
   document.addEventListener('click', e => {
     const what = e.target instanceof Element ? clickName(e.target, page) : null;
     if (what) track(`Memo Pad: Clicked ${what}`, { page });

@@ -7,9 +7,17 @@ import { browserCookies, SUPABASE_URL_FALLBACK } from '@progress-today/auth';
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL || SUPABASE_URL_FALLBACK;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhpd2dheXduZnh6ZXB0Zmx4cnNpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODc3NDQyNDcsImV4cCI6MjEwMzMyMDI0N30.Kce8oAmx7SSkoytOuGZTaD8jDc84bM2yQ5rqUuw3hxw';
 export const configured = !!(url && key);
+// a saved change (anything but a read) is told to other MemoPad windows, e.g. the Pad open in the side window, so they refresh
+const padBc = typeof BroadcastChannel === 'function' ? new BroadcastChannel('mp-pad') : null;
+async function tellWrites(input: RequestInfo | URL, init?: RequestInit) {
+  const r = await fetch(input, init), m = (init?.method || 'GET').toUpperCase();
+  if (padBc && r.ok && m !== 'GET' && m !== 'HEAD' && String((input as Request)?.url || input).includes('/rest/v1/')) { try { padBc.postMessage({ write: Date.now() }); } catch {} }
+  return r;
+}
+export const onOtherWindowWrite = (f: () => void) => padBc?.addEventListener('message', e => { if (e.data?.write) f(); });
 export const supabase = configured
   ? // The session lives in cookies shared with Progress Pad, so one sign-in covers both apps.
-    createBrowserClient(url, key, { cookies: browserCookies })
+    createBrowserClient(url, key, { cookies: browserCookies, global: { fetch: tellWrites } })
   : null;
 
 export const BUCKET = 'memopad-audio';
