@@ -1,5 +1,5 @@
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 
 import { cn } from "@/lib/utils/cn";
 
@@ -166,7 +166,7 @@ export function Button({
   );
 
   if ("href" in props && props.href) {
-    const { href, ...linkProps } = props;
+    const { href, ...linkProps } = props as ButtonAsLinkProps;
 
     if (isDisabled) {
       return (

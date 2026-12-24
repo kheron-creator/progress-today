@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/navigation";
 
 import { useSessionStore } from "@/components/app/session-store-provider";
 import { Button } from "@/components/ui/button";

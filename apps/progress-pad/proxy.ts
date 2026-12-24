@@ -5,8 +5,10 @@ export async function proxy(request: NextRequest) {
   return await updateSession(request);
 }
 
+// Progress Pad's pages only. Memo Pad checks the session itself, in the browser and in its server functions.
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|mcp$|\\.well-known/|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/progress-pad",
+    "/progress-pad/((?!favicon.ico|mcp$|\\.well-known/|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

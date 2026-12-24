@@ -1,0 +1,13 @@
+{
+  // Everything except Memo Pad's own code is checked strictly. "npm run typecheck" runs this after the main check.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "tsBuildInfoFile": "./tsconfig.strict.tsbuildinfo"
+  },
+  "include": ["next-env.d.ts", "*.ts", "app/progress-pad/**/*", "components/**/*", "lib/**/*"],
+  "exclude": ["node_modules", "app/memo-pad", "memo-pad"]
+}

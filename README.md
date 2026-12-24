@@ -2,13 +2,18 @@
 
 Progress Pad and Memo Pad in one project, on one site, with one sign-in.
 
-| Path | App | Built with |
-|---|---|---|
-| `/progress-pad` | `apps/progress-pad` | Next.js + TypeScript |
-| `/memo-pad` | `apps/memo-pad` | Next.js + TypeScript |
-| — | `packages/auth` | Shared sign-in (Supabase session cookies, "Remember me") |
+It is one Next.js + TypeScript app in `apps/progress-pad` (the folder keeps that name because Vercel points to it).
 
-Both apps use the same Supabase project. The session is kept in cookies on the same origin, so signing in once covers both. Memo Pad has no login screen of its own: it sends you to `/progress-pad/login?return=memo-pad`, which brings you back after you sign in.
+| Path | Pages | Code |
+|---|---|---|
+| `/progress-pad` | `app/progress-pad` | `components`, `lib`, `styles` |
+| `/memo-pad` | `app/memo-pad` | `memo-pad` (see its [README](apps/progress-pad/memo-pad/README.md)) |
+
+Shared code is in `packages/auth` (sign-in, "Remember me") and `packages/analytics` (Mixpanel events).
+
+Both use the same Supabase project. The session is kept in cookies, so signing in once covers both. Memo Pad has no login screen of its own: it sends you to `/progress-pad/login?return=memo-pad`, which brings you back after you sign in.
+
+In Progress Pad's code, write links without the `/progress-pad` in front (`/home`), and use `@/components/ui/link`, `@/lib/navigation` and `@/lib/redirect` instead of Next's own versions: they add it.
 
 ## Run locally
 
@@ -17,9 +22,9 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. Progress Pad serves `/progress-pad` and passes `/memo-pad` through to Memo Pad's own server on port 5173.
+Open http://localhost:3000.
 
-Environment variables live in `apps/progress-pad/.env.local` (see its `.env.example`); Memo Pad reads the same file. Memo Pad's server functions (`app/api/`) also need `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY` and `YOUTUBE_API_KEY` there; without them those features answer "not configured".
+Environment variables live in `apps/progress-pad/.env.local` (see its `.env.example`). Memo Pad's server functions also need `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY` and `YOUTUBE_API_KEY` there; without them those features answer "not configured".
 
 ```bash
 npm run typecheck
@@ -28,9 +33,6 @@ npm run build
 
 ## Deploying (Vercel)
 
-Two Vercel projects, one domain (Next.js multi-zones):
-
-1. **memo-pad**: root directory `apps/memo-pad`, framework Next.js. Set the Supabase variables, the Mixpanel token and the API keys above.
-2. **progress-pad**: root directory `apps/progress-pad`, framework Next.js. Set the Supabase variables and `MEMO_PAD_ORIGIN` to the memo-pad project's URL. Attach the custom domain here.
+One Vercel project, with root directory `apps/progress-pad` and framework Next.js. The `production` branch is the live site; `staging` is the preview site. Set every variable from `.env.example` for both Production and Preview, using the matching Supabase branch for each.
 
 In Supabase → Authentication → URL Configuration, add `https://<domain>/progress-pad/auth/callback` to the redirect URLs.

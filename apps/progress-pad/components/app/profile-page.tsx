@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type ChangeEvent, type SubmitEvent } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/navigation";
 
 import { AvatarCropDialog } from "@/components/app/avatar-crop-dialog";
 import { useSetCheckIn } from "@/components/app/current-user-provider";

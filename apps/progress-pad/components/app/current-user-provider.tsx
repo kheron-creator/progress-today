@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/navigation";
 
 import type { CurrentUser } from "@/lib/auth/user";
 import { clearRememberPreference } from "@/lib/auth/remember";

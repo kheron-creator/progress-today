@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Memo Pad updates the page directly instead of through React, so these rules don't fit it.
+    "memo-pad/**",
+    "app/memo-pad/**",
+    "public/**",
   ]),
 ]);
 

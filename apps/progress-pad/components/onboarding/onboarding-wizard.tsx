@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { openPage, useRouter } from "@/lib/navigation";
 
 import { Button } from "@/components/ui/button";
 import { ChevronLeftIcon, ChevronRightIcon } from "@/components/ui/icon";
@@ -105,8 +105,7 @@ export function OnboardingWizard({ step, initialDraft }: OnboardingWizardProps) 
 
     try {
       await persist(draft, true);
-      router.replace("/home");
-      router.refresh();
+      openPage("/home", { replace: true });
     } catch {
       setError("Could not finish onboarding. Please try again.");
       setPending(false);
