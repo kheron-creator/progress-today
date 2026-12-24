@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import Link from "@/components/ui/link";
+import { usePathname } from "@/lib/navigation";
 
 import { Avatar } from "@/components/ui/avatar";
 import { isoDate } from "@/components/ui/calendar-strip";

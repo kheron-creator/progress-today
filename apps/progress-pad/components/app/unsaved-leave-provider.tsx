@@ -10,7 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/navigation";
 
 import { Dialog, DialogConfirmActions } from "@/components/ui/dialog";
 import { stripBasePath, withBasePath } from "@/lib/base-path";
@@ -134,7 +134,7 @@ export function UnsavedLeaveProvider({ children }: { children: ReactNode }) {
             return;
           }
 
-          // Memo Pad is a separate app: load it as a page, without the browser asking a second time.
+          // Memo Pad has its own page shell: load it as a page, without the browser asking a second time.
           guardRef.current = EMPTY_GUARD;
           window.location.assign(href);
         },

@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/navigation";
 
 import { Button } from "@/components/ui/button";
 import { SearchIcon, SparkleIcon } from "@/components/ui/icon";

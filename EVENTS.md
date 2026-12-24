@@ -17,7 +17,7 @@ Every event reads as a sentence about what the person did:
 - Every event has an `App` property (`Progress Pad` / `Memo Pad`). Click events also have `page`, the page the click happened on.
 - **Who:** people are identified by their Supabase user ID in both apps, so one person is one Mixpanel user. Before sign-in, events go to an anonymous `$device:` ID, which Mixpanel merges into the user when they sign in (the `Identify` event).
 - **Privacy:** events never include what people write, such as titles, notes, journal text, memo names or affirmations. IP addresses aren't stored, so City and Country show "(not set)".
-- **Source of truth:** [`packages/analytics/src/events.ts`](packages/analytics/src/events.ts) for names and properties. Progress Pad click names are in `data-track="…"` attributes. Memo Pad click names are in [`apps/memo-pad/lib/analytics.ts`](apps/memo-pad/lib/analytics.ts).
+- **Source of truth:** [`packages/analytics/src/events.ts`](packages/analytics/src/events.ts) for names and properties. Progress Pad click names are in `data-track="…"` attributes. Memo Pad click names are in [`apps/progress-pad/memo-pad/lib/analytics.ts`](apps/progress-pad/memo-pad/lib/analytics.ts).
 
 ---
 
@@ -118,7 +118,7 @@ Every event reads as a sentence about what the person did:
 | Play | `Clicked Read It in This Voice`, `Clicked Open in Reader`, `Clicked Save as MP3 Button`, `Clicked Save as Video Button`, `Clicked Load YouTube Beat` |
 | Create | `Clicked Start Recording Button`, `Clicked Write for Me Button`, `Clicked Play Now Button`, `Clicked Make My Beat Button`, `Clicked Send Beat to MemoPad`, `Clicked Make My Track Button`, `Clicked Send to MemoPad`, `Clicked Download MP3 Button` |
 
-The full list is in [`apps/memo-pad/lib/analytics.ts`](apps/memo-pad/lib/analytics.ts). Every click event carries `page`.
+The full list is in [`apps/progress-pad/memo-pad/lib/analytics.ts`](apps/progress-pad/memo-pad/lib/analytics.ts). Every click event carries `page`.
 
 ### Not tracked on purpose (to stay inside Mixpanel's free 1M events a month)
 - **Player controls:** play/pause, back/forward 15s, previous/next affirmation, on every page. The Voice / Beat switch and the beat's own buttons too.

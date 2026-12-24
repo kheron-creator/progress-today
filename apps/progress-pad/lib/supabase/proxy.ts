@@ -10,7 +10,7 @@ import {
   REMEMBER_COOKIE,
   withoutCookieLifetime,
 } from "@/lib/auth/remember";
-import { MEMO_PAD_PATH } from "@/lib/base-path";
+import { MEMO_PAD_PATH, stripBasePath, withBasePath } from "@/lib/base-path";
 
 const recoveryAllowedPaths = new Set(["/reset-password", "/password-reset-success"]);
 
@@ -49,7 +49,8 @@ function isRecoveryPath(pathname: string) {
 export async function updateSession(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  const pathname = request.nextUrl.pathname;
+  // Without the base path, like every path in this file.
+  const pathname = stripBasePath(request.nextUrl.pathname) ?? request.nextUrl.pathname;
   const secure = request.nextUrl.protocol === "https:";
 
   if (!url || !key) {
@@ -138,7 +139,7 @@ export async function updateSession(request: NextRequest) {
 
   if (isSignedIn && oauthReturn && oauthResumePaths.has(pathname)) {
     const consentUrl = request.nextUrl.clone();
-    consentUrl.pathname = OAUTH_CONSENT_PATH;
+    consentUrl.pathname = withBasePath(OAUTH_CONSENT_PATH);
     consentUrl.search = oauthReturn.startsWith("?") ? oauthReturn : "";
     const response = NextResponse.redirect(consentUrl);
     copySetCookies(supabaseResponse, response);
@@ -162,7 +163,6 @@ export async function updateSession(request: NextRequest) {
 
   if (isSignedIn && (wantsMemoPad || (pathname === "/home" && request.cookies.get(MEMO_RETURN_COOKIE)?.value === "1"))) {
     const memoUrl = request.nextUrl.clone();
-    memoUrl.basePath = "";
     memoUrl.pathname = MEMO_PAD_PATH;
     memoUrl.search = "";
     const response = NextResponse.redirect(memoUrl);
@@ -198,7 +198,7 @@ export async function updateSession(request: NextRequest) {
 
 function redirectToPath(request: NextRequest, path: string) {
   const url = request.nextUrl.clone();
-  url.pathname = path;
+  url.pathname = withBasePath(path);
   url.search = "";
   return NextResponse.redirect(url);
 }

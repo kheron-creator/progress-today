@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "@/lib/navigation";
 
 import { DateNavigator } from "@/components/ui/date-navigator";
 import { isoDate } from "@/components/ui/calendar-strip";

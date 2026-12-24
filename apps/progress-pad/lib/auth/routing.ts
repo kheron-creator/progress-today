@@ -1,7 +1,7 @@
 import "server-only";
 
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { redirect } from "@/lib/redirect";
 
 import { appPathForComplete } from "@/lib/auth/paths";
 import { GATE_COOKIE, RECOVERY_COOKIE, REDIRECTED_SEARCH } from "@/lib/auth/remember";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/navigation";
 
 import { clearRememberPreference } from "@/lib/auth/remember";
 import { createClient } from "@/lib/supabase/client";

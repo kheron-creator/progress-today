@@ -1,7 +1,7 @@
 "use client";
 
 import type { ProgressPadPage } from "@progress-today/analytics";
-import { usePathname } from "next/navigation";
+import { usePathname } from "@/lib/navigation";
 import { useEffect, useRef } from "react";
 
 import { identifyUser, PROGRESS_PAD_PAGES, resetAnalytics, startAnalytics, track } from "@/lib/analytics";

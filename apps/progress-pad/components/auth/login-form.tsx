@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { useState, type ChangeEvent, type MouseEvent, type SubmitEvent } from "react";
-import { useRouter } from "next/navigation";
+import { openPage } from "@/lib/navigation";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -37,7 +37,6 @@ type LoginFormProps = {
 };
 
 export function LoginForm({ errorMessage }: LoginFormProps) {
-  const router = useRouter();
   const [pending, setPending] = useState(false);
   const [oauthPending, setOauthPending] = useState(false);
   const [formError, setFormError] = useState<string | undefined>(errorMessage);
@@ -92,8 +91,7 @@ export function LoginForm({ errorMessage }: LoginFormProps) {
 
       track("Progress Pad: Signed In", { method: "password", remember_me: remember });
       const destination = await loadAppPath(supabase);
-      router.push(destination);
-      router.refresh();
+      openPage(destination);
     } catch {
       setFormError("Something went wrong. Please try again.");
     } finally {

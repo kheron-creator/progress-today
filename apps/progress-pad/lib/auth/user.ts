@@ -1,7 +1,7 @@
 import "server-only";
 
 import { cache } from "react";
-import { redirect } from "next/navigation";
+import { redirect } from "@/lib/redirect";
 import type { User } from "@supabase/supabase-js";
 
 import { loadOnboarding } from "@/lib/onboarding/store";

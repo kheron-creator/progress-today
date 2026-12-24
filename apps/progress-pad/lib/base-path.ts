@@ -1,19 +1,26 @@
 import { MEMO_PAD_PATH, PROGRESS_PAD_PATH } from "@progress-today/auth";
 
-/** Progress Pad is served under this path on the combined Progress Today site. */
+/** Progress Pad's pages live under this path (app/progress-pad). */
 export const BASE_PATH = PROGRESS_PAD_PATH;
 
-/** Memo Pad lives beside Progress Pad on the same origin. */
+/** Memo Pad's pages live under this path (app/memo-pad). */
 export { MEMO_PAD_PATH };
 
-/** Prefixes a root path (like "/brand/logo.png") with the base path, for anything Next does not prefix itself. */
+/**
+ * Puts the base path in front of a Progress Pad path ("/home" → "/progress-pad/home", "/" → "/progress-pad").
+ * Anything else, like "#section" or a full web address, is left as it is.
+ */
 export function withBasePath(path: string) {
-  return `${BASE_PATH}${path}`;
+  if (!path.startsWith("/") || path.startsWith("//")) {
+    return path;
+  }
+
+  return `${BASE_PATH}${path.replace(/^\/(?=$|[?#])/, "")}`;
 }
 
 /**
- * The path as Next's router wants it, without the base path ("/progress-pad/home" → "/home").
- * Null when the path is outside Progress Pad (like "/memo-pad/"), which the router can't open.
+ * The path without the base path, as Progress Pad's own code writes it ("/progress-pad/home" → "/home").
+ * Null when the path is outside Progress Pad (like "/memo-pad/"), which is a different app.
  */
 export function stripBasePath(path: string) {
   if (!path.startsWith(BASE_PATH)) {
