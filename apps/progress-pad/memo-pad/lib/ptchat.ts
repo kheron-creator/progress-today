@@ -75,7 +75,7 @@ async function ask(body) {
   if (!tok) throw new Error('Sign in to talk to PT.');
   const r = await fetch(at('/api/pt'), { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ ...body, pad: { ...snapshot(), ...(body.extra || {}) }, today: localDay(), now: new Date().toLocaleString('en-GB', { weekday: 'long', hour: '2-digit', minute: '2-digit' }) }) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error === 'not_configured' ? 'PT needs the Anthropic key on this deployment.' : j.error === 'bad_key' ? 'Claude turned down PT\'s key. Make a new key and paste it into Vercel again.' : j.error === 'busy' ? 'PT is busy. Try again in a moment.' : j.error === 'sign_in' ? 'Sign in to talk to PT.' : 'PT could not answer (' + (j.error || r.status) + ').');
+  if (!r.ok) throw new Error(j.error === 'not_configured' ? 'PT needs the Anthropic key on this deployment.' : j.error === 'bad_key' ? 'Claude turned down PT\'s key. Make a new key and paste it into Vercel again.' : j.error === 'busy' ? 'PT is busy. Try again in a moment.' : j.error === 'sign_in' ? 'Sign in to talk to PT.' : j.error === 'cut_off' || j.error === 'failed' || r.status === 504 ? 'PT lost its thread on that one. Try again, or ask for something shorter.' : 'PT could not answer (' + (j.error || r.status) + ').');
   return j;
 }
 const filed = items => items.length ? `<div class="ptfiled">${items.map(x => { const k = KIND[x.kind] || [x.kind, 'b']; return `<div class="ptf"><span class="ptchip ${k[1]}">${k[0]}</span><span>${esc(x.text)}</span></div>`; }).join('')}<div class="ptnote">Practice mode: shown here, not saved to your Progress Pad.</div></div>` : '';
@@ -102,7 +102,7 @@ export function ptMount() {
   root.querySelector('[data-ptback]')?.addEventListener('click', e => { e.stopPropagation(); stopPt(); goBack(); });
   root.querySelector('[data-new]')?.addEventListener('click', e => { e.stopPropagation(); conv = []; convFresh = true; rerender(); });
   bindGo(root);
-  if (!hist) bindConv(root);
+  if (!hist) bindConv(root); else jumpCheck();
 }
 
 // ---------- PT memory: short notes PT keeps about you (preferences, routines, people), read every talk (memopad_pt_memory) ----------
@@ -122,6 +122,8 @@ async function memSave(notes) {
   mem = [...r.data, ...mem]; autoTag(); return r.data;
 }
 async function memForget(id) { const r = await supabase.from('memopad_pt_memory').delete().eq('id', id); if (r.error) toast('Could not forget that: ' + r.error.message, true); else mem = (mem || []).filter(x => x.id !== id); return !r.error; }
+// sounds like something to do (not a fact about them): need to, have to, must, ASAP, remind me…
+const looksTodo = t => /\b(need|must|ought)\s+to\b|\b(i|we)\s*(really\s+|still\s+|also\s+)?(have|got|should)\s+to\b|\b(asap|urgent(ly)?|by (today|tonight|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|end of (the )?(day|week)))\b|\b(remind me|don'?t (let me )?forget|to-?do)\b|^\s*(call|email|send|share|book|pay|buy|ring|text|message|follow up|chase|finish|sort|fix|reply)\b/i.test(t);
 const isHeld = x => String(x?.note || x || '').startsWith('⏳ ');
 // Memory Box tags: each note starts with "#tag " (PT adds it; older or typed notes get tagged automatically in the background)
 const TAGS = { goals: 'Goals', routine: 'Routine', helps: 'What helps', blocks: 'What gets in the way', people: 'People', projects: 'Projects', promises: 'Promises', style: 'Coaching style', permissions: 'Permissions', faith: 'Faith', wins: 'Wins', other: 'Other' };
@@ -216,7 +218,7 @@ function histPart() {
   if (hist.day) {
     const rows = hist.rows;
     return `<div class="ptthread pthist">${rows == null ? '<div class="pempty">Loading…</div>' : rows.length ? rows.map(r => `<div class="ptu">${esc(r.said)}<small>${new Date(r.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</small></div>
-        <div class="ptp"><span class="ptav">PT</span><div class="ptpb">${r.reply ? `<div class="ptpt ptfmt">${fmtReply(r.reply)}</div>` : ''}${(r.items || []).length ? `<div class="ptfiled">${r.items.map(chipRow).join('')}</div>` : ''}</div></div>`).join('') : `<div class="pempty">${esc(hist.err || 'Nothing on this day.')}</div>`}</div>`;
+        <div class="ptp"><span class="ptav">PT</span><div class="ptpb">${r.reply ? `<div class="ptpt ptfmt">${fmtReply(r.reply)}</div>` : ''}${(r.items || []).length ? `<div class="ptfiled">${filedRows(r.items)}</div>` : ''}</div></div>`).join('') : `<div class="pempty">${esc(hist.err || 'Nothing on this day.')}</div>`}</div>`;
   }
   const days = hist.days;
   return `<div class="pthist">${hist.loading ? '<div class="pempty">Loading…</div>' : hist.err ? `<div class="pempty">${esc(hist.err)}</div>` : days.length ? `<div class="ptdays">${days.map(d => `<button type="button" class="ptday" data-hist="${d.day}"><b>${esc(dayName(d.day))}</b><span>${esc(d.first.slice(0, 90))}</span><em>${d.n} ${d.n === 1 ? 'talk' : 'talks'}</em></button>`).join('')}</div>` : '<div class="pempty">No threads yet. Talk to PT and each day becomes a thread here.</div>'}`;
@@ -343,6 +345,13 @@ async function doActions(acts) {
           const r = await supabase.from('mind_sweep_items').update({ on_date: day, updated_at: new Date().toISOString() }).eq('id', x.id).eq('user_id', u); if (r.error) throw r.error; a.name = x.title; track('Memo Pad: Moved Mind Sweep Item', { count: 1, via: 'pt' });
         }
         done.push({ kind: 'sweep', text: `${a.name} · ${dayWord(day, today)}`, ...(a.ref ? { ref: a.ref, raw: String(a.name) } : {}) });
+      } else if (a.type === 'sort_sweep') {
+        // Eisenhower box for an open to-do; "drop" only moves it to the Drop box, nothing is deleted
+        const q = QUADS.find(y => y[0] === norm(a.text)), k = norm(a.name); if (!q || !k) continue;
+        const open = (getPad()?.sweep || []).filter(y => y.status === 'todo'), x = open.find(y => norm(y.title) === k) || open.find(y => norm(y.title).includes(k) || k.includes(norm(y.title))); if (!x) continue;
+        const r = await supabase.from('mind_sweep_items').update({ priority: q[0], updated_at: new Date().toISOString() }).eq('id', x.id).eq('user_id', u); if (r.error) throw r.error;
+        track('Memo Pad: Sorted Mind Sweep Item', { box: q[0], via: 'pt' });
+        done.push({ kind: 'sweep', text: `${x.title} · ${q[1]}` });
       } else if (a.type === 'add_note') {
         const title = String(a.name).slice(0, 200), body = String(a.text || '').trim();
         const r = await supabase.from('memopad_notes').insert({ user_id: u, title, body: body && norm(body) !== norm(title) ? body : null }).select('id').single(); if (r.error) throw r.error;
@@ -371,6 +380,11 @@ async function doActions(acts) {
         done.push({ kind: 'sprint', text: `${d.name}: ${t}` });
       } else if (a.type === 'hold') {
         const t = String(a.text || a.name).trim(); if (!t) continue;
+        // a to-do is never held (Kheron 2026-12-24): "I need to … ASAP" goes straight on today's To-do list
+        if (looksTodo(t)) {
+          const r = await supabase.from('mind_sweep_items').insert({ user_id: u, on_date: today, title: t.slice(0, 500), status: 'todo' }).select('id').single(); if (r.error) throw r.error; track('Memo Pad: Added Mind Sweep Item', { via: 'pt' });
+          done.push({ kind: 'sweep', text: `${t} · today`, ref: { t: 'mind_sweep_items', id: r.data.id }, raw: t }); continue;
+        }
         const saved = await memSave(['⏳ ' + t.slice(0, 196)]); if (saved.length) done.push({ kind: 'memory', text: 'Kept to check: ' + t.slice(0, 80), ref: { t: 'memopad_pt_memory', id: saved[0].id } });
       } else if (a.type === 'forget') {
         const M = await memLoad(), k = norm(bodyOf(a.name)), x = M.find(y => norm(bodyOf(y.note)) === k) || M.find(y => norm(bodyOf(y.note)).includes(k) || k.includes(norm(bodyOf(y.note)))); if (!x || !k) continue;
@@ -391,6 +405,47 @@ async function doActions(acts) {
   }
   if (done.length) reload();
   return done;
+}
+// What PT notices by itself (Kheron 2026-12-24), no setup needed: to-dos stuck for two weeks, pillar drops of 3+ points with
+// what was written around them, and your own anchors, so PT can hand your words back at the right moment.
+const STUCK_DAYS = 14, STUCK_KEY = 'pt_stuck_asked';
+const stuckAsked = () => { try { return JSON.parse(localStorage.getItem(STUCK_KEY) || '{}') || {}; } catch { return {}; } };
+function stuckTodos() {
+  const today = localDay(), before = addDays(today, -STUCK_DAYS), week = addDays(today, -7), asked = stuckAsked();
+  return (getPad()?.sweep || []).filter(x => x.status === 'todo' && x.on_date && String(x.on_date).slice(0, 10) <= before && x.priority !== 'drop' && !(asked[x.id] > week))
+    .sort((a, b) => (a.on_date < b.on_date ? -1 : 1)).slice(0, 5);
+}
+// once PT has asked about a stuck to-do, it leaves that one alone for a week
+function markStuck(list, reply) {
+  const r = norm(reply), hit = list.filter(x => { const k = norm(x.title).split(' ').slice(0, 4).join(' '); return k && r.includes(k); }); if (!hit.length) return;
+  const today = localDay(), week = addDays(today, -7), keep = Object.fromEntries(Object.entries(stuckAsked()).filter(([, d]) => d > week));
+  hit.forEach(x => { keep[x.id] = today; }); try { localStorage.setItem(STUCK_KEY, JSON.stringify(keep)); } catch {}
+}
+// falls of 3+ points between ratings at most three days apart, newest first
+export function pillarDrops(rows) {
+  const by = {}; rows.forEach(r => { (by[r.pillar_id] ||= []).push(r); });
+  return Object.entries(by).flatMap(([p, l]: [string, any[]]) => {
+    l.sort((a, b) => (a.on_date < b.on_date ? -1 : 1));
+    return l.slice(1).map((x, i) => ({ p, day: x.on_date, was: l[i].rating, now: x.rating, gap: (+new Date(x.on_date) - +new Date(l[i].on_date)) / 864e5 })).filter(x => x.was - x.now >= 3 && x.gap <= 3);
+  }).sort((a, b) => (a.day < b.day ? 1 : -1));
+}
+let seenC = null, seenAt = 0;
+async function noticed() {
+  if (seenC && Date.now() - seenAt < 3e5) return seenC;
+  const from = addDays(localDay(), -42);
+  const [pi, an] = await Promise.all([
+    supabase.from('pillar_entries').select('on_date,pillar_id,rating').gte('on_date', from).lte('on_date', localDay()).limit(400),
+    supabase.from('writing_entries').select('title,notes').eq('kind', 'reflections').or('title.ilike."%anchor:%",notes.ilike."%anchor:%"').order('on_date', { ascending: false }).limit(12),
+  ]);
+  const drops = pillarDrops((pi.data || []).filter(x => x.rating)).slice(0, 6);
+  const days = [...new Set(drops.flatMap(x => [x.day, addDays(x.day, -1)]))];
+  const w = days.length ? await supabase.from('writing_entries').select('on_date,kind,title,notes').in('on_date', days).in('kind', ['journal', 'reflections', 'done']).limit(200) : { data: [] };
+  const around = d => (w.data || []).filter(x => x.on_date === d && !/^(Trigger · )?MemoPad$/.test(x.notes || '')).sort((a, b) => +(a.kind === 'done') - +(b.kind === 'done')).slice(0, 4).map(x => String(x.title).slice(0, 90));
+  seenC = {
+    drops: drops.map(x => ({ pillar: x.p, day: x.day, from: x.was, to: x.now, day_before: around(addDays(x.day, -1)), that_day: around(x.day) })),
+    anchors: (an.data || []).map(x => `${x.title} ${x.notes && x.notes !== x.title ? x.notes : ''}`.replace(/\s+/g, ' ').trim().slice(0, 220)),
+  };
+  seenAt = Date.now(); return seenC;
 }
 // the last two weeks of entries, so PT can talk about them (not just today's)
 async function recentEntries() {
@@ -420,6 +475,12 @@ function fmtReply(t) {
   const say = sents.slice(0, q), ask = sents.slice(q);
   const lines = []; for (let i = 0; i < say.length; i += 2) lines.push(say.slice(i, i + 2).join(' '));
   return lines.map(l => `<p>${esc(l)}</p>`).join('') + (ask.length ? `<p class="ptq">${esc(ask.join(' '))}</p>` : '');
+}
+// What PT remembers stays out of the way (Kheron 2026-12-24: "it should be hidden behind a button"):
+// a reply shows what was filed on the pad, and anything that went into the Memory Box folds into one small button.
+function filedRows(items) {
+  const mem = items.filter(x => x.kind === 'memory' && !x.gone), rest = items.filter(x => !(x.kind === 'memory' && !x.gone));
+  return rest.map(chipRow).join('') + (mem.length ? `<button type="button" class="ptmemnote" data-mem="open" aria-label="Open your Memory Box">${BOX}<span>Memory Box · ${mem.length}</span></button>` : '');
 }
 function chipRow(x) {
   const k = KIND[x.kind] || [x.kind, 'b'], P = getPad();
@@ -485,7 +546,7 @@ function bindGo(root) {
 function bubble(m, i) {
   if (m.role === 'user') return `<div class="ptu">${esc(m.text)}</div>`;
   const items = m.items || [];
-  return `<div class="ptp"><span class="ptav">PT</span><div class="ptpb">${m.text ? `<div class="ptpt${m.typing ? ' typing' : m.err ? ' err' : ' ptfmt'}" data-ci="${i}">${m.typing || m.err ? esc(m.shown ?? m.text) : fmtReply(m.text)}</div>` : ''}${!m.typing && items.length ? `<div class="ptfiled">${items.map(chipRow).join('')}</div>` : ''}</div></div>`;
+  return `<div class="ptp"><span class="ptav">PT</span><div class="ptpb">${m.text ? `<div class="ptpt${m.typing ? ' typing' : m.err ? ' err' : ' ptfmt'}" data-ci="${i}">${m.typing || m.err ? esc(m.shown ?? m.text) : fmtReply(m.text)}</div>` : ''}${!m.typing && items.length ? `<div class="ptfiled">${filedRows(items)}</div>` : ''}</div></div>`;
 }
 function convPart() {
   if (h.target !== 'pt') { if (h.state === 'listening') stopRec(); h = fresh('pt'); }
@@ -531,21 +592,45 @@ function bindConv(root) {
   jumpCheck();
 }
 // ↓ jump to the latest message (Kheron 2026-12-21: a button like the Claude app's, pointing down, in MemoPad green)
+// Kheron 2026-12-24: the same ↓ on every chat, wherever it is: the full PT chat, chat history, the little chat on any tab, and Look 6.
 // The chat scrolls inside #padList on a phone and with the page on a big screen, so find whichever is scrolling.
-let jumpBtn = null;
-const scroller = () => { let e = document.getElementById('ptRoot'); while (e && e !== document.body) { const o = getComputedStyle(e).overflowY; if ((o === 'auto' || o === 'scroll') && e.scrollHeight > e.clientHeight + 4) return e; e = e.parentElement; } return document.scrollingElement; };
+let jumpBtn = null, jumpTo = null;
+const scrollerOf = el => { let e = el; while (e && e !== document.body) { const o = getComputedStyle(e).overflowY; if ((o === 'auto' || o === 'scroll') && e.scrollHeight > e.clientHeight + 4) return e; e = e.parentElement; } return document.scrollingElement; };
+const onScreen = el => !!(el && el.offsetParent && el.getClientRects().length);
+// the end of each kind of chat: what should be on screen after the ↓ is tapped, and where the ↓ sits (just above the chat's bottom edge, never on the reply box)
+const viewBox = s => s === document.scrollingElement ? { top: 0, bottom: innerHeight } : s.getBoundingClientRect();
+function chatEnd() {
+  const full = document.querySelector('#ptRoot .ptconvin');
+  if (onScreen(full)) {
+    const s = scrollerOf(full); if (s.scrollHeight - s.scrollTop - s.clientHeight < 240) return null;
+    const r = full.getBoundingClientRect(), v = viewBox(s), w = full.closest('.pt') || full;
+    return { go: () => s.scrollTo({ top: s.scrollHeight, behavior: 'smooth' }), y: Math.min(r.top, v.bottom) - 12, x: w.getBoundingClientRect().left + w.getBoundingClientRect().width / 2 };
+  }
+  const ends = [document.querySelector('#ptRoot .ptthread.pthist'), document.querySelector('#ptRoot .ptc .ptin'), ...document.querySelectorAll('.ptminic .ptconvin')];
+  for (const el of ends) {
+    if (!onScreen(el)) continue;
+    const s = scrollerOf(el), v = viewBox(s), r = el.getBoundingClientRect(), chat = el.closest('.ptminic, .ptc, .pthist') || el, c = chat.getBoundingClientRect();
+    // only while you're in the chat (its top is on screen or above) and its end is out of sight below
+    if (!(c.top < v.bottom - 60 && c.bottom > v.top && r.bottom - v.bottom > 80)) continue;
+    // and only if the chat is really what you can see there (not tucked behind another screen)
+    const t0 = Math.max(c.top, v.top, 0), t1 = Math.min(c.bottom, v.bottom, innerHeight);
+    if ([0.25, 0.5, 0.75].some(f => chat.contains(document.elementFromPoint(c.left + c.width / 2, t0 + (t1 - t0) * f)))) return { go: () => { const t = el.classList.contains('pthist') ? el.lastElementChild || el : el; t.scrollIntoView({ block: 'end', behavior: 'smooth' }); }, y: Math.min(v.bottom, innerHeight) - 16, x: c.left + c.width / 2 };
+  }
+  return null;
+}
 function jumpCheck() {
   if (!jumpBtn) {
     jumpBtn = document.createElement('button'); jumpBtn.type = 'button'; jumpBtn.className = 'ptjump'; jumpBtn.hidden = true;
     jumpBtn.setAttribute('aria-label', 'Go to the latest message'); jumpBtn.title = 'Go to the latest message';
     jumpBtn.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg>';
-    jumpBtn.addEventListener('click', e => { e.stopPropagation(); const s = scroller(); s.scrollTo({ top: s.scrollHeight, behavior: 'smooth' }); });
+    jumpBtn.addEventListener('click', e => { e.stopPropagation(); jumpTo?.go(); });
     document.body.appendChild(jumpBtn);
     document.addEventListener('scroll', () => requestAnimationFrame(jumpCheck), true);
     window.addEventListener('resize', jumpCheck);
   }
-  const conv = document.querySelector('#ptRoot .ptconvin'), s = conv && (conv as El).offsetParent && scroller();
-  jumpBtn.hidden = !conv || !s || s.scrollHeight - s.scrollTop - s.clientHeight < 240;
+  jumpTo = chatEnd();
+  jumpBtn.hidden = !jumpTo;
+  if (jumpTo) { jumpBtn.style.top = Math.max(8, jumpTo.y - 44) + 'px'; jumpBtn.style.left = jumpTo.x + 'px'; }
 }
 // weekly review: the last seven days in numbers PT can talk through (pillar averages, trigger counts); wins and quotes come from recent entries
 async function weekSummary() {
@@ -563,7 +648,7 @@ async function talk(text) {
   text = String(text || '').trim(); if (!text || convBusy) return;
   if (!conv) conv = [];
   conv.push({ role: 'user', text }); convDraft = ''; convBusy = true; convStick = true; rerender();
-  let r;
+  let r, stuck = [];
   try {
     const entries = await recentEntries().catch(() => []);
     const trigLib = (await triggerLib().catch(() => [])).map(t => t.name).slice(0, 200);
@@ -573,10 +658,13 @@ async function talk(text) {
     const pday = conv.some(m => m.role === 'user' && /weekly review/i.test(m.text)) && new Date().getDay() === 0 ? addDays(localDay(), 1) : undefined;
     const [memory, patterns] = await Promise.all([memLoad().then(memForPT).catch(() => []), weekdayPatterns(pday).then(p => pday ? p.map(x => x.replace('today’s list', 'Monday’s list').replace('(planned today)', '(planned for Monday)')) : p).catch(() => [])]);
     const extra = await padExtra().catch(() => ({}));
+    stuck = stuckTodos();
+    const seen = { stuck: stuck.map(x => ({ todo: x.title, since: String(x.on_date).slice(0, 10), ...(x.priority ? { box: x.priority } : {}) })), ...(await noticed().catch(() => ({}))) };
     const check = memCheckDue(); if (check) localStorage.setItem(MEMCHECK, localDay());
-    r = await ask({ mode: 'talk', tab: h.target && h.target !== 'pt' ? h.target : '', practices: practiceNames(), extra, entries, library: trigLib, memory, memCheck: check, patterns, week, gaps: padGaps().map(x => x.why), history: conv.filter(m => !m.err).slice(-16).map(m => ({ role: m.role, text: m.text || (m.items || []).map(x => x.text).join('; ') })) });
+    r = await ask({ mode: 'talk', tab: h.target && h.target !== 'pt' ? h.target : '', practices: practiceNames(), extra, entries, library: trigLib, memory, memCheck: check, patterns, week, seen, gaps: padGaps().map(x => x.why), history: conv.filter(m => !m.err).slice(-16).map(m => ({ role: m.role, text: m.text || (m.items || []).map(x => x.text).join('; ') })) });
   } catch (e) { convBusy = false; conv.push({ role: 'assistant', text: e.message, err: true }); convStick = true; rerender(); return; }
   const m = { role: 'assistant', text: r.reply || 'Got it.', items: r.items || [], shown: '', typing: true };
+  markStuck(stuck, m.text);
   convBusy = false; conv.push(m); convStick = true; rerender();
   const words = m.text.split(/(\s+)/); let i = 0;
   await new Promise<void>(res => { const t = setInterval(() => { i += 6; m.shown = words.slice(0, i).join(''); const el = document.querySelector(`#padList .ptpt[data-ci="${conv.indexOf(m)}"]`); if (el) el.textContent = m.shown; if (i >= words.length) { clearInterval(t); res(); } }, 26); });
@@ -585,7 +673,7 @@ async function talk(text) {
   for (const x of m.items) { try { const ref = await saveEntry(x.kind, x.text, true); saved.push(ref?.id ? { ...x, ref } : x); } catch (err) { toast('Could not save “' + x.text.slice(0, 40) + '”: ' + (err.message || err), true); } }
   const acted = await doActions(r.actions || []);
   const learnt = await memSave(r.remember || []).catch(() => []);
-  m.items = [...saved, ...acted, ...learnt.map(x => ({ kind: 'memory', text: bodyOf(x.note), ref: { t: 'memopad_pt_memory', id: x.id } }))]; const n = m.items.length; if (n) { navigator.vibrate?.(15); toast(`Done on your Progress Pad ✓`, false, 2200); }
+  m.items = [...saved, ...acted, ...learnt.map(x => ({ kind: 'memory', text: bodyOf(x.note), ref: { t: 'memopad_pt_memory', id: x.id } }))]; const n = m.items.filter(x => x.kind !== 'memory').length; if (n) { navigator.vibrate?.(15); toast(`Done on your Progress Pad ✓`, false, 2200); }
   logTurn(text, { reply: m.text, items: m.items });
   recent = null; convStick = true; rerender();
 }
@@ -658,6 +746,7 @@ function bindMini(root) {
     }
   }
   const mc = root.querySelector('.ptminic'); if (mc) bindGo(mc);
+  jumpCheck();
 }
 export function ringPart(target, greet?, compact?) {
   if (h.target !== target) { if (h.state === 'listening') stopRec(); h = fresh(target); }
@@ -804,6 +893,7 @@ function bindChat(root) {
   root.querySelectorAll('[data-tr]').forEach(b => b.onclick = () => { const t = p.trig.find(x => x.id === b.dataset.tr); if (!t) return; t.done = !t.done; if (t.done) toast('Nice one ✓ ' + t.name + ' (practice)', false, 2000); rerender(); });
   root.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { const id = b.dataset.q, cur = p.quad[id] || 'do', i = QUADS.findIndex(q => q[0] === cur); p.quad[id] = QUADS[(i + 1) % 4][0]; rerender(); });
   if (list && stick) { list.scrollTop = list.scrollHeight; stick = false; }
+  jumpCheck();
 }
 let stick = false;
 async function send(text) {

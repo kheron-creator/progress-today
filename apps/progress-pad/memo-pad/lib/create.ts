@@ -1,3 +1,4 @@
+import './rescue'; // first: crash-safe copy of anything said into Notes › Recordings
 import { startAnalytics } from './analytics';
 startAnalytics('create');
 import type { El } from './base';

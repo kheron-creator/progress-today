@@ -112,6 +112,9 @@ export type EventCatalog = {
   "Memo Pad: Shared Memo": { memo_id: string; public: boolean; at: "memo" | "chapter" | "moment" };
   "Memo Pad: Deleted Memo": { memo_id: string };
   "Memo Pad: Saved Memo Offline": { memo_id: string };
+  /** Songs vs beats: a person's own track moved from Your beats to the library (Songs), or the other way. */
+  "Memo Pad: Moved Beat to Library": { memo_id: string };
+  "Memo Pad: Moved Memo to Beats": { memo_id: string };
   "Memo Pad: Started Playlist": { item_count: number };
   "Memo Pad: Shared Playlist": { item_count: number };
   "Memo Pad: Created Transcript": { memo_id: string; source: "speech" | "captions" };
@@ -140,6 +143,8 @@ export type EventCatalog = {
   "Memo Pad: Completed Mind Sweep Item": { via: PadVia };
   "Memo Pad: Reopened Mind Sweep Item": { via: PadVia };
   "Memo Pad: Moved Mind Sweep Item": { count: number; via: PadVia };
+  /** A to-do put in an Eisenhower box, or taken out of one (`none`). */
+  "Memo Pad: Sorted Mind Sweep Item": { box: string; via: PadVia };
   "Memo Pad: Deleted Mind Sweep Item": { count: number };
   "Memo Pad: Created Trigger": { via: PadVia };
   "Memo Pad: Added Triggers to Day": { count: number; via: PadVia };
