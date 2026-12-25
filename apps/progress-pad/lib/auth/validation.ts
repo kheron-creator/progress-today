@@ -92,7 +92,7 @@ export function mapAuthError(error: { message: string; code?: string }): MappedA
   }
 
   if (isExistingAccountError(error)) {
-    return { field: "email", message: "An account with this email already exists." };
+    return { field: "email", message: "You already have an account with this email. Sign in instead." };
   }
 
   if (code === "weak_password" || message.includes("weak password") || message.includes("password should be")) {

@@ -20,7 +20,6 @@ import {
   emailError,
   fieldFromAuthError,
   formString,
-  isExistingAccountError,
   isRateLimitError,
   mapAuthError,
   nameError,
@@ -101,11 +100,6 @@ export function SignupForm() {
       });
 
       if (error) {
-        if (isExistingAccountError(error)) {
-          setInboxEmail(email);
-          return;
-        }
-
         const mapped = fieldFromAuthError(error, "email");
         setFieldErrors({ [mapped.field]: mapped.message });
         return;
