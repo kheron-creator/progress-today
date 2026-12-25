@@ -1,3 +1,4 @@
+import { rescueInit } from './rescue'; // first: watches every microphone recogniser (crash-safe copy into Notes › Recordings)
 import type { El } from './base';
 import { MEMO_PAD_LOGIN_URL } from '@progress-today/auth';
 import { startAnalytics, track, trackWriting, type PadVia } from './analytics';
@@ -347,6 +348,8 @@ function libMenu(t, row) {
     ['Share', '↗', () => $('shareBtn').click()],
     ['Add to a playlist', '+', () => openAddPl({ m: t.id, label: t.title })],
     ['Open from a trigger', '⚡', () => openTrigPick(t)],
+    own && t.category === BEAT_CAT && ['It\'s a song: move to my library', '♫', () => toLibrary(t)],
+    own && t.category !== BEAT_CAT && ['Use as a beat', '♪', () => { setCatOf(t, BEAT_CAT, 'Moved to Your beats. It plays under the voice now.'); track('Memo Pad: Moved Memo to Beats', { memo_id: t.id }); }],
     own && ['Delete', '🗑', () => deleteTrack(t), 'del'],
   ].filter(Boolean) as [string, string, () => void, string?][];
   items.forEach(([label, ic, run, cls]) => { const x = document.createElement('button'); x.type = 'button'; if (cls) x.className = cls; x.innerHTML = `<span>${label}</span><i>${ic}</i>`; x.onclick = e => { e.stopPropagation(); m.remove(); run(); }; m.appendChild(x); });
@@ -639,6 +642,14 @@ $('catBtn').onclick = () => { if (!cur || !isOwn(cur)) return; renderCatPick(); 
 function renderCatPick() {
   const P = $('catPick'); P.innerHTML = '';
   [...allCats(), ''].forEach(c => { const b = document.createElement('button'); b.textContent = c || 'None'; b.className = (cur.category || '') === c ? 'on' : ''; b.onclick = () => setCat(c); P.appendChild(b); });
+}
+// Songs vs beats: a track labelled "Beats" only shows in the beat sheet (Your beats) and plays under the voice.
+// A song with singing belongs in the library as its own track, under "Songs".
+const BEAT_CAT = 'Beats', SONG_CAT = 'Songs';
+function setCatOf(t, c, msg?) { t.category = c || null; save(t, true).catch(() => {}); if (t === cur) renderMeta(); renderCats(); renderLib(); if (msg) toast(msg, false, 4000); }
+function toLibrary(t) {
+  const was = t.category; setCatOf(t, SONG_CAT); track('Memo Pad: Moved Beat to Library', { memo_id: t.id });
+  toast(`"${t.title}" is in your library under Songs.`, false, 6000, { label: 'UNDO', run: () => setCatOf(t, was) });
 }
 function setCat(c) { cur.category = c || null; save(cur, true).catch(() => {}); renderMeta(); renderCats(); renderLib(); $('catDlg').classList.remove('open'); }
 $('newCatGo').onclick = () => {
@@ -2853,6 +2864,7 @@ async function eisSet(id, q) {
   const was = x.priority; x.priority = q || null; eisPick = ''; padRender(); navigator.vibrate?.(8);
   const r = await supabase.from('mind_sweep_items').update({ priority: q || null, updated_at: new Date().toISOString() }).eq('id', id).eq('user_id', user.id);
   if (r.error) { x.priority = was; padRender(); toast('Could not move it: ' + r.error.message, true); return; }
+  track('Memo Pad: Sorted Mind Sweep Item', { box: q || 'none', via: 'typed' });
   if (q) toast(`Moved to ${EIS.find(e => e[0] === q)[1]} ✓`, false, 1500);
 }
 function padPart1(k) {
@@ -3464,6 +3476,7 @@ function padPage(i, smooth) { const box = $('padSec'); if (i < 0) i = 0;
   if ($('waveWrap').classList.contains('pad')) { const a = box.querySelector('button.on') || box.querySelectorAll('.padpg')[i]?.firstElementChild; if (a) { const br = box.getBoundingClientRect(), ar = a.getBoundingClientRect(); if (ar.left < br.left + 4 || ar.right > br.right - 4) box.scrollTo({ left: Math.max(0, box.scrollLeft + ar.left - br.left - 40), behavior: smooth ? 'smooth' : 'auto' }); } return; }
   box.scrollTo({ left: i * box.clientWidth, behavior: smooth ? 'smooth' : 'auto' }); padDots(i); }
 function padDots(i) { document.querySelectorAll('#padDots button').forEach((d, j) => d.classList.toggle('on', j === i)); }
+rescueInit({ toast, saved: () => { if (vizStyle === 'pad' && padSec === 'notes' && !noteEd?.noteOpen?.()) { padAt = 0; padLoad(); } } });
 $('padSec').addEventListener('click', e => { const b = (e.target as El).closest('button[data-s]'); if (!b) return; e.stopPropagation(); padEdit = null; if ((b as El).dataset.s !== 'pt') stopPt(); if ((b as El).dataset.s !== padSec) ptMiniFold(); padSec = (b as El).dataset.s; localStorage.setItem('mp.padsec', padSec); $('padList').scrollTop = 0; if (padSec === 'pt') ptBottom = true; padRender(); });
 $('padView').addEventListener('click', e => e.stopPropagation());
 $('padList').addEventListener('click', e => {
@@ -4343,7 +4356,7 @@ setReaderLight(!!localStorage.getItem('mp.readerLight'));
 })();
 
 /* ---------- beat under the voice (see beatlayer.js) ---------- */
-initBeatLayer({ audio, getTracks: () => tracks, getCur: () => cur, toast, esc, onSaved: () => refresh(), onDelete: t => deleteTrack(t),
+initBeatLayer({ audio, getTracks: () => tracks, getCur: () => cur, toast, esc, onSaved: () => refresh(), onDelete: t => deleteTrack(t), onToLibrary: async t => toLibrary(t),
   signedUrl: async t => { const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(t.audio_path, SIGN_SECS); if (error) throw error; return data.signedUrl; } });
 
 // ---------- pop out the Progress Pad Mind Sweep as a small floating window ----------

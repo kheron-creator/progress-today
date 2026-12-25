@@ -1902,8 +1902,8 @@ html.nedon,html.nedon body{overflow:hidden}
 .nedmh{color:var(--mute);font-size:13px;padding:10px 16px 4px}
 .nedmenu button.on{color:var(--amber)}
 .nedmenu{max-height:60vh;overflow-y:auto}
-/* ↓ jump to the latest PT message (src/ptchat.js jumpCheck): MemoPad green glow, sits above the talk box */
-.ptjump{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(150px + env(safe-area-inset-bottom));z-index:40;width:44px;height:44px;border-radius:50%;border:1px solid #25DD5F88;background:#0b0b0ce6;color:#25DD5F;display:grid;place-items:center;box-shadow:0 0 18px #25DD5F55,0 6px 20px #000a;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);cursor:pointer;animation:ptjumpin .18s ease-out}
+/* ↓ jump to the latest message in any chat (src/ptchat.js jumpCheck sets top/left): MemoPad green glow, sits just above the reply box */
+.ptjump{position:fixed;left:50%;top:auto;transform:translateX(-50%);z-index:45;width:44px;height:44px;border-radius:50%;border:1px solid #25DD5F88;background:#0b0b0ce6;color:#25DD5F;display:grid;place-items:center;box-shadow:0 0 18px #25DD5F55,0 6px 20px #000a;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);cursor:pointer;animation:ptjumpin .18s ease-out}
 .ptjump[hidden]{display:none}
 .ptjump:active{transform:translateX(-50%) scale(.94)}
 @keyframes ptjumpin{from{opacity:0;transform:translateX(-50%) translateY(6px)}to{opacity:1;transform:translateX(-50%)}}
@@ -2192,3 +2192,13 @@ html.embed,html.embed body{overflow:hidden;background:#141417}
 html.embed .padv{position:fixed!important;inset:0!important;top:0!important;margin:0!important;height:auto!important;z-index:40;border-radius:0;animation:none}
 html.embed .padsec{padding-top:6px}
 html.embed .side,html.embed .chaps,html.embed .scrim{display:none!important}
+/* Computer, PT full: the chat grew past the Pad and ran under play / Favourite (Kheron, 23 Dec).
+   The Pad now grows with the chat, the column scrolls, and the thin player under the reply box stands in for the big one. */
+@media (min-width:821px){
+  body.ptfull #waveWrap.pad .padv{height:auto;top:auto;min-height:calc(100vh - 114px);min-height:calc(100dvh - 114px)}
+  body.ptfull #card > .padnow,body.ptfull #card > .ctrls,body.ptfull #card > .bottom{display:none}
+}
+/* PT's Memory Box notes fold into one small button under a reply (Kheron: keep memory hidden) */
+.ptmemnote{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;border:0;background:none;color:inherit;opacity:.45;font:inherit;font-size:12px;padding:2px 0;min-height:28px;cursor:pointer}
+.ptmemnote svg{width:14px;height:14px}
+.ptmemnote:hover,.ptmemnote:focus-visible{opacity:.8}

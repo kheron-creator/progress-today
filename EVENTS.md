@@ -124,7 +124,7 @@ The full list is in [`apps/progress-pad/memo-pad/lib/analytics.ts`](apps/progres
 - **Player controls:** play/pause, back/forward 15s, previous/next affirmation, on every page. The Voice / Beat switch and the beat's own buttons too.
 - **Display toggles:** full screen, light mode, blackout, shuffle, loop, sleep timer, show captions.
 - **Buttons that only open a panel:** Settings, Voice/Beat/Speed, the phone menu (☰), the avatar menu. The choice made inside is still tracked.
-- **Things the app does by itself:** adding a ticked trigger or to-do to the Done List, logging a finished memo in the Pad, automatic note tags, and UNDO.
+- **Things the app does by itself:** adding a ticked trigger or to-do to the Done List, logging a finished memo in the Pad, automatic note tags, the safety copy of a recording in Notes › Recordings, and UNDO.
 - **Clicks whose result already sends an event:** Share (→ `Shared Memo`), Play Playlist / Play My Favourites (→ `Started Playlist`), Compress (→ `Converted File`), Write for Me on Reader and Play (→ `Wrote Affirmations With AI`), Play on Reader / Play / Shared Memo (→ `Started Reading Aloud` / `Played Voice and Beat` / `Listened to Shared Memo`).
 
 **Never trimmed:** anything a person saves, adds, changes, ticks or deletes. Every save is sent, even several in one day (for example re-rating Life Pillars later, or updating the day plan).
@@ -138,6 +138,7 @@ The full list is in [`apps/progress-pad/memo-pad/lib/analytics.ts`](apps/progres
 | `Shared Memo` | Share link made | `memo_id`, `public`, `at` (`memo` / `chapter` / `moment`) |
 | `Deleted Memo` | Memo deleted (after the undo window) | `memo_id` |
 | `Saved Memo Offline` | Saved for offline listening | `memo_id` |
+| `Moved Beat to Library` / `Moved Memo to Beats` | One of your own beats moved to the library as a song, or a memo turned into a beat | `memo_id` |
 | `Started Playlist` / `Shared Playlist` | Playlist played or shared | `item_count` |
 | `Created Transcript` | Live transcript made or captions imported | `memo_id`, `source` |
 | `Converted File` | Convert or compress finished | `format`, `added_to_library` |
@@ -162,6 +163,7 @@ The full list is in [`apps/progress-pad/memo-pad/lib/analytics.ts`](apps/progres
 | `Deleted Writing Entry` | Any of the entries above deleted | — |
 | `Added Mind Sweep Item` · `Completed Mind Sweep Item` · `Reopened Mind Sweep Item` | To-do added, ticked or unticked | `via` |
 | `Moved Mind Sweep Item` | To-dos moved to another day | `count`, `via` |
+| `Sorted Mind Sweep Item` | A to-do put in an Eisenhower box (`do` / `schedule` / `delegate` / `drop`), or taken out of one (`none`) | `box`, `via` |
 | `Deleted Mind Sweep Item` | To-dos deleted | `count` |
 | `Created Trigger` | New trigger saved to the library | `via` |
 | `Added Triggers to Day` / `Removed Triggers From Day` | Triggers planned onto or taken off a day | `count`, `via` (added only) |
