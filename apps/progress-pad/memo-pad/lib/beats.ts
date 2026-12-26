@@ -81,7 +81,7 @@ export const SIMPLE_GENRES = [
     B('launch/gentle-kalimba', 'Kalimba garden'), B('launch/gentle-harp', 'Harp and strings'), B('launch/gentle-lofi', 'Lofi keys'),
   ] },
   { id: 'calm', name: 'Calm', sub: 'still and spacious', art: 'atmospheric', beats: [
-    B('launch/calm-water', 'Still water'), B('launch/calm-piano', 'Felt piano'), B('launch/calm-cello', 'Cello light'),
-    B('launch/calm-handpan', 'Handpan breath'), B('launch/calm-flute', 'Flute horizon'), B('launch/calm-evening', 'Evening glow'),
+    B('launch/calm-water', 'Still water'), B('launch/calm-piano', 'Felt piano'), B('launch/calm-kora', 'Kora glow'), B('launch/calm-cello', 'Cello light'),
+    B('launch/calm-handpan', 'Handpan breath'), B('launch/calm-water-lofi', 'Still water lofi'), B('launch/calm-flute', 'Flute horizon'), B('launch/calm-evening', 'Evening glow'),
   ] },
 ].map(g => ({ ...g, urls: g.beats.map(b => `${BASE}${b.file}.mp3`) }));

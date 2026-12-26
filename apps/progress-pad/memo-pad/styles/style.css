@@ -2402,3 +2402,67 @@ html.launch .capst button{font-size:12px}
 .ordhint{display:block;font-weight:500;font-size:11.5px;color:#8d8d94;text-transform:none;letter-spacing:0;margin-top:3px}
 .ordg>button{padding-right:40px}
 .ordg .bdrag{position:absolute;right:6px;top:50%;transform:translateY(-50%);margin:0;width:30px;min-height:40px}
+
+/* captions never run over the tabs (top) or the style buttons (bottom) */
+.capv{padding:52px 6% 64px}
+
+/* Play tab, simpler (Kheron 26 Dec) */
+#vbSwitch{display:none!important}           /* Voice / Beat toggles: the Mix has them */
+#beatCtl{display:none!important}
+#mainBtn{height:40px;min-width:0;padding:0 18px;font-size:12.5px;letter-spacing:1px;border-radius:20px}
+.nowt{display:none}
+html.launch .title h1#ttl{display:none}     /* the date stays at the top */
+html.launch .nowt{display:block;text-align:center;font:700 17px/1.3 var(--head);color:#fff;margin:0 16px 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html.launch .plnow{font-size:12px}
+
+/* ---------- captions looks for the playlist version (Kheron's picks, 26 Dec): D Lyric drift, J Card and counter, A Glow ring ---------- */
+.capcard{display:contents}
+.capring{display:none}
+.capv.cs-drift .capline,.capv.cs-card .capline,.capv.cs-glow .capline{font-weight:700;text-shadow:none}
+.capv.cs-drift .capline span,.capv.cs-card .capline span{opacity:.5;transition:opacity .2s}
+.capv.cs-drift .capline span.sd,.capv.cs-drift .capline span.on,.capv.cs-card .capline span.sd,.capv.cs-card .capline span.on{opacity:1}
+/* D lyric drift: the line being said is big, the ones before and after blur softly */
+.capv.cs-drift .capline{font-size:clamp(22px,5.6vw,38px)}
+.capv.cs-drift .capline.in{animation:capdrift .55s ease}
+@keyframes capdrift{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+.capv.cs-drift .cappv,.capv.cs-drift .capnx{filter:blur(1.4px);opacity:.4;color:#fff;font-weight:600;font-size:clamp(13px,3.2vw,17px)}
+/* J card and counter: the line sits on a soft card with "Affirmation 3 of 20" and a pink bar */
+.capv.cs-card{background:radial-gradient(circle at 50% 0%,#E1019533,#0000 62%)}
+.capv.cs-card .capcard{display:block;width:min(560px,100%);background:#17171bcc;border:1px solid #ffffff1a;border-radius:22px;padding:18px 18px 20px;box-shadow:0 10px 40px #0007}
+.capv.cs-card .capcard.in{animation:capin .45s ease}
+.capv.cs-card .capcnt{position:static;margin-bottom:12px;color:#ffb3df}
+.capv.cs-card .capcnt i{width:min(220px,70%)}
+.capv.cs-card .capcnt b{background:linear-gradient(90deg,#E10195,#EB7100)}
+.capv.cs-card .capnx{opacity:.7}
+/* A glow ring: words light up one by one under the PT glow ring */
+.capv.cs-glow .capring{display:block;flex:none;width:clamp(40px,min(9vw,8vh),72px);aspect-ratio:1;border-radius:50%;border:2px solid #25DD5F;margin-bottom:18px;box-shadow:0 0 0 0 #25DD5F55,0 0 26px #E1019555;animation:capglow 1.6s ease-in-out infinite;animation-play-state:paused}
+.capv.cs-glow.playing .capring{animation-play-state:running}
+@keyframes capglow{50%{box-shadow:0 0 0 10px #25DD5F00,0 0 42px #E1019588}}
+.capv.cs-glow .capline span{opacity:.18;transition:opacity .35s,color .35s,text-shadow .35s}
+.capv.cs-glow .capline span.sd{opacity:1}
+.capv.cs-glow .capline span.on{opacity:1;color:#25DD5F;text-shadow:0 0 14px #25DD5F88}
+html.launch .capst button{font-size:12px}
+@media (prefers-reduced-motion:reduce){.capv .capring,.capv .capline.in,.capv .capcard.in{animation:none!important}}
+.capv.cs-glow{padding-top:74px}
+/* mute a beat in the playlist (Kheron 26 Dec): skipped when the next beat plays */
+.ordg>button{padding-right:72px}
+.ordg .bmute{position:absolute;right:38px;top:50%;transform:translateY(-50%);width:30px;min-height:40px;display:grid;place-items:center;font-size:15px;border-radius:8px;cursor:pointer;opacity:.7}
+.ordg .bmute:hover,.ordg .bmute:focus-visible{opacity:1;background:#ffffff10;outline:none}
+.ordg>button.bmuted{opacity:.45}
+.ordg>button.bmuted .bmute{opacity:1}
+.ordg>button b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Play tab, tidier (Kheron 26 Dec): one row — round ☆ Favourite · Mix · round speed — all the same height */
+.bottom{justify-content:center;gap:18px}
+.bottom .beatrow{padding:0;flex:0 1 auto}
+#mainBtn.favstar{width:44px;height:44px;min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;font-size:22px;line-height:1;letter-spacing:0;color:#fff;border:0;
+  background:linear-gradient(135deg,#E10195,#EB7100);box-shadow:0 4px 18px #E1019540;transition:transform .15s,box-shadow .2s}
+#mainBtn.favstar:active{transform:scale(.92)}
+#mainBtn.favstar.faved{color:#fff;box-shadow:0 0 0 3px #E1019555,0 0 24px #E1019588}
+#setBtn{width:44px;height:44px}
+.bottom .beatchip.mixchip{min-height:44px}
+/* the speed button lands on Speed in the Mix: highlighted for a moment */
+#beatDlg label.flash{border-radius:10px;animation:spdflash 1.6s ease}
+@keyframes spdflash{0%,60%{background:#25DD5F33;box-shadow:0 0 0 2px #25DD5F}100%{background:none;box-shadow:none}}
+#setBtn.on{background:#161618;box-shadow:0 0 0 2px #25DD5F}
+html.ffno-beat_mute .ordg>button{padding-right:40px}
