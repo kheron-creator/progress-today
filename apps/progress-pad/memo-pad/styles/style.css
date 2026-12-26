@@ -2352,6 +2352,48 @@ html.launch #ovWrap{display:none}
 #beatDlg.docked .moods.mixg:not(.mixv){grid-template-columns:1fr 1fr}
 #beatDlg .lead{font-size:12.5px;margin:0 0 8px}
 #beatDlg h6{margin:10px 0 6px}
+
+/* captions never run over the tabs (top) or the style buttons (bottom) */
+.capv{padding:52px 6% 64px}
+
+/* Play tab, simpler (Kheron 26 Dec) */
+#vbSwitch{display:none!important}           /* Voice / Beat toggles: the Mix has them */
+#beatCtl{display:none!important}
+#mainBtn{height:40px;min-width:0;padding:0 18px;font-size:12.5px;letter-spacing:1px;border-radius:20px}
+.nowt{display:none}
+html.launch .title h1#ttl{display:none}     /* the date stays at the top */
+html.launch .nowt{display:block;text-align:center;font:700 17px/1.3 var(--head);color:#fff;margin:0 16px 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html.launch .plnow{font-size:12px}
+
+/* ---------- captions looks for the playlist version (Kheron's picks, 26 Dec): D Lyric drift, J Card and counter, A Glow ring ---------- */
+.capcard{display:contents}
+.capring{display:none}
+.capv.cs-drift .capline,.capv.cs-card .capline,.capv.cs-glow .capline{font-weight:700;text-shadow:none}
+.capv.cs-drift .capline span,.capv.cs-card .capline span{opacity:.5;transition:opacity .2s}
+.capv.cs-drift .capline span.sd,.capv.cs-drift .capline span.on,.capv.cs-card .capline span.sd,.capv.cs-card .capline span.on{opacity:1}
+/* D lyric drift: the line being said is big, the ones before and after blur softly */
+.capv.cs-drift .capline{font-size:clamp(22px,5.6vw,38px)}
+.capv.cs-drift .capline.in{animation:capdrift .55s ease}
+@keyframes capdrift{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+.capv.cs-drift .cappv,.capv.cs-drift .capnx{filter:blur(1.4px);opacity:.4;color:#fff;font-weight:600;font-size:clamp(13px,3.2vw,17px)}
+/* J card and counter: the line sits on a soft card with "Affirmation 3 of 20" and a pink bar */
+.capv.cs-card{background:radial-gradient(circle at 50% 0%,#E1019533,#0000 62%)}
+.capv.cs-card .capcard{display:block;width:min(560px,100%);background:#17171bcc;border:1px solid #ffffff1a;border-radius:22px;padding:18px 18px 20px;box-shadow:0 10px 40px #0007}
+.capv.cs-card .capcard.in{animation:capin .45s ease}
+.capv.cs-card .capcnt{position:static;margin-bottom:12px;color:#ffb3df}
+.capv.cs-card .capcnt i{width:min(220px,70%)}
+.capv.cs-card .capcnt b{background:linear-gradient(90deg,#E10195,#EB7100)}
+.capv.cs-card .capnx{opacity:.7}
+/* A glow ring: words light up one by one under the PT glow ring */
+.capv.cs-glow .capring{display:block;flex:none;width:clamp(40px,min(9vw,8vh),72px);aspect-ratio:1;border-radius:50%;border:2px solid #25DD5F;margin-bottom:18px;box-shadow:0 0 0 0 #25DD5F55,0 0 26px #E1019555;animation:capglow 1.6s ease-in-out infinite;animation-play-state:paused}
+.capv.cs-glow.playing .capring{animation-play-state:running}
+@keyframes capglow{50%{box-shadow:0 0 0 10px #25DD5F00,0 0 42px #E1019588}}
+.capv.cs-glow .capline span{opacity:.18;transition:opacity .35s,color .35s,text-shadow .35s}
+.capv.cs-glow .capline span.sd{opacity:1}
+.capv.cs-glow .capline span.on{opacity:1;color:#25DD5F;text-shadow:0 0 14px #25DD5F88}
+html.launch .capst button{font-size:12px}
+@media (prefers-reduced-motion:reduce){.capv .capring,.capv .capline.in,.capv .capcard.in{animation:none!important}}
+.capv.cs-glow{padding-top:74px}
 /* drag ⠿ to set the order beats play (Kheron 26 Dec); only the handle grabs, so the list still scrolls on phones */
 .ordg>button{position:relative}
 .bdrag{flex:none;display:inline-grid;place-items:center;width:28px;min-height:36px;margin:-4px 2px -4px -6px;color:#8d8d94;font-size:18px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;border-radius:8px}

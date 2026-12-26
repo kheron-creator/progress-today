@@ -15,7 +15,8 @@ import { parseScript, alignToAsr, spreadOverVoice, scriptChapters } from './scri
 import { displayStarts } from './sync';
 import { LOFI_DRAW } from './lofi';
 import { pushDays, otherDays } from './listentime';
-import { posOf, setPos, loadPositions, flushPositions } from './positions';
+import { posOf, setPos, loadPositions, flushPositions, adoptLocal } from './positions';
+import { initTrial, trialOn, trialOver, fadeAndPause, carryGuestData, TRIAL_MINUTES_DEFAULT } from './trial';
 import { initBeatLayer, MIX_NAME } from './beatlayer';
 import { initTips } from './tips';
 import { realign } from './autosync';
@@ -124,6 +125,10 @@ function favFace(b, on) { b.textContent = on ? '★' : '☆'; b.classList.toggle
 // ---------- start ----------
 async function start(u) {
   if (user && user.id === u.id) return;
+  if (!u.guest) {
+    carryGuestData(u.id); // favourites, playlists, loves and plays made as a guest on this device move into the account
+    if (localStorage.getItem('mp.fromTrial')) { localStorage.removeItem('mp.fromTrial'); track('signup_from_trial'); }
+  }
   if (!u.guest) await Promise.race([loadFlags(u.id), new Promise(r => setTimeout(r, 2500))]); else loadFlags();
   problemsSignedIn(!u.guest); setTimeout(problemBell, 1500);
   launchUi();
@@ -135,11 +140,11 @@ async function start(u) {
   const cached = (await cacheAll()).filter(t => (t.user_id === u.id || t.is_shared || (u.guest && t.is_public)) && listed(t));
   tracks = cached.map(t => ({ ...t, peaks: t.peaks ? Float32Array.from(t.peaks) : null })).sort((a, b) => b.added - a.added);
   loadPlaylists(); loadFavs(); loadChFavs(); loadStats(); loadPP(); offline = new Set(await audioKeys());
-  renderCats(); renderLib(); if (!openDeep()) { const f = firstListed(); if (f) select(f); else showEmpty(); }
+  renderCats(); renderLib(); if (!openDeep()) { const f = trialResumeTrack() || firstListed(); if (f) select(f); else showEmpty(); }
   requestAnimationFrame(loop);
   await refresh();
   syncListens(); syncTime(true);
-  if (!u.guest) loadPositions(u.id).then(() => { try { if (cur && audio.paused && audio.currentTime < 1) resumeAt(cur); } catch {} });
+  if (!u.guest) loadPositions(u.id).then(() => { try { adoptLocal(); if (cur && audio.paused && audio.currentTime < 1) resumeAt(cur); trialResumePlay(); } catch {} });
   importSharedPlaylist();
   if (sessionStorage.getItem('mp.deep') && !openDeep()) { sessionStorage.removeItem('mp.deep'); toast('That memo is not shared with you, or it was removed.', true); }
   refreshStorage();
@@ -173,26 +178,72 @@ function openSignup(why) {
   if (!d) {
     document.body.insertAdjacentHTML('beforeend', `<div class="cv" id="suDlg"><div class="box small sudlg" role="dialog" aria-labelledby="suH"><h3 id="suH">Keep your favourites</h3><p class="lead" id="suWhy"></p><p class="lead">Sign up free to save favourite lines and jump between chapters. It takes a minute, and the same login works for Progress Pad.</p><a class="pill" id="suGo" href="${SIGNUP}">SIGN UP FREE</a><p class="small">Already have an account? <a href="${SIGNIN}">Sign in</a></p><div class="acts"><button type="button" id="suSkip">Skip</button></div></div></div>`);
     d = $('suDlg');
-    $('suSkip').onclick = () => { d.classList.remove('open'); sessionStorage.setItem('mp.suSkip', '1'); track('Memo Pad: Skipped Sign Up Prompt'); };
+    $('suSkip').onclick = () => { if (d.dataset.noskip) return; if (d.dataset.why === TRIAL_WHY) sessionStorage.setItem('mp.trialSkip', '1'); d.classList.remove('open'); sessionStorage.setItem('mp.suSkip', '1'); track('Memo Pad: Skipped Sign Up Prompt'); };
     d.addEventListener('click', e => { if ((e.target as El).id === 'suDlg') $('suSkip').click(); });
-    $('suGo').addEventListener('click', () => track('Memo Pad: Opened Sign Up', { from: d.dataset.why || 'prompt' }));
+    $('suGo').addEventListener('click', () => { track('Memo Pad: Opened Sign Up', { from: d.dataset.why || 'prompt' }); if (d.dataset.why === TRIAL_WHY) localStorage.setItem('mp.fromTrial', '1'); });
+    d.querySelectorAll('a[href]').forEach(a => a.addEventListener('click', () => { if (d.dataset.why === TRIAL_WHY) localStorage.setItem('mp.fromTrial', '1'); }));
   }
-  d.dataset.why = why || 'prompt';
-  $('suWhy').textContent = why ? `${why} needs a free account.` : 'Enjoying the playlist?';
+  const trial = why === TRIAL_WHY, skip = !trial || flag('trial_skip') !== 'off';
+  d.dataset.why = why || 'prompt'; d.classList.toggle('trialend', trial);
+  $('suH').textContent = trial ? 'Your free minutes are up' : 'Keep your favourites';
+  $('suWhy').textContent = trial ? `Hope you enjoyed ${trialMinutes()} minutes of MemoPad. Sign up free to keep listening. Your favourites and where you got to come with you.` : why ? `${why} needs a free account.` : 'Enjoying the playlist?';
   $('suWhy').hidden = !why;
+  ($('suWhy').nextElementSibling as HTMLElement).hidden = trial;
+  $('suSkip').hidden = !skip; d.dataset.noskip = skip ? '' : '1';
   d.classList.add('open'); track('Memo Pad: Saw Sign Up Prompt', { why: why || 'after listening' });
 }
 // favourites and chapters are for people with an account: a guest who taps one sees the sign-up prompt
 const GATED = [['#mainBtn,#favBtn,#favGo,.favcat,.cfav', 'Saving favourites'], ['#clist .chap,#addch,#ov', 'Chapters'], ['.vlove,#loveBtn', 'Loving a track']];
 ['click', 'pointerdown'].forEach(ev => document.addEventListener(ev, e => {
-  if (!user?.guest) return; const g = GATED.find(([sel]) => (e.target as El).closest?.(sel)); if (!g) return;
+  if (!user?.guest || trialOn() || trialGrace) return; const g = GATED.find(([sel]) => (e.target as El).closest?.(sel)); if (!g) return;
   e.preventDefault(); e.stopPropagation(); if (ev === 'click') openSignup(g[1]);
 }, true));
 // one friendly prompt after a guest has listened for a while (Skip hides it for this visit)
 audio.addEventListener('timeupdate', () => {
-  if (!user?.guest || audio.paused || sessionStorage.getItem('mp.suSkip') || sessionStorage.getItem('mp.suShown')) return;
+  if (!user?.guest || audio.paused || trialEnabled() || sessionStorage.getItem('mp.suSkip') || sessionStorage.getItem('mp.suShown')) return;
   if ((playSecs || 0) < 45) return; sessionStorage.setItem('mp.suShown', '1'); openSignup('');
 });
+// ---------- free trial (3a): every feature for a set number of minutes of active use, then the sign-up prompt ----------
+const TRIAL_WHY = 'trial';
+let trialGrace = false;
+const trialEnabled = () => LAUNCH && flag('guest_trial') !== 'off';
+const trialMinutes = () => { const m = +setting<number>('trial_minutes', TRIAL_MINUTES_DEFAULT); return m > 0 ? m : TRIAL_MINUTES_DEFAULT; };
+initTrial({
+  audio, isGuest: () => !!user?.guest, enabled: trialEnabled, minutes: trialMinutes,
+  onEnd: async () => {
+    // Kheron (26 Dec): the guest finishes the chapter they're on, then the fade, pause and prompt
+    if (cur && !audio.paused) { trialGrace = true; await chapterDone(); trialGrace = false; }
+    if (cur) localStorage.setItem('mp.trialResume', JSON.stringify({ id: cur.id, t: audio.currentTime, playing: !audio.paused }));
+    await fadeAndPause(audio);
+    if (cur) setPos(cur.id, audio.currentTime, true);
+    track('trial_end_prompt', { minutes: trialMinutes() }); openSignup(TRIAL_WHY);
+  },
+});
+// resolves when the chapter playing now ends (or the track ends, or the listener pauses)
+function chapterDone(): Promise<void> {
+  return new Promise(res => {
+    const ch = cur.chapters || [], i = ch.length ? chapterAt(audio.currentTime) : -1;
+    const end = i >= 0 && ch[i + 1] ? ch[i + 1].t : (audio.duration || Infinity);
+    const done = () => { audio.removeEventListener('timeupdate', tu); audio.removeEventListener('ended', done); audio.removeEventListener('pause', done); res(); };
+    const tu = () => { if (audio.currentTime >= end - 0.4) done(); };
+    audio.addEventListener('timeupdate', tu); audio.addEventListener('ended', done); audio.addEventListener('pause', done);
+  });
+}
+// a guest whose minutes ran out and who refreshes still sees the prompt
+audio.addEventListener('play', () => { if (!trialGrace && trialOver() && !(flag('trial_skip') !== 'off' && sessionStorage.getItem('mp.trialSkip'))) { audio.pause(); openSignup(TRIAL_WHY); } });
+// after signing up from the prompt: the same track, from the same spot
+function trialResumeTrack() {
+  try { const r = JSON.parse(localStorage.getItem('mp.trialResume')); return r && tracks.find(t => t.id === r.id) || null; } catch { return null; }
+}
+function trialResumePlay() {
+  let r: any; try { r = JSON.parse(localStorage.getItem('mp.trialResume')); } catch {} if (!r) return;
+  localStorage.removeItem('mp.trialResume');
+  if (!cur || cur.id !== r.id) { const t = tracks.find(x => x.id === r.id); if (!t) return; select(t).then(() => trialResumePlay2(r)); } else trialResumePlay2(r);
+}
+function trialResumePlay2(r) {
+  try { if (r.t > 0) audio.currentTime = r.t; } catch {}
+  if (r.playing) audio.play().then(() => toast('Welcome. Carrying on where you stopped.')).catch(() => toast('Welcome. Tap play to carry on where you stopped.'));
+}
 const WORDS_V = 3; // 2 = 26 Dec 2026, six launch tracks re-timed to the voice · 3 = words inside each line matched to the voice's pauses (public/memo-pad/captions)
 async function refresh() {
   syncing('words', true); try { await refreshInner(); } finally { syncing('words', false); }

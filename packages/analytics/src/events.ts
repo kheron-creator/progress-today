@@ -180,6 +180,10 @@ export type EventCatalog = {
   "Memo Pad: Opened Sign Up": { from: string };
   /** Playlist version: a listener switched the captions look (drift, card or glow). */
   "Memo Pad: Changed Caption Look": { look: string };
+  /** Free trial (3a): a guest's first active use, the prompt when the minutes run out, and a sign-up that came from that prompt. */
+  trial_start: { minutes: number };
+  trial_end_prompt: { minutes: number };
+  signup_from_trial: None;
   "Memo Pad: Refreshed Captions": { track_id: string };
   /** Captions were lined up again with the voice on this device (average line offset before and after, seconds). */
   "Memo Pad: Captions Re-Synced": { before_s: number; after_s: number };
