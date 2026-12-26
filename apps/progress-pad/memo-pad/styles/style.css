@@ -2350,3 +2350,13 @@ html.launch #ovWrap{display:none}
 #beatDlg.docked .moods.mixg:not(.mixv){grid-template-columns:1fr 1fr}
 #beatDlg .lead{font-size:12.5px;margin:0 0 8px}
 #beatDlg h6{margin:10px 0 6px}
+/* drag ⠿ to set the order beats play (Kheron 26 Dec); only the handle grabs, so the list still scrolls on phones */
+.ordg>button{position:relative}
+.bdrag{flex:none;display:inline-grid;place-items:center;width:28px;min-height:36px;margin:-4px 2px -4px -6px;color:#8d8d94;font-size:18px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;border-radius:8px}
+.bdrag:hover,.bdrag:focus-visible{color:#25DD5F;background:#ffffff10;outline:none}
+.bnum{font-style:normal;font-size:11px;font-weight:700;color:#8d8d94;min-width:14px}
+.ordg.sorting{cursor:grabbing}
+.ordg>button.dragging{opacity:.85;outline:2px dashed #25DD5F;outline-offset:2px;box-shadow:0 8px 26px #0008;z-index:2}
+.ordhint{display:block;font-weight:500;font-size:11.5px;color:#8d8d94;text-transform:none;letter-spacing:0;margin-top:3px}
+.ordg>button{padding-right:40px}
+.ordg .bdrag{position:absolute;right:6px;top:50%;transform:translateY(-50%);margin:0;width:30px;min-height:40px}
