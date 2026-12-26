@@ -2539,3 +2539,7 @@ select.tapsel{display:none !important}
 .affhint{display:block;font-size:12px;opacity:.6;margin:4px 0 6px}
 .affhint.dim{opacity:.4}
 #lineOpts.noaff .tapseg{opacity:.35;pointer-events:none}
+
+/* play time under the title: smaller, with the same glow as the Listen time numbers (Kheron 26 Dec) */
+html.launch .clock{font-size:40px;margin:8px 0 4px;color:#fff;text-shadow:0 0 10px rgba(255,45,149,.85),0 0 24px rgba(255,45,149,.45)}
+@media (max-width:600px){html.launch .clock{font-size:32px}}
