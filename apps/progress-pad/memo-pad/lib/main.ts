@@ -19,6 +19,7 @@ import { posOf, setPos, loadPositions, flushPositions } from './positions';
 import { initBeatLayer, MIX_NAME } from './beatlayer';
 import { initTips } from './tips';
 import { realign } from './autosync';
+import { affirmMap, type AffMap } from './affirm';
 import { reportProblem, problemsSignedIn, newProblems, markSeen, type Problem } from './problems';
 import { openPadIntro, introDone, tutPaint, initPadIntroSettings, nudgePaint } from './padintro';
 import { dayClock, clockLook } from './dayclock';
@@ -1957,13 +1958,21 @@ function bestPaint() {
 const segOn = (id, v) => { const s: any = $(id); if (![...s.options].some(o => +o.value === +v)) s.add(new Option(String(+(+v).toFixed(2)), v)); s.value = [...s.options].find(o => +o.value === +v).value; };
 // Kheron 26 Dec: Say each twice and the pauses must work in the playlist too (the live site always plays the playlist).
 // Only a playlist CLIP (part of a track) keeps playing straight through, so its start and end stay right.
-const each = lineRepeater(audio, () => cur?.words, () => !!rep || (!!pl && !!cur && !wholeItem(pl.p.items[pl.i], cur)));
+// Kheron 26 Dec: Say each and the pauses only work on affirmation lines (lib/affirm.ts), never in an intro or a podcast
+let affKey = '', aff: AffMap | null = null;
+const affOf = () => { if (!cur?.words?.length) return null; const k = cur.id + ':' + cur.words.length + ':' + cur.words[0].start; if (k !== affKey) { affKey = k; aff = affirmMap(cur.words); } return aff; };
+const each = lineRepeater(audio, () => cur?.words, () => !!rep || (!!pl && !!cur && !wholeItem(pl.p.items[pl.i], cur)), j => !!affOf()?.ok[j]);
 each.set(localStorage.getItem('mp.each') || 1); each.gap(localStorage.getItem('mp.gap') || 0);
 audio.loop = localStorage.getItem('mp.loop') === '1';
 function showOpts() {
   const v = audio.playbackRate || 1; segOn('speed', v); segOn('eachSeg', each.n); segOn('gapSeg', each.g);
   try { tapPaint(); } catch {}
   $('lineOpts').hidden = !cur?.words?.length; $('loopTrack').checked = audio.loop;
+  { const m = affOf(), on = each.n > 1 || each.g > 0; let h = document.getElementById('affHint');
+    if (!h) { h = document.createElement('small'); h.id = 'affHint'; h.className = 'affhint'; $('lineOpts').after(h); }
+    $('lineOpts').classList.toggle('noaff', !!m && !m.isAff);
+    h.hidden = !m; h.textContent = !m ? '' : !m.isAff ? 'This track isn’t affirmations, so it plays straight through.' : `Works on the affirmations only${m.startT > 1 ? `, from ${clockFmt(m.startT).replace(/\.\d+$/, '')} (the intro plays straight through)` : ''}.`;
+    h.classList.toggle('dim', !on && !!m?.isAff); }
   const extra = cur?.words?.length ? [each.n > 1 ? `${each.n}×` : '', each.g ? 'pauses' : ''].filter(Boolean) : [];
   if (LAUNCH) { $('setBtn').innerHTML = `<b class="spd">${+v.toFixed(2)}×</b>`; $('setBtn').setAttribute('aria-label', `Speed ${+v.toFixed(2)}×, beat and voice`); }
   bestPaint(); try { chPanel(); } catch {}
