@@ -2402,3 +2402,10 @@ html.launch .plnow{font-size:12px}
 html.launch .capst button{font-size:12px}
 @media (prefers-reduced-motion:reduce){.capv .capring,.capv .capline.in,.capv .capcard.in{animation:none!important}}
 .capv.cs-glow{padding-top:74px}
+/* mute a beat in the playlist (Kheron 26 Dec): skipped when the next beat plays */
+.ordg>button{padding-right:72px}
+.ordg .bmute{position:absolute;right:38px;top:50%;transform:translateY(-50%);width:30px;min-height:40px;display:grid;place-items:center;font-size:15px;border-radius:8px;cursor:pointer;opacity:.7}
+.ordg .bmute:hover,.ordg .bmute:focus-visible{opacity:1;background:#ffffff10;outline:none}
+.ordg>button.bmuted{opacity:.45}
+.ordg>button.bmuted .bmute{opacity:1}
+.ordg>button b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
