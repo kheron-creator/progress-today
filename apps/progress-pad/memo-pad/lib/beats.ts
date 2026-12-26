@@ -52,6 +52,8 @@ const SOUNDS = [
   ['Office', 'typing, quiet voices', 'm-lofi', 'office'],
   ['Coffee shop', 'chatter, cups', 'm-bright', 'cafe'],
   ['Airy drone', 'atmosphere, no rhythm', 'm-calm', 'drone'],
+  ['Deep space', 'slow cosmic drone, far stars', 'm-synth', 'space'], // added 26 Dec 2026
+  ['Space station', 'soft hum, air vents', 'm-synth', 'station'], // added 26 Dec 2026
 ];
 export const MP_SOUNDS = SOUNDS.map(([name, sub, cls, f]) => ({ name, sub, cls, url: at(`/sounds/${f}.mp3`) }));
 export const soundTiles = () => `<h6 class="mpsh">Sounds · no beat</h6>` + MP_SOUNDS.map(b => `<button class="${b.cls}" data-beat="${b.url}" data-art="${b.url.split('/').pop().replace(/\.mp3$/, '')}"><i class="cv"></i><b>${b.name}</b><small>${b.sub}</small></button>`).join('');
@@ -84,4 +86,13 @@ export const SIMPLE_GENRES = [
     B('launch/calm-water', 'Still water'), B('launch/calm-piano', 'Felt piano'), B('launch/calm-kora', 'Kora glow'), B('launch/calm-cello', 'Cello light'),
     B('launch/calm-handpan', 'Handpan breath'), B('launch/calm-water-lofi', 'Still water lofi'), B('launch/calm-flute', 'Flute horizon'), B('launch/calm-evening', 'Evening glow'),
   ] },
-].map(g => ({ ...g, urls: g.beats.map(b => `${BASE}${b.file}.mp3`) }));
+  // Kheron 26 Dec: an atmosphere tab in Mix with space, office, fireplace and the rest as one playlist.
+  // These are the 30-second sound loops in /sounds/; each one plays for AMBIENCE_LOOPS rounds (about 5 minutes) before the next.
+  { id: 'ambience', name: 'Ambience', sub: 'space, office, fireplace', art: 'space', dir: at('/sounds/'), beats: [
+    B('space', 'Deep space'), B('station', 'Space station'), B('office', 'Office'), B('fireplace', 'Fireplace'),
+    B('cafe', 'Coffee shop'), B('rainfall', 'Rainfall'), B('train', 'Rain on a train'), B('thunder', 'Thunderstorm'),
+    B('stream', 'Forest stream'), B('ocean', 'Ocean waves'), B('birdsong', 'Birdsong'), B('night', 'Summer night'),
+    B('traffic', 'City traffic'), B('drone', 'Airy drone'),
+  ] },
+].map((g: any) => ({ ...g, urls: g.beats.map(b => `${g.dir || BASE}${b.file}.mp3`) }));
+export const AMBIENCE_LOOPS = 10; // 10 × 30 s = 5 minutes of each sound
