@@ -1884,6 +1884,8 @@ async function playItem() {
   const go = () => { plJump = Date.now(); audio.currentTime = from || it.t0 || 0; if (from) toast('Carrying on from ' + short(from) + '.', false, 2500); audio.play().catch(() => {}); };
   audio.readyState >= 1 ? go() : audio.addEventListener('loadedmetadata', go, { once: true });
 }
+// Kheron 26 Dec: a back button beside the playlist goes to the track before (the first track just starts again)
+function prevInPlaylist() { if (!pl) return; pl.i = pl.i > 0 ? pl.i - 1 : (pl.p.loop || repeatMode !== 'off') ? pl.p.items.length - 1 : 0; playItem(); }
 function nextInPlaylist() {
   if (!pl) return; pl.i++;
   if (pl.i >= pl.p.items.length) { if (repeatMode !== 'off' || pl.p.loop) pl.i = 0; else { const n = pl.p.name; stopPlaylist(); audio.pause(); toast(`"${n}" finished.`); logListen(`Listened to the "${n}" playlist on MemoPad`, 'pl:' + n); return; } }
@@ -1900,8 +1902,8 @@ audio.addEventListener('seeking', () => {
 function tickPlaylist(t) { if (!pl || audio.paused) return; const it = pl.p.items[pl.i]; if (it && it.t1 != null && cur && cur.id === it.m && t >= it.t1 - 0.05) nextInPlaylist(); }
 function updatePlNow() {
   const el = $('plnow'); if (!pl) { el.hidden = true; return; }
-  el.hidden = false; el.innerHTML = `Playlist · ${esc(pl.p.name)} · ${pl.i + 1} of ${pl.p.items.length} <button type="button" id="plSkip" title="Next in playlist">›</button><button type="button" id="plStop" title="Stop playlist">✕</button>`;
-  $('plSkip').onclick = nextInPlaylist; $('plStop').onclick = stopPlaylist;
+  el.hidden = false; el.innerHTML = `Playlist · ${esc(pl.p.name)} · ${pl.i + 1} of ${pl.p.items.length} <button type="button" id="plBack" title="Back in playlist" aria-label="Previous track">‹</button><button type="button" id="plSkip" title="Next in playlist">›</button><button type="button" id="plStop" title="Stop playlist">✕</button>`;
+  $('plBack').onclick = prevInPlaylist; $('plSkip').onclick = nextInPlaylist; $('plStop').onclick = stopPlaylist;
 }
 
 // ---------- sentences (one affirmation) in the transcript ----------
