@@ -159,15 +159,15 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   function row(t) { const inPl = editing && myPl(editing)?.ids.includes(t.id); return `<button type="button" class="${editing ? (inPl ? 'on inpl' : '') : on(t) ? 'on' : ''}" data-beat="${esc(t.id)}" data-art="${esc(art(t))}"><i class="bart"></i><b>${esc(t.title)}</b><small>${inPl ? '✓ in this playlist' : esc(t.sub || len(t.duration))}</small></button>`; }
   const grid = (h, list) => `${h ? `<h6>${h}</h6>` : ''}<div class="moods">${list.join('')}</div>`;
   // 7e: a row you swipe, drag or move with the arrow keys; voice tracks and beats use the same cards
-  const hgrid = (h, list) => `${h ? `<h6>${h}</h6>` : ''}<div class="moods hrow" tabindex="0">${list.join('')}</div>`;
+  const hgrid = (h, list, cls = '') => `${h ? `<h6>${h}</h6>` : ''}<div class="moods mixg ${cls}">${list.join('')}</div>`; // Kheron 26 Dec: no sideways sliding; everything fits the width
   const voiceRow = (head = true) => { const V = getTracks().filter(t => !isBeat(t)), c = getCur(); if (!V.length || isBeat(c)) return '';
     const off = `<button type="button" class="${voiceOff ? 'on' : ''}" data-voice="" data-art="none"><i class="bart"></i><b>No voice</b><small>beat only</small></button>`;
-    return (head ? `<h5 class="vh">Voice</h5>` : '') + hgrid('', [off, ...V.map(t => `<button type="button" class="${t === c && !voiceOff ? 'on' : ''}" data-voice="${esc(t.id)}" data-art="voice"><i class="bart"></i><b>${esc(t.title)}</b><small>${t === c ? (voiceOff ? 'silent' : 'playing now') : len(t.duration) || 'voice'}</small></button>`)]) + `<h5 class="bh">Beat</h5>`; };
+    return (head ? `<h5 class="vh">Voice</h5>` : '') + hgrid('', [off, ...V.map(t => `<button type="button" class="${t === c && !voiceOff ? 'on' : ''}" data-voice="${esc(t.id)}" data-art="voice"><i class="bart"></i><b>${esc(t.title)}</b><small>${t === c ? (voiceOff ? 'silent' : 'playing now') : len(t.duration) || 'voice'}</small></button>`)], 'mixv') + `<h5 class="bh">Beat</h5>`; };
   function setVoiceOn(on) { voiceOff = !on; audio.muted = voiceOff; if (vg) vg.gain.value = voiceOff ? 0 : 1; label(); }
   function renderSimple() {
     const vr = voiceRow(false);
     $('beatTitle').textContent = vr ? 'Voice' : 'Beat';
-    $('beatLead').textContent = vr ? 'Swipe to pick a voice track. The beat keeps playing.' : 'Pick a genre, then a beat. It plays straight away, and the next beat in the genre follows on.';
+    $('beatLead').textContent = vr ? 'Pick a voice track, or No voice. The beat keeps playing.' : 'Pick a genre, then a beat. It plays straight away, and the next beat in the genre follows on.';
     if (!simpleGenre && curBeat) simpleGenre = simpleOf(curBeat.id) || null;
     const none = `<button type="button" class="${!curBeat ? 'on' : ''}" data-beat="" data-art="none"><i class="bart"></i><b>No beat</b><small>voice only</small></button>`;
     const genres = SIMPLE.map(g => `<button type="button" class="${simpleGenre === g ? 'on' : ''}" data-sg="${g.id}" data-art="${g.art}"><i class="bart"></i><b>${esc(g.name)}</b><small>${esc(g.sub)} · ${g.beats.length} beats</small></button>`).join('');
