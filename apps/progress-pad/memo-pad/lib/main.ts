@@ -1176,7 +1176,7 @@ let capSt = CAP_STYLES[capPicked()] ? capPicked() : Object.keys(CAP_STYLES)[0], 
 const capCounting = () => capSt === 'card';
 function capStUi() {
   $('capSt').hidden = flag('cap_looks') === 'off';
-  $('capSt').innerHTML = Object.entries(CAP_STYLES).map(([k, n]) => `<button type="button" data-k="${k}" class="${k === capSt ? 'on' : ''}">${n}</button>`).join('') + `<button type="button" data-k="sync" class="capsync${capOff() ? ' on' : ''}" aria-label="Caption timing: refresh, earlier or later">↻</button>`;
+  $('capSt').innerHTML = Object.entries(CAP_STYLES).map(([k, n]) => `<button type="button" data-k="${k}" class="${k === capSt ? 'on' : ''}">${n}</button>`).join('') + `<button type="button" data-k="sync" class="capsync${capUser() ? ' on' : ''}" aria-label="Caption timing: refresh, earlier or later">↻</button>`;
   const v = $('capView'); Object.keys(CAP_ALL).forEach(k => v.classList.toggle('cs-' + k, k === capSt)); $('capCnt').hidden = !capCounting(); capShown = null; capCntKey = '';
 }
 $('capSt').addEventListener('click', e => { e.stopPropagation(); const b = (e.target as El).closest('button[data-k]'); if (!b) return;
@@ -4724,7 +4724,15 @@ function openProblems() {
 
 // ---------- caption timing (Kheron 26 Dec): refresh this track's captions, or nudge them earlier/later ----------
 // The nudge is per device: Bluetooth headphones play the voice a little late, so captions can look early there.
-function capOff() { return +(localStorage.getItem('mp.capoff') || 0) || 0; }
+// Kheron 26 Dec: captions matched the track to within 0.05 s in the app, but Bluetooth headphones and speakers play
+// the sound later than the app sends it (often 0.15-0.3 s, more on some). Where the browser tells us that delay
+// (AudioContext.outputLatency), hold the captions back by it, so they match what you hear.
+let outLat = 0, latCtx: any = null;
+function readLat() { try { const v = latCtx ? (latCtx.outputLatency || 0) + (latCtx.baseLatency || 0) : 0; outLat = v > 0.03 && v < 1.5 ? v : 0; } catch { outLat = 0; } }
+audio.addEventListener('play', () => { try { if (!latCtx) { const AC = (window as any).AudioContext || (window as any).webkitAudioContext; if (!AC) return; latCtx = new AC(); setInterval(readLat, 5000); } if (latCtx.state !== 'running') latCtx.resume().catch(() => {}); setTimeout(readLat, 800); } catch {} });
+(navigator as any).mediaDevices?.addEventListener?.('devicechange', () => setTimeout(readLat, 800));
+function capUser() { return +(localStorage.getItem('mp.capoff') || 0) || 0; }
+function capOff() { return capUser() + outLat; }
 async function capRefresh() {
   if (!cur) return; const t = cur; syncing('refresh', true);
   try {
@@ -4742,11 +4750,11 @@ function openCapSync() {
     s.addEventListener('click', e => {
       const b = (e.target as El).closest('button') as El; if (e.target === s || b?.id === 'csDone') { s.classList.remove('on'); return; } if (!b) return;
       if (b.id === 'csRefresh') { s.classList.remove('on'); capRefresh(); return; }
-      const v = b.id === 'csReset' ? 0 : Math.max(-1.5, Math.min(1.5, Math.round((capOff() + (b.id === 'csLater' ? 0.1 : -0.1)) * 10) / 10));
+      const v = b.id === 'csReset' ? 0 : Math.max(-1.5, Math.min(1.5, Math.round((capUser() + (b.id === 'csLater' ? 0.1 : -0.1)) * 10) / 10));
       localStorage.setItem('mp.capoff', String(v)); capShown = null; lastW = -2; updateTranscript(); paint(); capStUi();
     });
   }
-  const paint = () => { const v = capOff(); (s.querySelector('#csVal') as El).textContent = !v ? 'In time with the voice' : v > 0 ? `${v.toFixed(1)} s later` : `${(-v).toFixed(1)} s earlier`; };
+  const paint = () => { const v = capUser(); (s.querySelector('#csVal') as El).textContent = !v ? 'In time with the voice' : v > 0 ? `${v.toFixed(1)} s later` : `${(-v).toFixed(1)} s earlier`; };
   s.innerHTML = `<div class="csbox"><h3>Captions in time</h3>
     <button type="button" id="csRefresh" class="csbig">↻ Refresh captions</button>
     <p class="cshint">Gets this track's latest timings and lines them up with the voice again.</p>
