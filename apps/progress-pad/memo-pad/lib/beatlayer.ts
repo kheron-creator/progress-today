@@ -6,7 +6,7 @@ import { at } from './base';
 // beat, it works the other way round: pick a voice to play over it. The voice keeps its own <audio>; the beat plays in a second one that
 // starts, pauses and stops with it. Beat volume goes through Web Audio, because iPhones ignore
 // audio.volume. Your pick is remembered per voice track, and the last pick is the default.
-import { MP_BEATS, MP_SOUNDS, MP_MIXES, GENRES, SIMPLE_GENRES } from './beats';
+import { MP_BEATS, MP_SOUNDS, MP_MIXES, GENRES, SIMPLE_GENRES, AMBIENCE_LOOPS } from './beats';
 import { shown } from './flags';
 import { supabase } from './cloud';
 import { saveBeat, beatTitle } from './mybeats';
@@ -24,6 +24,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   let moving = false; // move mode: tapping one of your own beats moves it to your library as a song (it has singing, so it is not a beat)
   let tidying = false; // remove mode: tapping a beat hides a MemoPad beat or deletes one of yours (both with Undo)
   let editing = null; // id of your playlist being edited: tapping beats then adds or removes them
+  let sndLoops = 0; // rounds of the current sound loop (Ambience playlist)
   const el: any = new Audio(); el.loop = true; // stays true only for "Repeat beat"; otherwise the next beat follows when one ends
   el.preload = 'auto'; el.crossOrigin = 'anonymous'; el.playsInline = true; el.setAttribute('playsinline', '');
   let ctx = null, gain = null, curBeat = null, loading = null;
@@ -97,7 +98,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   let BUILT = [];
   // ---------- the launch panel: genre, then beat (switch "all_genres" off) ----------
   const simple = () => !shown('all_genres');
-  const SIMPLE = SIMPLE_GENRES.map(g => ({ ...g, beats: g.beats.map((x, i) => { const u = g.urls[i], b = ALL_BUILT.find(y => y.url === u); return { id: 'mp:' + u, title: x.name, url: u, sub: b?.sub || g.sub, genre: g.name, art: b ? x.file.replace(/-2$/, '') : g.art }; }) }));
+  const SIMPLE = SIMPLE_GENRES.map(g => ({ ...g, beats: g.beats.map((x, i) => { const u = g.urls[i], b = ALL_BUILT.find(y => y.url === u); return { id: 'mp:' + u, title: x.name, url: u, sub: b?.sub || MP_SOUNDS.find(y => y.url === u)?.sub || g.sub, genre: g.name, art: b ? x.file.replace(/-2$/, '') : g.dir ? x.file : g.art }; }) }));
   const simpleOf = id => SIMPLE.find(g => g.beats.some(b => b.id === id));
   // Kheron 26 Dec: drag the beats into the order they play. Saved per genre on this device; new beats go at the end.
   const ordered = g => { const o = st.ord[g.id]; if (!o?.length) return g.beats; const pos = new Map(o.map((id, i) => [id, i]));
@@ -117,7 +118,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
     if (!t) { el.pause(); el.removeAttribute('src'); el.load(); curBeat = null; label(); return; }
     if (isYt(t)) { el.pause(); curBeat = t; label(); routeVoice(); if (!(await ytLoad(t.yt))) { curBeat = null; label(); } return; }
     if (curBeat && curBeat.id === t.id && el.src) { curBeat = t; return; }
-    curBeat = t; label();
+    curBeat = t; sndLoops = 0; label();
     const job = loading = (async () => { await null; const u = t.url || (t.blob ? URL.createObjectURL(t.blob) : await signedUrl(t)); if (loading !== job) return; el.src = u; })();
     try { await job; } catch { toast('Could not load that beat. Try again.', true); curBeat = null; label(); }
   }
@@ -174,7 +175,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
     $('beatLead').textContent = vr ? 'Pick a voice track, or No voice. The beat keeps playing.' : 'Pick a genre, then a beat. It plays straight away, and the next beat in the genre follows on.';
     if (!simpleGenre && curBeat) simpleGenre = simpleOf(curBeat.id) || null;
     const none = `<button type="button" class="${!curBeat ? 'on' : ''}" data-beat="" data-art="none"><i class="bart"></i><b>No beat</b><small>voice only</small></button>`;
-    const genres = SIMPLE.map(g => `<button type="button" class="${simpleGenre === g ? 'on' : ''}" data-sg="${g.id}" data-art="${g.art}"><i class="bart"></i><b>${esc(g.name)}</b><small>${esc(g.sub)} · ${g.beats.length} beats</small></button>`).join('');
+    const genres = SIMPLE.map(g => `<button type="button" class="${simpleGenre === g ? 'on' : ''}" data-sg="${g.id}" data-art="${g.art}"><i class="bart"></i><b>${esc(g.name)}</b><small>${esc(g.sub)} · ${g.beats.length} ${g.dir ? 'sounds' : 'beats'}</small></button>`).join('');
     const list = simpleGenre ? hgrid(`2. Pick a beat · ${esc(simpleGenre.name)}<small class="ordhint">Drag ⠿ to set the order they play${shown('beat_mute') ? ' · 🔊 mutes a beat so the playlist skips it' : ''}${st.ord[simpleGenre.id]?.length ? ` · <button type="button" class="lnkbtn" data-ordreset="${simpleGenre.id}">Reset order</button>` : ''}</small>`, ordered(simpleGenre).map((b, i) => row(b).replace('<i class="bart"></i>', `<span class="bdrag" role="button" tabindex="0" aria-label="Move ${esc(b.title)}: arrow keys up or down" data-drag="${esc(b.id)}">⠿</span>${!shown('beat_mute') ? '' : `<span class="bmute" role="button" tabindex="0" aria-pressed="${st.muted.includes(b.id)}" aria-label="${st.muted.includes(b.id) ? 'Unmute' : 'Mute'} ${esc(b.title)} in the playlist" data-mute="${esc(b.id)}">${st.muted.includes(b.id) ? '🔇' : '🔊'}</span>`}<i class="bart"></i><em class="bnum">${i + 1}</em>`).replace('<button type="button" class="', `<button type="button" class="${st.muted.includes(b.id) ? 'bmuted ' : ''}`)), 'ordg') : '';
     const modes = [['one', '↻ Repeat beat'], ['on', '→ Play on']].map(([m, l]) => `<button type="button" data-mode="${m}" class="${(m === 'one') === loopOne() ? 'on' : ''}">${l}</button>`).join('');
     $('beatList').innerHTML = vr + (vr ? '<p class="lead">Pick a genre, then a beat. It plays straight away, and the next beat in the genre follows on.</p>' : '') + grid('1. Pick a genre', [none, genres]) + list + `<h6>When a beat ends</h6><div class="bmodes">${modes}</div>`;
@@ -220,7 +221,10 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   }
   async function advance() {
     if (!curBeat || isYt(curBeat)) return;
-    if (loopOne() || SOUNDS.some(x => x.id === curBeat.id)) { el.currentTime = 0; el.play().catch(() => {}); return; } // sounds always loop
+    // sounds always loop; in the Ambience playlist each sound loops for about 5 minutes, then the next one plays
+    const amb = simple() && !!simpleOf(curBeat.id)?.dir && !loopOne();
+    if (loopOne() || (SOUNDS.some(x => x.id === curBeat.id) && (!amb || ++sndLoops < AMBIENCE_LOOPS))) { el.currentTime = 0; el.play().catch(() => {}); return; }
+    sndLoops = 0;
     await go(nextBeat());
   }
   // ---------- Voice | Beat switch under the player: the same row of buttons moves the voice or the beat ----------
