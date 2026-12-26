@@ -55,3 +55,26 @@ const SOUNDS = [
 ];
 export const MP_SOUNDS = SOUNDS.map(([name, sub, cls, f]) => ({ name, sub, cls, url: at(`/sounds/${f}.mp3`) }));
 export const soundTiles = () => `<h6 class="mpsh">Sounds · no beat</h6>` + MP_SOUNDS.map(b => `<button class="${b.cls}" data-beat="${b.url}" data-art="${b.url.split('/').pop().replace(/\.mp3$/, '')}"><i class="cv"></i><b>${b.name}</b><small>${b.sub}</small></button>`).join('');
+
+// The launch beat panel (switch "all_genres" off): pick one of three genres, then a beat.
+// Beats in a genre play on, one after another, and start again from the top, so a 40-minute track never runs out.
+// New launch beats (Suno, Dec 2026) live in /beats/launch/; the rest are MemoPad's older beats.
+// Calm and the extra hip hop tracks are still being made: until they land, Calm uses the closest older beats.
+// Each beat: [file under /beats/, name shown].
+const B = (f: string, name: string) => ({ file: f, name });
+export const SIMPLE_GENRES = [
+  { id: 'hiphop', name: 'Hip hop', sub: 'head-nod, confident', art: 'piano-hiphop', beats: [
+    B('piano-hiphop', 'Piano hip hop'), B('lofi-hiphop', 'Lofi hip hop'), B('afro-lofi', 'Afro lofi'), B('rainy-lofi', 'Rainy lofi'),
+    B('piano-hiphop-2', 'Piano hip hop 2'), B('lofi-hiphop-2', 'Lofi hip hop 2'), B('afro-lofi-2', 'Afro lofi 2'), B('rainy-lofi-2', 'Rainy lofi 2'),
+    B('launch/jazz-hop', 'Jazz hop Sunday'), B('launch/soul-guitar-boombap', 'Soul guitar boom bap'), B('launch/late-night-keys', 'Late night keys'), B('launch/morning-choir-flip', 'Morning choir flip'),
+    B('launch/jazz-hop-2', 'Jazz hop Sunday 2'), B('launch/soul-guitar-boombap-2', 'Soul guitar boom bap 2'), B('launch/late-night-keys-2', 'Late night keys 2'), B('launch/morning-choir-flip-2', 'Morning choir flip 2'),
+  ] },
+  { id: 'gentle', name: 'Gentle', sub: 'soft and warm', art: 'calm-piano', beats: [
+    B('launch/gentle-guitar', 'Morning guitar'), B('launch/gentle-piano', 'Piano brushes'), B('launch/gentle-rhodes', 'Rhodes soul'),
+    B('launch/gentle-kalimba', 'Kalimba garden'), B('launch/gentle-harp', 'Harp and strings'), B('launch/gentle-lofi', 'Lofi keys'),
+  ] },
+  { id: 'calm', name: 'Calm', sub: 'still and spacious', art: 'atmospheric', beats: [
+    B('launch/calm-water', 'Still water'), B('launch/calm-piano', 'Felt piano'), B('launch/calm-cello', 'Cello light'),
+    B('launch/calm-handpan', 'Handpan breath'), B('launch/calm-flute', 'Flute horizon'), B('launch/calm-evening', 'Evening glow'),
+  ] },
+].map(g => ({ ...g, urls: g.beats.map(b => `${BASE}${b.file}.mp3`) }));

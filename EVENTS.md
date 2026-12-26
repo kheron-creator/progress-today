@@ -179,6 +179,9 @@ The full list is in [`apps/progress-pad/memo-pad/lib/analytics.ts`](apps/progres
 | `Added Memory Box Note` / `Deleted Memory Box Note` | You add or remove something PT remembers | — |
 | `Got Sprint Ideas From PT` / `Deleted Sprint Idea` | PT turns the Mind Sweep into sprint ideas; you remove one | `count` (ideas only) |
 | `Started Sprint` / `Finished Sprint` | Micro sprint started or finished | `step_count`, `via` (started only) |
+| `Saw Sign Up Prompt` | A guest saw the sign-up prompt (launch mode) | `why` |
+| `Skipped Sign Up Prompt` | A guest pressed Skip on it | |
+| `Opened Sign Up` | A guest pressed Sign up free on it | `from` |
 | `Updated Sprint` | Sprint steps, dates, order, name or pin changed, or the sprints put in a new order | `change` |
 | `Completed Sprint Step` / `Reopened Sprint Step` | Sprint step ticked or unticked | — |
 

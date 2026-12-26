@@ -10,6 +10,7 @@ const SCREENS = {
   reader: () => import("@/memo-pad/lib/reader"),
   listen: () => import("@/memo-pad/lib/listen"),
   sweep: () => import("@/memo-pad/lib/sweep-window"),
+  flags: () => import("@/memo-pad/lib/flags-page"),
 };
 
 export function StartScreen({ name }: { name: keyof typeof SCREENS }) {

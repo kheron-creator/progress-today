@@ -7,7 +7,13 @@ import { BASE_PATH } from "./lib/base-path";
 // Memo Pad's pages besides its home page.
 const MEMO_PAD_PAGES = "create|listen|mix|reader|sweep";
 
+// MemoPad's launch mode (the simple playlist app) is the default only on the live site, built from the
+// production branch. Staging and previews keep every feature. See memo-pad/lib/flags.ts.
+const MP_LAUNCH =
+  process.env.VERCEL_ENV === "production" || process.env.VERCEL_GIT_COMMIT_REF === "production" ? "1" : "";
+
 const nextConfig: NextConfig = {
+  env: { NEXT_PUBLIC_MP_LAUNCH: MP_LAUNCH },
   transpilePackages: ["@progress-today/analytics", "@progress-today/auth"],
   images: {
     qualities: [75, 100],
