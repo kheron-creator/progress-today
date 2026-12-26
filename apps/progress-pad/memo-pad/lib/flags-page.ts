@@ -39,6 +39,8 @@ function render() {
       return `<div class="ffrow${busy === f.key ? ' busy' : ''}"><div class="ffname"><b>${esc(f.name)}</b><small>${o ? `Changed by you · default ${defaultOf(f)} <button type="button" class="fflnk" data-reset="${f.key}">use default</button>` : `Default for this site`}</small></div>
         <div class="ffseg" role="group" aria-label="${esc(f.name)}">${STATES.map(([v, l]) => `<button type="button" data-k="${f.key}" data-v="${v}" class="${s === v ? 'on ' + v : ''}" aria-pressed="${s === v}">${l}</button>`).join('')}</div></div>`;
     }).join('')}</section>`).join('')}
+    <section><h2>Captions look</h2><p class="ffnote">The look people see first. With "Listeners can switch the captions look" off, everyone sees this one.</p>
+      <label class="ffspd">Look <select id="ffCapLook">${[['drift', 'Lyric drift'], ['card', 'Card and counter'], ['glow', 'Glow ring']].map(([v, l]) => `<option value="${v}" ${String(setting('cap_look', 'drift')) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></section>
     <section><h2>Free trial</h2><p class="ffnote">How many minutes of active listening a guest gets before the sign-up prompt. They finish the chapter they're on first.</p>
       <label class="ffspd">Minutes <input type="number" id="ffTrialMin" min="1" max="120" value="${esc(String(setting<number>('trial_minutes', 10)))}"></label>
       <button type="button" class="ffsave" id="ffTrialSave">Save the trial length</button></section>
@@ -72,6 +74,7 @@ app.addEventListener('click', async e => {
 app.addEventListener('change', async e => {
   const t = e.target as HTMLInputElement & HTMLSelectElement;
   if (t.id === 'ffAs') { setAsUser(t.checked); said(t.checked ? 'MemoPad now shows you what users see.' : 'Your admin tools are back.'); return; }
+  if (t.id === 'ffCapLook') { try { await saveFlag('cap_look', 'on', t.value); said('Captions look saved.'); } catch (err) { said('Could not save: ' + ((err as Error).message || err), true); } return; }
   if (t.dataset.speed) {
     const m = { ...(setting<Record<string, number>>('track_speeds', {}) || {}) };
     if (t.value) m[t.dataset.speed] = +t.value; else delete m[t.dataset.speed];

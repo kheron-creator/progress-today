@@ -178,6 +178,8 @@ export type EventCatalog = {
   "Memo Pad: Saw Sign Up Prompt": { why: string };
   "Memo Pad: Skipped Sign Up Prompt": None;
   "Memo Pad: Opened Sign Up": { from: string };
+  /** Playlist version: a listener switched the captions look (drift, card or glow). */
+  "Memo Pad: Changed Caption Look": { look: string };
   /** Free trial (3a): a guest's first active use, the prompt when the minutes run out, and a sign-up that came from that prompt. */
   trial_start: { minutes: number };
   trial_end_prompt: { minutes: number };
