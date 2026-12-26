@@ -153,6 +153,7 @@ function launchPl() { const items = tracks.filter(inLaunch).sort(launchOrder).ma
 // what the switches change outside the page's own markup
 function launchUi() {
   if ($('mixTab')) $('mixTab').textContent = MIX_NAME;
+  try { const p = capPicked(); if (CAP_STYLES[p]) capSt = p; capStUi(); } catch {}
   if (adminTools()) { $('shareWrap').removeAttribute('data-ff'); if (!$('ffLink')) $('signOut2').insertAdjacentHTML('beforebegin', `<a id="ffLink" href="${HOME}/flags">Switches</a> `); }
   if (LAUNCH) $('emptycard').querySelector('p:last-of-type').textContent = 'Your playlist is loading. If nothing shows, check your connection and refresh.';
   try { setViz(vizStyle); } catch {}
@@ -555,7 +556,7 @@ async function select(t) {
   const own = isOwn(t);
   document.body.classList.toggle('readonly', !own);
   $('ttl').contentEditable = own ? 'true' : 'false';
-  $('emptycard').style.display = 'none'; $('ttl').textContent = t.title;
+  $('emptycard').style.display = 'none'; $('ttl').textContent = t.title; $('nowT').textContent = t.title;
   const d = new Date(t.added); $('sub').textContent = `${d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })}   ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   // the screen updates must never stop the audio from loading
   try {
@@ -768,6 +769,7 @@ function togglePlay() { if (!cur || !audio.src) return; if (each.inGap()) { each
 $('play').onclick = togglePlay;
 let playedId = null;
 audio.onplay = () => { if (cur && playedId !== cur.id) { playedId = cur.id; track('Memo Pad: Played Memo', { memo_id: cur.id, own: isOwn(cur), duration_s: Math.round(cur.duration || 0), in_playlist: !!pl }); } markRecent(cur); $('playIcon').setAttribute('d', 'M16 10 h10 v44 h-10 Z M38 10 h10 v44 h-10 Z'); $('play').classList.add('on'); renderLib(); };
+['play', 'pause'].forEach(ev => audio.addEventListener(ev, () => $('capView').classList.toggle('playing', !audio.paused)));
 ['play', 'pause'].forEach(ev => audio.addEventListener(ev, () => document.querySelectorAll('.ptplay .pp').forEach(b => { b.classList.toggle('on', !audio.paused); b.innerHTML = audio.paused ? PP_PLAY : PP_PAUSE; })));
 audio.onpause = () => { if (audio._gap) return; $('playIcon').setAttribute('d', 'M18 10 L54 32 L18 54 Z'); $('play').classList.remove('on'); renderLib(); };
 // if the audio link has run out (e.g. the tab was left open for a long time), get a fresh one and carry on from the same spot
@@ -1140,14 +1142,20 @@ function drawVizFull() {
 // Captions view: the line being said, big, with the next one small underneath (like the Reader)
 var capShown = null; // var: setViz runs before this line
 // caption styles (from Kheron's picker likes F, H, J, N): plain, karaoke sweep, lyric scroll, highlighter; "# Count" adds "affirmation 5 of 50"
-const CAP_STYLES = { plain: 'Plain', sweep: 'Sweep', lyric: 'Lyric', marker: 'Highlight' };
-let capSt = CAP_STYLES[localStorage.getItem('mp.capst')] ? localStorage.getItem('mp.capst') : 'plain', capCount = localStorage.getItem('mp.capcount') === '1', capAct = -1, capCntKey = '';
+// The playlist version (Kheron's picks from the 10 play-tab looks, 26 Dec): D Lyric drift first, J Card and counter, A Glow ring.
+// With the "cap_looks" switch off, listeners get no buttons and everyone sees the look set on the Switches page.
+const CAP_ALL = { plain: 'Plain', sweep: 'Sweep', lyric: 'Lyric', marker: 'Highlight', drift: 'Lyric drift', card: 'Card', glow: 'Glow' };
+const CAP_STYLES = { drift: 'Lyric drift', card: 'Card', glow: 'Glow' }; // Kheron: these on staging and live too, the older four are gone
+const capPicked = () => flag('cap_looks') === 'off' ? String(setting('cap_look', 'drift')) : localStorage.getItem('mp.caplook') || String(setting('cap_look', 'drift'));
+let capSt = CAP_STYLES[capPicked()] ? capPicked() : Object.keys(CAP_STYLES)[0], capCount = localStorage.getItem('mp.capcount') === '1', capAct = -1, capCntKey = '';
+const capCounting = () => capSt === 'card';
 function capStUi() {
-  $('capSt').innerHTML = Object.entries(CAP_STYLES).map(([k, n]) => `<button type="button" data-k="${k}" class="${k === capSt ? 'on' : ''}">${n}</button>`).join('') + `<button type="button" data-k="count" class="${capCount ? 'on' : ''}" title="Show which affirmation you are on"># Count</button>`;
-  const v = $('capView'); Object.keys(CAP_STYLES).forEach(k => v.classList.toggle('cs-' + k, k === capSt)); $('capCnt').hidden = !capCount; capShown = null; capCntKey = '';
+  $('capSt').hidden = flag('cap_looks') === 'off';
+  $('capSt').innerHTML = Object.entries(CAP_STYLES).map(([k, n]) => `<button type="button" data-k="${k}" class="${k === capSt ? 'on' : ''}">${n}</button>`).join('') ;
+  const v = $('capView'); Object.keys(CAP_ALL).forEach(k => v.classList.toggle('cs-' + k, k === capSt)); $('capCnt').hidden = !capCounting(); capShown = null; capCntKey = '';
 }
 $('capSt').addEventListener('click', e => { e.stopPropagation(); const b = (e.target as El).closest('button[data-k]'); if (!b) return;
-  if ((b as El).dataset.k === 'count') { capCount = !capCount; localStorage.setItem('mp.capcount', capCount ? '1' : '0'); } else { capSt = (b as El).dataset.k; localStorage.setItem('mp.capst', capSt); } capStUi(); });
+  if ((b as El).dataset.k === 'count') { capCount = !capCount; localStorage.setItem('mp.capcount', capCount ? '1' : '0'); } else { capSt = (b as El).dataset.k; localStorage.setItem('mp.caplook', capSt); track('Memo Pad: Changed Caption Look', { look: capSt }); } capStUi(); });
 ['pointerdown', 'pointerup', 'dblclick'].forEach(t => $('capSt').addEventListener(t, e => e.stopPropagation()));
 capStUi();
 const capEsc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1159,6 +1167,20 @@ function capCounter(t, j) {
   while (i < W.length && dispSt[i] < t1 - 0.05) { const [, e] = sentenceAt(i); tot++; if (i <= j) n = tot; i = e + 1; }
   $('capCntT').textContent = tot ? `Affirmation ${Math.max(1, n)} of ${tot}` : ''; $('capCntB').style.width = (tot ? Math.max(1, n) / tot * 100 : 0) + '%';
 }
+// long lines shrink to fit the captions box, so they never run over the tabs, the style buttons or the clock (phones)
+function capFit() {
+  const V = $('capView'), L = $('capLine'), P = $('capPv'), N = $('capNx'); if (!V || V.hidden) return;
+  L.style.fontSize = ''; P.style.display = ''; N.style.display = '';
+  const cs = getComputedStyle(V), avail = V.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  const R = $('capRing'); R.style.display = '';
+  const used = () => (R.style.display ? 0 : R.offsetHeight + 18) + L.offsetHeight + (capSt === 'card' ? 38 : 0) + (P.style.display ? 0 : P.offsetHeight) + (N.style.display ? 0 : N.offsetHeight + 12) + ($('capCnt').hidden ? 0 : $('capCnt').offsetHeight + 8);
+  if (used() > avail) P.style.display = 'none';
+  if (used() > avail && capSt === 'glow') R.style.display = 'none';
+  if (used() > avail) N.style.display = 'none';
+  let fs = parseFloat(getComputedStyle(L).fontSize), n = 0;
+  while (used() > avail && fs > 14 && n++ < 20) { fs -= 1.5; L.style.fontSize = fs + 'px'; }
+}
+addEventListener('resize', () => { capShown = null; });
 function drawCap() {
   if (!cur) return;
   const t = audio.currentTime || 0, k = chapterAt(t);
@@ -1170,12 +1192,13 @@ function drawCap() {
     capShown = key; capAct = -1;
     if (capSt === 'plain') L.textContent = cur.words.slice(j, e + 1).map(w => w.text).join(' ');
     else L.innerHTML = cur.words.slice(j, e + 1).map((w, n) => `<span data-i="${j + n}">${capEsc(w.text)}</span>`).join(' ');
-    L.classList.remove('in'); void L.offsetWidth; L.classList.add('in');
+    const A = capSt === 'card' ? $('capCard') : L; L.classList.remove('in'); $('capCard').classList.remove('in'); void A.offsetWidth; A.classList.add('in');
     const [nj, ne] = e + 1 < cur.words.length ? sentenceAt(e + 1) : [0, -1];
     $('capNx').textContent = ne >= nj ? cur.words.slice(nj, ne + 1).map(w => w.text).join(' ') : '';
     const [pj, pe] = j > 0 ? sentenceAt(j - 1) : [0, -1];
-    $('capPv').textContent = capSt === 'lyric' && pe >= pj ? cur.words.slice(pj, pe + 1).map(w => w.text).join(' ') : '';
-    if (capCount) { const ck = cur.id + ':' + j + ':' + k; if (ck !== capCntKey) { capCntKey = ck; capCounter(t, j); } }
+    $('capPv').textContent = (capSt === 'lyric' || capSt === 'drift') && pe >= pj ? cur.words.slice(pj, pe + 1).map(w => w.text).join(' ') : '';
+    if (capCounting()) { const ck = cur.id + ':' + j + ':' + k; if (ck !== capCntKey) { capCntKey = ck; capCounter(t, j); } }
+    capFit();
   }
   if (capSt !== 'plain' && a !== capAct) { capAct = a; L.querySelectorAll('span[data-i]').forEach(s => { const i = +(s as El).dataset.i; s.className = i < a ? 'sd' : i === a ? 'on' : ''; }); }
 }
