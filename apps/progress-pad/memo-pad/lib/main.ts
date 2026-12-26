@@ -16,7 +16,7 @@ import { displayStarts } from './sync';
 import { LOFI_DRAW } from './lofi';
 import { pushDays, otherDays } from './listentime';
 import { posOf, setPos, loadPositions, flushPositions } from './positions';
-import { initBeatLayer } from './beatlayer';
+import { initBeatLayer, MIX_NAME } from './beatlayer';
 import { initTips } from './tips';
 import { openPadIntro, introDone, tutPaint, initPadIntroSettings, nudgePaint } from './padintro';
 import { dayClock, clockLook } from './dayclock';
@@ -152,6 +152,7 @@ const firstListed = () => launchOnly() ? [...tracks].sort(launchOrder)[0] : trac
 function launchPl() { const items = tracks.filter(inLaunch).sort(launchOrder).map(t => ({ m: t.id, label: t.title })); return items.length ? { id: 'launch', name: LAUNCH_PLAYLIST_NAME, tags: [], items, builtin: true } : null; }
 // what the switches change outside the page's own markup
 function launchUi() {
+  if ($('mixTab')) $('mixTab').textContent = MIX_NAME;
   if (adminTools()) { $('shareWrap').removeAttribute('data-ff'); if (!$('ffLink')) $('signOut2').insertAdjacentHTML('beforebegin', `<a id="ffLink" href="${HOME}/flags">Switches</a> `); }
   if (LAUNCH) $('emptycard').querySelector('p:last-of-type').textContent = 'Your playlist is loading. If nothing shows, check your connection and refresh.';
   try { setViz(vizStyle); } catch {}
@@ -1263,6 +1264,47 @@ function renderChapters() {
   });
   lastChap = -2;
 }
+// ---------- 1a: beat, voice and speed under the chapter you are on (the same controls as the Mix, kept in step both ways) ----------
+function pickVoice(id) {
+  const t = tracks.find(x => x.id === id); if (!t || t === cur) return;
+  const i = pl ? pl.p.items.findIndex(it => it.m === t.id && !it.t0 && it.t1 == null) : -1;
+  if (i >= 0) { pl.i = i; playItem(); return; }
+  stopPlaylist(); select(t).then(() => { if (cur === t) audio.play().catch(() => {}); });
+}
+let chOpen = localStorage.getItem('mp.chMix') !== '0', BL: any = null;
+const CH_MIX = false; // 1a's panel under the chapter, replaced by the Mix tab beside Chapters
+function chPanel() {
+  const L = $('clist'); if (!CH_MIX || !L || !cur || !BL) return; let P: any = $('chMix');
+  const on = L.querySelector('.chap.on') as El;
+  if (!on) { if (P) P.remove(); return; }
+  if (!P) { P = document.createElement('div'); P.id = 'chMix'; P.className = 'chmix'; chWire(P); }
+  if (on.nextSibling !== P) on.after(P);
+  const G = BL.groups(), bid = BL.beatId(), g = G.find(x => x.beats.some(b => b.id === bid));
+  const v: any = $('vVol'), rate = +(audio.playbackRate || 1).toFixed(2), best = bestRate(cur);
+  const voices = tracks.filter(t => listed(t) && t.category !== BEAT_CAT);
+  const beatName = bid ? (g?.beats.find(b => b.id === bid)?.title || 'Beat') : 'No beat';
+  const key = [chOpen, bid, rate, v?.value, cur.id, voices.length, G.length].join('|'); if (P.dataset.key === key) return; P.dataset.key = key;
+  const opt = (val, txt, sel) => `<option value="${esc(String(val))}"${sel ? ' selected' : ''}>${esc(txt)}</option>`;
+  const rates = [...new Set([0.8, 0.9, 1, 1.1, 1.25, 1.5, rate])].sort((a, b) => a - b);
+  P.innerHTML = `<button type="button" class="chmh" aria-expanded="${chOpen}"><b>${MIX_NAME}</b><small>♪ ${esc(beatName)} · ${rate}×</small><span>${chOpen ? '▴' : '▾'}</span></button>` + (!chOpen ? '' : `<div class="chmb">
+    ${shown('beat_chip') ? `<label>Beat <select data-x="genre" aria-label="Beat type">${opt('', 'No beat (voice only)', !g)}${G.map((x, i) => opt(i, x.name, x === g)).join('')}</select></label>
+    ${g ? `<label class="sub"><select data-x="beat" aria-label="Beat">${g.beats.map(b => opt(b.id, b.title, b.id === bid)).join('')}</select></label>` : ''}` : ''}
+    ${v && !$('vVolRow').hidden ? `<label>Voice <input type="range" min="0" max="100" value="${v.value}" data-x="vol" aria-label="Voice volume"></label>` : ''}
+    ${voices.length > 1 ? `<label class="sub"><select data-x="voice" aria-label="Voice track">${voices.map(t => opt(t.id, t.title, t === cur)).join('')}</select></label>` : ''}
+    <label>Speed <select data-x="speed" aria-label="Speed">${rates.map(r => opt(r, r + '×' + (best && Math.abs(best - r) < 0.001 ? ' (best)' : ''), Math.abs(r - rate) < 0.001)).join('')}</select></label>
+  </div>`);
+}
+function chWire(P) {
+  ['click', 'pointerdown', 'pointerup'].forEach(t => P.addEventListener(t, e => e.stopPropagation()));
+  P.addEventListener('click', e => { if ((e.target as El).closest('.chmh')) { chOpen = !chOpen; localStorage.setItem('mp.chMix', chOpen ? '1' : '0'); chPanel(); } });
+  P.addEventListener('input', e => { const x = e.target as any; if (x.dataset.x === 'vol') { const v: any = $('vVol'); v.value = x.value; v.dispatchEvent(new Event('input')); } });
+  P.addEventListener('change', e => { const x = e.target as any, k = x.dataset.x;
+    if (k === 'genre') { const g = BL.groups()[+x.value]; BL.pick(x.value === '' || !g ? null : g.beats[0].id); }
+    else if (k === 'beat') BL.pick(x.value);
+    else if (k === 'voice') pickVoice(x.value);
+    else if (k === 'speed') { setRate(+x.value); }
+    if (k === 'vol') return; P.dataset.key = ''; setTimeout(chPanel, 50); });
+}
 function addChapter() {
   if (!cur || !isOwn(cur)) return; const t = audio.currentTime; if (cur.chapters.some(c => Math.abs(c.t - t) < 1)) return;
   const w = cur.words.find(w => w.start >= t - 0.3); const title = w ? cur.words.slice(cur.words.indexOf(w), cur.words.indexOf(w) + 5).map(x => x.text).join(' ').replace(/[,.;:!?]+$/, '') : 'Chapter at ' + short(t);
@@ -1519,7 +1561,7 @@ function frame() {
   try { lofiCardsTick(); } catch {}
   if (cur) {
     const t = audio.currentTime; $('clock').textContent = clockFmt(t);
-    const k = chapterAt(t); if (k !== lastChap) { lastChap = k; $('chapnow').textContent = k >= 0 && cur.chapters.length > 1 ? `Chapter ${k + 1} · ${cur.chapters[k].title}` : ''; $('clist').querySelectorAll('.chap').forEach(el => el.classList.toggle('on', +(el as El).dataset.k === k)); updateMediaSession(); }
+    const k = chapterAt(t); if (k !== lastChap) { lastChap = k; $('chapnow').textContent = k >= 0 && cur.chapters.length > 1 ? `Chapter ${k + 1} · ${cur.chapters[k].title}` : ''; $('clist').querySelectorAll('.chap').forEach(el => el.classList.toggle('on', +(el as El).dataset.k === k)); updateMediaSession(); try { chPanel(); } catch {} }
     if (repeatMode === 'ch' && !pl && !rep && !audio.paused && k >= 0) { const end = cur.chapters[k + 1]?.t ?? cur.duration; if (t >= end - 0.05) audio.currentTime = cur.chapters[k].t; }
     if (++favTick % 15 === 0) updateMain();
     tickStats(t); tickPlaylist(t); tickRep(t); if (!$('reader').hidden) tickReader(t);
@@ -1862,7 +1904,7 @@ function showOpts() {
   $('lineOpts').hidden = !cur?.words?.length; $('loopTrack').checked = audio.loop;
   const extra = cur?.words?.length ? [each.n > 1 ? `${each.n}×` : '', each.g ? 'pauses' : ''].filter(Boolean) : [];
   if (LAUNCH) { $('setBtn').innerHTML = `<b class="spd">${+v.toFixed(2)}×</b>`; $('setBtn').setAttribute('aria-label', `Speed ${+v.toFixed(2)}×, beat and voice`); }
-  bestPaint();
+  bestPaint(); try { chPanel(); } catch {}
   $('setBtn').classList.toggle('on', v !== (bestRate(cur) || 1) || extra.length > 0 || audio.loop); $('setBtn').title = ['Speed ' + +v.toFixed(2) + '×', ...extra].join(' · ') + (audio.loop ? ' · loop' : '');
 }
 document.addEventListener('click', e => { if ((e.target as El).closest?.('.besthint') && cur) { const b = bestRate(cur); if (b) { setRate(b); toast(`Speed set to ${b}×`, false, 1500); } } });
@@ -3120,11 +3162,22 @@ async function noteOpenEd(id, side = false) {
 }
 // ---------- side panel: Chapters or Notes (Kheron: read a note beside the to-do list instead of full screen) ----------
 let sideQ = '';
+// the Mix tab beside Chapters holds the same voice, beat and speed controls as the Mix button (the very same panel, moved in)
+let mixHome = null;
+function mixDock(on) {
+  const D = $('beatDlg'), S = $('sideMix'); if (!D || !S) return; S.hidden = !on;
+  if (on && D.parentElement !== S) { mixHome = mixHome || { p: D.parentElement, n: D.nextSibling }; S.appendChild(D); }
+  if (!on && D.parentElement === S && mixHome) mixHome.p.insertBefore(D, mixHome.n);
+  D.classList.toggle('docked', on); D.classList.toggle('open', on);
+  if (on) { try { BL?.render(); } catch {} }
+}
+// wide screens: the Mix button opens the Mix tab; phones keep the sheet
+document.addEventListener('click', e => { const b = (e.target as El).closest?.('#beatBtn'); if (!b || innerWidth <= 820 || EMBED || !$('sideTabs')?.offsetParent) return; e.stopPropagation(); e.preventDefault(); sideTab('mix'); }, true);
 function sideTab(t) {
   if ((t === 'notes' && !shown('side_notes')) || (t === 'pad' && !shown('side_pad'))) t = 'ch';
-  t = t === 'notes' ? 'notes' : t === 'pad' && !EMBED && innerWidth > 820 ? 'pad' : 'ch'; localStorage.setItem('mp.side', t);
+  t = t === 'notes' ? 'notes' : t === 'mix' ? 'mix' : t === 'pad' && !EMBED && innerWidth > 820 ? 'pad' : 'ch'; localStorage.setItem('mp.side', t);
   $('sideTabs').querySelectorAll('[data-st]').forEach(b => { const on = (b as El).dataset.st === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
-  $('sideCh').hidden = t !== 'ch'; $('sideNotes').hidden = t !== 'notes'; $('sidePad').hidden = t !== 'pad';
+  $('sideCh').hidden = t !== 'ch'; $('sideNotes').hidden = t !== 'notes'; $('sidePad').hidden = t !== 'pad'; mixDock(t === 'mix');
   if (t === 'ch') requestAnimationFrame(drawOverview); else if (t === 'notes') sideNotesPaint(); else sidePadOpen();
 }
 // the side window: a second MemoPad showing just the Pad, so any Pad tab (To-do list, Done list, Journal…) opens beside the main view.
@@ -4494,7 +4547,7 @@ setReaderLight(!!localStorage.getItem('mp.readerLight'));
 })();
 
 /* ---------- beat under the voice (see beatlayer.js) ---------- */
-initBeatLayer({ audio, getTracks: () => tracks, getCur: () => cur, toast, esc, onSaved: () => refresh(), onDelete: t => deleteTrack(t), onToLibrary: async t => toLibrary(t), playVoice: () => { if (cur && audio.src && audio.paused) audio.play().catch(() => {}); },
+BL = initBeatLayer({ audio, getTracks: () => launchOnly() ? tracks.filter(listed).sort(launchOrder) : tracks.filter(listed), getCur: () => cur, toast, esc, pickVoice: id => pickVoice(id), onChange: () => chPanel(), onSaved: () => refresh(), onDelete: t => deleteTrack(t), onToLibrary: async t => toLibrary(t), playVoice: () => { if (cur && audio.src && audio.paused) audio.play().catch(() => {}); },
   signedUrl: async t => { const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(t.audio_path, SIGN_SECS); if (error) throw error; return data.signedUrl; } });
 
 // ---------- pop out the Progress Pad Mind Sweep as a small floating window ----------

@@ -2265,7 +2265,7 @@ html.embed .side,html.embed .chaps,html.embed .scrim{display:none!important}
 /* ---------- launch mode (lib/flags.ts) ---------- */
 html.launch #vizSw{display:none}
 html.launch .vizsub{top:12px}
-html.ffno-side_notes.ffno-side_pad #sideTabs{display:none}
+/* the tabs stay: Chapters and Mix */
 html.launch .item.vm .vacts .iadd{display:none}
 @media (min-width:1181px){html.ffno-create #moreBtn{visibility:hidden}}
 #setBtn .spd{font-family:var(--head);font-weight:800;font-size:14px;color:#fff;letter-spacing:.2px}
@@ -2299,3 +2299,39 @@ html.guest .pplink,html.guest #signOut{display:none}
 .lofic:focus-visible{box-shadow:inset 0 0 0 2px #25dd5f88;border-radius:14px}
 .lcard{flex:0 0 min(70%,280px);scroll-snap-align:center;text-align:left;border:1px solid #ffffff1f;background:#0b0b0dcc;color:#ffffffb3;font:600 13px/1.35 Poppins,system-ui,sans-serif;padding:10px 12px;border-radius:14px;max-height:4.6em;overflow:hidden;user-select:none}
 .lcard.on{color:#fff;border-color:#25dd5f99;background:#123a2acc}
+
+/* 7e: the Mix button (title, with the beat playing underneath) */
+.beatchip.mixchip{display:inline-flex;flex-direction:column;align-items:center;line-height:1.15;padding:6px 16px}
+.beatchip.mixchip b{font-size:13.5px;font-weight:700}
+.beatchip.mixchip small{font-size:11px;font-weight:500;opacity:.75;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 7e: voice and beat cards in rows you swipe, drag or move with the arrow keys */
+#beatDlg h5.vh,#beatDlg h5.bh{margin:6px 0 6px}
+#beatDlg .moods.hrow{display:flex;flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;padding-bottom:6px;cursor:grab;outline:none}
+#beatDlg .moods.hrow>button{flex:0 0 min(46%,260px);scroll-snap-align:start}
+#beatDlg .moods.hrow:focus-visible{box-shadow:0 0 0 2px #25dd5f88;border-radius:12px}
+#beatDlg .moods [data-art="voice"] .bart{background:linear-gradient(135deg,#25dd5f55,#0b0b0d)}
+@media (max-width:600px){#beatDlg .moods.hrow>button{flex-basis:72%}}
+/* 1a: beat, voice and speed under the chapter you are on */
+.chmix{flex-shrink:0;margin:-2px 0 4px;border:1px solid #ffffff1a;border-radius:12px;background:#151518;overflow:hidden}
+.chmh{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;color:#fff;padding:7px 12px;text-align:left;font:inherit}
+.chmh b{font-size:12.5px}.chmh small{flex:1;font-size:11.5px;color:#ffffffa0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chmh span{color:#ffffff80;font-size:11px}
+.chmb{display:grid;grid-template-columns:1fr;gap:6px;padding:2px 12px 10px}
+.chmb label{display:flex;align-items:center;gap:8px;font-size:12px;color:#ffffffb0}
+.chmb label.sub{padding-left:44px}
+.chmb label>select,.chmb label>input{flex:1;min-width:0}
+.chmb select{background:#0b0b0d;color:#fff;border:1px solid #ffffff26;border-radius:8px;padding:4px 6px;font:inherit;font-size:12px}
+.chmb input[type=range]{accent-color:#e8487e}
+
+/* Mix tab beside Chapters: the Mix panel sits inside the side column */
+.sidemix{flex:1;min-height:0;overflow-y:auto}
+.sidemix[hidden]{display:none}
+#beatDlg.docked{position:static;display:block;background:none;padding:0;z-index:auto}
+#beatDlg.docked .box{width:auto;max-height:none;border:0;background:none;padding:0 2px;border-radius:0;overflow:visible}
+#beatDlg.docked .shead{display:none}
+#beatDlg.docked .moods.hrow>button{flex-basis:78%}
+html.launch #ovWrap{display:none}
+.sidemix{overflow-x:hidden}
+#beatDlg.docked,#beatDlg.docked .box,#beatDlg.docked .blist{min-width:0;max-width:100%}
+#beatDlg.docked .srow{flex-wrap:wrap}
+#beatDlg.docked .moods:not(.hrow){grid-template-columns:1fr 1fr}
+#beatDlg.docked .moods>button{min-width:0}
