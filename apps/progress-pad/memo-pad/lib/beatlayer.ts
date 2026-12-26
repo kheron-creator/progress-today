@@ -25,6 +25,13 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   let tidying = false; // remove mode: tapping a beat hides a MemoPad beat or deletes one of yours (both with Undo)
   let editing = null; // id of your playlist being edited: tapping beats then adds or removes them
   const el: any = new Audio(); el.loop = true; // stays true only for "Repeat beat"; otherwise the next beat follows when one ends
+  // loading motion on the beat you tapped until it actually sounds (Kheron 26 Dec)
+  let waitId = '', waitT: any = 0;
+  const waitPaint = () => { document.querySelectorAll('#beatList [data-beat]').forEach(b => b.classList.toggle('bload', !!waitId && (b as HTMLElement).dataset.beat === waitId)); document.documentElement.classList.toggle('beatwait', !!waitId); };
+  const waitOn = (id: string) => { waitId = id; clearTimeout(waitT); waitT = setTimeout(() => waitOff(), 15000); waitPaint(); };
+  function waitOff() { if (!waitId) return; waitId = ''; clearTimeout(waitT); waitPaint(); }
+  ['playing', 'error', 'emptied'].forEach(ev => el.addEventListener(ev, () => waitOff()));
+  el.addEventListener('canplay', () => { if (el.paused) setTimeout(() => { if (el.paused) waitOff(); }, 400); });
   el.preload = 'auto'; el.crossOrigin = 'anonymous'; el.playsInline = true; el.setAttribute('playsinline', '');
   let ctx = null, gain = null, curBeat = null, loading = null;
   // YouTube beats play in YouTube's own player, in a labelled card under the main player; they follow the voice too
@@ -181,6 +188,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
     const shuf = !loopOne() && !!st.sshuf;
     const modes = [['one', '↻ Repeat beat'], ['on', '→ Play on'], ['shuf', '⤨ Shuffle']].map(([m, l]) => `<button type="button" data-mode="${m}" class="${(m === 'one' ? loopOne() : m === 'shuf' ? shuf : !loopOne() && !shuf) ? 'on' : ''}">${l}</button>`).join('');
     $('beatList').innerHTML = vr + (vr ? '<p class="lead">Pick a genre, then a beat. It plays straight away, and the next beat in the genre follows on.</p>' : '') + grid('1. Pick a genre', [none, genres]) + list + `<h6>When a beat ends</h6><div class="bmodes">${modes}</div>`;
+    waitPaint();
     $('beatVolLbl').textContent = 'Beat';
     ($('beatVol') as El).value = String(Math.round(st.vol * 100)); $('beatVolTxt').textContent = Math.round(st.vol * 100) + '%';
   }
@@ -385,7 +393,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   $('beatBtn').onclick = () => { graph(); render(); $('beatDlg').classList.add('open'); };
   if ($('beatDone')) $('beatDone').onclick = () => $('beatClose').click();
   $('beatClose').onclick = () => { $('beatDlg').classList.remove('open'); tidying = moving = false; if (editing) { const p = myPl(editing), n = ($('bplName') as El)?.value.trim(); if (p && n) p.name = n.slice(0, 40); editing = null; store(st); if (p) track('Memo Pad: Edited Beat Playlist', { beat_count: p.ids.length }); } };
-  $('beatDlg').addEventListener('click', e => { if ((e.target as El).id === 'beatDlg') { $('beatDlg').classList.remove('open'); tidying = moving = false; if (editing) { editing = null; store(st); } } if (onSheetClick(e)) return; const b = (e.target as El).closest('[data-beat]'); if (b) { if ((b as El).dataset.name) { st.ytNames = { ...(st.ytNames || {}), [(b as El).dataset.beat.slice(3)]: (b as El).dataset.name.slice(0, 60) }; store(st); } if (tidying) return removeBeat((b as El).dataset.beat); if (moving) return moveBeat((b as El).dataset.beat); if (editing && !(b as El).dataset.beat.startsWith('yt:')) return togglePl((b as El).dataset.beat); choose((b as El).dataset.beat || null); logBeat((b as El).dataset.beat); if (simple() && (b as El).dataset.beat && audio.paused) playVoice(); } });
+  $('beatDlg').addEventListener('click', e => { if ((e.target as El).id === 'beatDlg') { $('beatDlg').classList.remove('open'); tidying = moving = false; if (editing) { editing = null; store(st); } } if (onSheetClick(e)) return; const b = (e.target as El).closest('[data-beat]'); if (b) { if ((b as El).dataset.name) { st.ytNames = { ...(st.ytNames || {}), [(b as El).dataset.beat.slice(3)]: (b as El).dataset.name.slice(0, 60) }; store(st); } if (tidying) return removeBeat((b as El).dataset.beat); if (moving) return moveBeat((b as El).dataset.beat); if (editing && !(b as El).dataset.beat.startsWith('yt:')) return togglePl((b as El).dataset.beat); if ((b as El).dataset.beat && (b as El).dataset.beat !== curBeat?.id) waitOn((b as El).dataset.beat); choose((b as El).dataset.beat || null); logBeat((b as El).dataset.beat); if (simple() && (b as El).dataset.beat && audio.paused) playVoice(); } });
   $('beatVol').oninput = e => { setVol(+(e.target as El).value / 100); $('beatVolTxt').textContent = (e.target as El).value + '%'; };
   unhid(); el.loop = loopOne(); label();
   // ---------- drag ⠿ to reorder the beats in a genre (mouse, touch and pen; arrow keys too). Only the handle grabs, so the list still scrolls. ----------

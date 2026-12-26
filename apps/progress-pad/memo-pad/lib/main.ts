@@ -192,7 +192,7 @@ audio.addEventListener('timeupdate', () => {
   if (!user?.guest || audio.paused || sessionStorage.getItem('mp.suSkip') || sessionStorage.getItem('mp.suShown')) return;
   if ((playSecs || 0) < 45) return; sessionStorage.setItem('mp.suShown', '1'); openSignup('');
 });
-const WORDS_V = 2; // 2 = 26 Dec 2026, six launch tracks re-timed to the voice
+const WORDS_V = 3; // 2 = 26 Dec 2026, six launch tracks re-timed to the voice · 3 = words inside each line matched to the voice's pauses (public/memo-pad/captions)
 async function refresh() {
   syncing('words', true); try { await refreshInner(); } finally { syncing('words', false); }
 }
@@ -210,6 +210,15 @@ async function refreshInner() {
     const h: any = await supabase.from(TABLE).select((user?.guest ? 'id,words,peaks' : 'id,words,peaks,description') as string).in('id', need);
     if (h.error) { if (!tracks.length) status('Could not load your memos. Check your connection.', true); return; }
     h.data.forEach(r => heavy.set(r.id, r));
+    // launch tracks: word timings inside each line, matched to the voice's own pauses, ship with the site (small files)
+    await Promise.all(h.data.filter(r => inLaunch(r) && Array.isArray(r.words) && r.words.length).map(async r => {
+      try {
+        const f = await (await fetch(`${HOME}/captions/${r.id}.json?v=${WORDS_V}`)).json();
+        if (f.n !== r.words.length || f.first !== r.words[0].text || f.last !== r.words[r.words.length - 1].text) return; // only if it matches the saved words exactly
+        let c = 0; const S = f.s.map(d => (c += d) / 100);
+        r.words = r.words.map((w, i) => ({ ...w, start: S[i], end: w.p || i === S.length - 1 ? Math.max(w.end, S[i] + 0.05) : Math.max(S[i + 1], S[i] + 0.05) }));
+      } catch {}
+    }));
   }
   const changed = new Set(need);
   const fresh = data.filter(r => listed(r)).map(r => {
