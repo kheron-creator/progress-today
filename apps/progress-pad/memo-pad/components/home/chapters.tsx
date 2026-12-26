@@ -12,7 +12,7 @@ export function Chapters() {
         <div className="hint" id="chHint">Touch points through the track. Tap to jump, double tap a name to rename.</div>
         <div className="overview" id="ovWrap"><canvas id="ov" /></div>
         <div className="clist" id="clist" />
-        <button className="addch" id="addch">＋ Add chapter here (C)</button>
+        <button className="addch" id="addch" data-ff="create">＋ Add chapter here (C)</button>
       </div>
       <div className="sidenotes" id="sideNotes" data-ff="side_notes" hidden>
         <div className="pntop">
