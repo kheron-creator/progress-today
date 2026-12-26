@@ -628,8 +628,11 @@ const sleep = { end: 0, chapter: false, timer: 0 };
 // voice volume (the slider in Voice, beat and speed); iPhones ignore it, so the slider is hidden there
 let vVol = Math.min(1, Math.max(0, +(localStorage.getItem('mp.vVol') ?? 1)));
 { const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  $('vVolRow').hidden = ios; $('vVol').value = String(Math.round(vVol * 100)); audio.volume = ios ? 1 : vVol; if (ios) vVol = 1;
-  $('vVol').oninput = e => { vVol = +(e.target as El).value / 100; localStorage.setItem('mp.vVol', String(vVol)); if (!sleep.end || Date.now() < sleep.end - 8000) audio.volume = vVol; }; }
+  // iPhones ignore audio.volume, so there the voice goes through the same Web Audio mixer as the beat (Kheron 26 Dec: voice volume in Mix)
+  $('vVol').value = String(Math.round(vVol * 100)); audio.volume = ios ? 1 : vVol;
+  const iosVol = () => { try { BL?.voiceVol?.(vVol); } catch {} };
+  if (ios && vVol < 1) audio.addEventListener('play', iosVol, { once: true }); // needs a tap before the mixer can start
+  $('vVol').oninput = e => { vVol = +(e.target as El).value / 100; localStorage.setItem('mp.vVol', String(vVol)); if (ios) iosVol(); else if (!sleep.end || Date.now() < sleep.end - 8000) audio.volume = vVol; }; }
 function setSleep(v) {
   clearInterval(sleep.timer); sleep.end = 0; sleep.chapter = v === 'ch'; audio.volume = vVol;
   if (v !== 'off' && v !== 'ch') sleep.end = Date.now() + +v * 60000;
