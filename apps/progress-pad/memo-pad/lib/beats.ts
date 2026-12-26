@@ -55,3 +55,13 @@ const SOUNDS = [
 ];
 export const MP_SOUNDS = SOUNDS.map(([name, sub, cls, f]) => ({ name, sub, cls, url: at(`/sounds/${f}.mp3`) }));
 export const soundTiles = () => `<h6 class="mpsh">Sounds · no beat</h6>` + MP_SOUNDS.map(b => `<button class="${b.cls}" data-beat="${b.url}" data-art="${b.url.split('/').pop().replace(/\.mp3$/, '')}"><i class="cv"></i><b>${b.name}</b><small>${b.sub}</small></button>`).join('');
+
+// The launch beat panel (switch "all_genres" off): pick one of three genres, then a beat.
+// Beats in a genre play on, one after another, and start again from the top, so a 40-minute track never runs out.
+// Gentle and Calm are getting their own new tracks (Kheron, 26 Dec 2026); until those files land in /beats/,
+// they use the closest beats MemoPad already has. To swap them in, list the new file names here.
+export const SIMPLE_GENRES = [
+  { id: 'hiphop', name: 'Hip hop', sub: 'head-nod, confident', art: 'piano-hiphop', files: ['piano-hiphop', 'lofi-hiphop', 'afro-lofi', 'rainy-lofi', 'piano-hiphop-2', 'lofi-hiphop-2', 'afro-lofi-2', 'rainy-lofi-2'] },
+  { id: 'gentle', name: 'Gentle', sub: 'soft keys, warm', art: 'calm-piano', files: ['calm-piano', 'gospel-keys', 'emotional', 'soulful', 'calm-piano-2', 'gospel-keys-2', 'emotional-2', 'soulful-2'] },
+  { id: 'calm', name: 'Calm', sub: 'still and spacious', art: 'atmospheric', files: ['atmospheric', 'deep-focus', 'atmospheric-2', 'deep-focus-2', 'calm-piano', 'calm-piano-2'] },
+].map(g => ({ ...g, urls: g.files.map(f => `${BASE}${f}.mp3`) }));

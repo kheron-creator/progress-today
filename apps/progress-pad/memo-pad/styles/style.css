@@ -2202,3 +2202,92 @@ html.embed .side,html.embed .chaps,html.embed .scrim{display:none!important}
 .ptmemnote{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;border:0;background:none;color:inherit;opacity:.45;font:inherit;font-size:12px;padding:2px 0;min-height:28px;cursor:pointer}
 .ptmemnote svg{width:14px;height:14px}
 .ptmemnote:hover,.ptmemnote:focus-visible{opacity:.8}
+
+/* ---------- compact at 100% zoom (Dec 2026, prompt 4): more affirmations on the left and chapters on the right ---------- */
+.app{gap:16px;padding:14px}
+.side,.chaps{padding:14px 14px;border-radius:22px}
+.brand{margin:0 2px 8px}
+.tagban{font-size:13px;margin:0 2px 6px}
+.mknav{margin-bottom:6px}
+.sdash{padding:8px 10px;gap:10px;border-radius:16px;margin-bottom:4px}
+.sdash .ring{flex:0 0 46px;width:46px;height:46px}
+.sdash .sdtxt b{font-size:14px}
+.sdash .sdtxt small{font-size:12px}
+.libtitle{font-size:20px;margin:8px 4px 0;display:flex;align-items:center;gap:8px}
+.cats{gap:5px;padding:6px 2px 2px}
+.cats button{height:26px;padding:0 10px;font-size:12px;border-radius:13px}
+.lib{margin-top:6px;gap:2px}
+.lib h4{margin:6px 6px 0;font-size:11px}
+.item.vm{padding:8px 4px;gap:6px}
+.item.vm .nm{font-size:14px}
+.item.vm .mt{font-size:12px;margin-top:2px}
+.item.vm .vdur{font-size:12px}
+.item{padding:8px 10px;border-radius:12px}
+.item .nm{font-size:14px}
+.item .mt{font-size:12px}
+.clist{gap:4px}
+.chap{padding:6px 10px;gap:10px;border-radius:12px}
+.chap .n{width:24px;height:24px;flex:0 0 24px;font-size:12px;border-radius:8px}
+.chap .t{font-size:14px;line-height:1.2}
+.chap .tm{font-size:12px}
+.overview{height:36px;margin:6px 0 2px}
+.chaps .hint{font-size:12px}
+.addch{padding:8px;font-size:13px}
+.top{padding:8px 16px 0}
+.title{padding:6px 20px 0}
+.title h1{font-size:19px}
+.title .sub{font-size:13px;margin-top:2px}
+.view{min-height:180px;margin-top:8px}
+.clock{font-size:34px;margin:8px 0 2px}
+.ctrls{margin:6px 0 10px;gap:24px}
+.play{width:50px;height:50px}
+.skip{width:40px;height:40px}
+.round{width:44px;height:44px}
+.pill{height:46px;min-width:160px;font-size:14px}
+.circ{width:38px;height:38px}
+.bottom{padding:0 22px calc(14px + env(safe-area-inset-bottom))}
+@media (min-width:1181px){
+  .app{grid-template-columns:minmax(290px,340px) minmax(520px,900px) minmax(290px,340px);gap:18px;padding:16px}
+  .side,.chaps{padding:16px 16px;border-radius:24px}
+  .brand b{font-size:19px}
+  .libtitle{font-size:21px}
+  .item.vm .nm{font-size:14.5px}
+  .item{padding:9px 12px}
+  .lib{gap:2px}
+  .clist{gap:5px}
+  .chap{padding:7px 12px}
+  .chap .t{font-size:14.5px}
+  .clock{font-size:38px;margin:6px 0 2px}
+  .ctrls{margin:4px 0 8px}
+  .bottom{padding-bottom:14px}
+}
+
+/* ---------- launch mode (lib/flags.ts) ---------- */
+html.launch #vizSw{display:none}
+html.launch .vizsub{top:12px}
+html.ffno-side_notes.ffno-side_pad #sideTabs{display:none}
+html.launch .item.vm .vacts .iadd{display:none}
+@media (min-width:1181px){html.ffno-create #moreBtn{visibility:hidden}}
+#setBtn .spd{font-family:var(--head);font-weight:800;font-size:14px;color:#fff;letter-spacing:.2px}
+.besthint{display:block;margin:0 auto 4px;border:0;background:#ffffff0d;color:#cfcfd4;border-radius:14px;padding:4px 12px;font-size:12px;font-weight:700}
+.besthint u{color:var(--green);text-decoration:none}
+.besthint.now{background:none;color:var(--mute);cursor:default}
+.item.pl.builtin .nm::before{content:'★ ';color:var(--amber)}
+#ffLink{color:var(--amber);font-weight:700;margin-right:8px}
+/* select several to add to a playlist */
+.selstart{margin-left:auto;border:1px solid #34343a;background:none;border-radius:13px;height:26px;padding:0 12px;font-size:12px;font-weight:700;color:#ddd;font-family:var(--body)}
+.selstart.on{background:#fff;color:#111;border-color:#fff}
+.selbar{display:flex;align-items:center;gap:6px;margin:8px 0 0;padding:6px 8px;border-radius:14px;background:#1d2a21;border:1px solid #25DD5F55;font-size:13px;font-weight:700}
+.selbar span{flex:1;color:#cfe}
+.selbar button{border:0;background:#ffffff12;border-radius:12px;height:28px;padding:0 10px;font-size:12px;font-weight:700}
+.selbar button.go{background:var(--green);color:#071}
+.selbar button.go:disabled{opacity:.4}
+.item.vm .selbox{flex:0 0 20px;width:20px;height:20px;border-radius:6px;border:2px solid #55555c;display:grid;place-items:center;font-size:13px;font-weight:900;color:#071}
+.item.vm.sel .selbox{background:var(--green);border-color:var(--green)}
+.item.vm.selmode .vdur{display:block!important}
+/* sign-up prompt for guests */
+.sudlg{text-align:center}
+.sudlg h3{margin:4px 0 8px}
+.sudlg .pill{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;width:100%;margin:8px 0 4px}
+.sudlg .acts{justify-content:center}
+html.guest .pplink,html.guest #signOut{display:none}

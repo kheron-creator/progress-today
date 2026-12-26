@@ -34,14 +34,14 @@ export function PlaylistDialogs() {
           <h5 id="beatTitle">Beat</h5>
           <p className="lead" id="beatLead">MemoPad beats loop and keep playing when you leave the app.</p>
           <div id="beatList" className="blist" />
-          <h5 className="yth">YouTube beats (these stop when you leave the app)</h5>
-          <div className="moods" id="ybTiles" />
-          <div className="ybrow">
+          <h5 className="yth" data-ff="youtube">YouTube beats (these stop when you leave the app)</h5>
+          <div className="moods" id="ybTiles" data-ff="youtube" />
+          <div className="ybrow" data-ff="youtube">
             <input id="ybQ" type="search" placeholder="Search YouTube, e.g. lofi rain" autoComplete="off" />
             <button type="button" id="ybFind">Search</button>
           </div>
-          <div className="ytres" id="ybRes" />
-          <div className="ybrow">
+          <div className="ytres" id="ybRes" data-ff="youtube" />
+          <div className="ybrow" data-ff="youtube">
             <input
               id="ybUrl"
               type="text"
@@ -108,11 +108,11 @@ export function PlaylistDialogs() {
             </div>
           </div>
           <div className="row shfoot">
-            <a href="/memo-pad/reader" className="bmk">✦ Make something new</a>
-            <button type="button" className="bmk lnkbtn" id="moreSet">More settings</button>
+            <a href="/memo-pad/reader" className="bmk" data-ff="make_new">✦ Make something new</a>
+            <button type="button" className="bmk lnkbtn" id="moreSet" data-ff="more_settings">More settings</button>
           </div>
           <div className="bdock">
-            <button type="button" className="round" id="bdTx" title="Transcript" aria-label="Transcript">
+            <button type="button" className="round" id="bdTx" title="Transcript" aria-label="Transcript" data-ff="transcript_btn">
               <svg viewBox="0 0 28 28" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinejoin="round">
                 <path d="M5 6h18a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-5 4v-4H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z" />
                 <path d="M10 11.5h2.5v2.5c0 1.4-.8 2.3-2 2.6M15.5 11.5H18v2.5c0 1.4-.8 2.3-2 2.6" strokeWidth="2" />
@@ -185,7 +185,7 @@ export function PlaylistDialogs() {
           <div className="petags" id="peTags" />
           <div className="pllist" id="peList" />
           <div className="peadd" id="peAdd">
-            <button type="button" className="go" id="peUp">⬆ Upload files into it</button>
+            <button type="button" className="go" id="peUp" data-ff="create">⬆ Upload files into it</button>
             <button type="button" id="pePick">＋ Add my memos</button>
           </div>
           <input type="file" id="plFile" accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.mov,.mp4" multiple hidden />
