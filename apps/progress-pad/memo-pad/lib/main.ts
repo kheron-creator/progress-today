@@ -1875,12 +1875,13 @@ function updatePlNow() {
 }
 
 // ---------- sentences (one affirmation) in the transcript ----------
-const isEnd = x => /[.!?…]["'”’)]*$/.test(x) && !/^\d+[.)]$/.test(x);
+const isEndTxt = x => /[.!?…]["'”’)]*$/.test(x) && !/^\d+[.)]$/.test(x);
+const isEnd = (x, w?) => !!w?.p || isEndTxt(x); // the track's own line ends count too (Kheron: repeat one affirmation, none of the next)
 const isNum = x => /^\d+[.)]?$/.test(x);
 function sentenceAt(i) {
   const W = cur.words; i = clamp(i, 0, W.length - 1); let j = i, k = i;
-  while (j > 0 && !isEnd(W[j - 1].text)) j--;
-  while (k < W.length - 1 && !isEnd(W[k].text)) k++;
+  while (j > 0 && !isEnd(W[j - 1].text, W[j - 1])) j--;
+  while (k < W.length - 1 && !isEnd(W[k].text, W[k])) k++;
   while (j < k && isNum(W[j].text)) j++; // skip the spoken number, e.g. "12."
   if (k - j < 24) return [j, k];
   // a long run without full stops: break it into short phrases at pauses and commas
@@ -1963,7 +1964,7 @@ function startRep(j, k, n) { clearTimeout(repHide); rep = { j, k, n, done: 0 }; 
 function repLabel() { const b = $('repbar'); b.hidden = false; b.innerHTML = `<span>Repeating ${rep.done + 1} of ${rep.n}</span><button type="button" class="x" aria-label="Stop repeating">STOP</button>`; (b.querySelector('.x') as El).onclick = stopRep; }
 function stopRep() { rep = null; clearTimeout(repHide); $('repbar').hidden = true; }
 function tickRep(t) {
-  if (!rep || audio.paused || !cur) return; const s0 = sentStart(rep.j), end = cur.words[rep.k].end + 0.35;
+  if (!rep || audio.paused || !cur) return; const s0 = sentStart(rep.j), nx = cur.words[rep.k + 1], end = nx ? Math.min(cur.words[rep.k].end + 0.35, Math.max(cur.words[rep.k].end, nx.start - 0.12)) : cur.words[rep.k].end + 0.35;
   if (t < s0 - 2 || t > end + 2) { stopRep(); return; } // you moved somewhere else
   if (t >= end) { rep.done++; if (rep.done >= rep.n) { stopRep(); return; } audio.currentTime = s0; repLabel(); }
 }
