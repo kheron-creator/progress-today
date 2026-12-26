@@ -66,13 +66,15 @@ export const SIMPLE_GENRES = [
   { id: 'hiphop', name: 'Hip hop', sub: 'head-nod, confident', art: 'piano-hiphop', beats: [
     B('piano-hiphop', 'Piano hip hop'), B('lofi-hiphop', 'Lofi hip hop'), B('afro-lofi', 'Afro lofi'), B('rainy-lofi', 'Rainy lofi'),
     B('piano-hiphop-2', 'Piano hip hop 2'), B('lofi-hiphop-2', 'Lofi hip hop 2'), B('afro-lofi-2', 'Afro lofi 2'), B('rainy-lofi-2', 'Rainy lofi 2'),
+    B('launch/jazz-hop', 'Jazz hop Sunday'), B('launch/soul-guitar-boombap', 'Soul guitar boom bap'), B('launch/late-night-keys', 'Late night keys'), B('launch/morning-choir-flip', 'Morning choir flip'),
+    B('launch/jazz-hop-2', 'Jazz hop Sunday 2'), B('launch/soul-guitar-boombap-2', 'Soul guitar boom bap 2'), B('launch/late-night-keys-2', 'Late night keys 2'), B('launch/morning-choir-flip-2', 'Morning choir flip 2'),
   ] },
   { id: 'gentle', name: 'Gentle', sub: 'soft and warm', art: 'calm-piano', beats: [
     B('launch/gentle-guitar', 'Morning guitar'), B('launch/gentle-piano', 'Piano brushes'), B('launch/gentle-rhodes', 'Rhodes soul'),
-    B('launch/gentle-kalimba', 'Kalimba garden'), B('launch/gentle-harp', 'Harp and strings'),
+    B('launch/gentle-kalimba', 'Kalimba garden'), B('launch/gentle-harp', 'Harp and strings'), B('launch/gentle-lofi', 'Lofi keys'),
   ] },
   { id: 'calm', name: 'Calm', sub: 'still and spacious', art: 'atmospheric', beats: [
-    B('atmospheric', 'Atmospheric'), B('deep-focus', 'Deep focus'), B('atmospheric-2', 'Atmospheric 2'), B('deep-focus-2', 'Deep focus 2'),
-    B('calm-piano', 'Calm piano'), B('calm-piano-2', 'Calm piano 2'),
+    B('launch/calm-water', 'Still water'), B('launch/calm-piano', 'Felt piano'), B('launch/calm-cello', 'Cello light'),
+    B('launch/calm-handpan', 'Handpan breath'), B('launch/calm-flute', 'Flute horizon'), B('launch/calm-evening', 'Evening glow'),
   ] },
 ].map(g => ({ ...g, urls: g.beats.map(b => `${BASE}${b.file}.mp3`) }));
