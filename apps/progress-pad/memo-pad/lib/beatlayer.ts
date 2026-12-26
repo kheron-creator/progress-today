@@ -269,6 +269,11 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
     $('bcSeek').addEventListener('change', () => { dragging = false; });
     ['timeupdate', 'durationchange', 'play', 'pause', 'loadedmetadata'].forEach(ev => el.addEventListener(ev, ev === 'timeupdate' ? vbTime : vbPaint));
   }
+  // soften the join between beats (tempos differ): fade out over the last few seconds, the next one fades in
+  let joining = false;
+  el.addEventListener('timeupdate', () => { const d = el.duration; if (joining || loopOne() || held || !d || !isFinite(d) || d < 30) return; const left = d - el.currentTime; if (left < 3.5) { joining = true; fade(0, Math.max(0.3, left)); } });
+  el.addEventListener('seeked', () => { if (joining && el.duration - el.currentTime > 3.5) { joining = false; fade(st.vol, 0.3); } });
+  el.addEventListener('playing', () => { if (joining) { joining = false; fade(st.vol, 2.5); } });
   el.addEventListener('ended', advance);
   function playList(id) {
     const ids = (listIds(id) || []).filter(x => byId(x) && !st.hidden.includes(x)); if (!ids.length) { toast('This playlist is empty. Tap Edit to add beats.'); return; }
