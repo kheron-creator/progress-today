@@ -180,6 +180,8 @@ export type EventCatalog = {
   "Memo Pad: Opened Sign Up": { from: string };
   /** Playlist version: a listener switched the captions look (drift, card or glow). */
   "Memo Pad: Changed Caption Look": { look: string };
+  /** Captions were lined up again with the voice on this device (average line offset before and after, seconds). */
+  "Memo Pad: Captions Re-Synced": { before_s: number; after_s: number };
 } & {
   [K in PP<(typeof WRITING_ADDED)[WritingKind]>]: { on_date: string; has_notes: boolean };
 } & {
