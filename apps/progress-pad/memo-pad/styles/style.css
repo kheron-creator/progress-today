@@ -2496,9 +2496,9 @@ select.tapsel{display:none !important}
 .affhint.dim{opacity:.4}
 #lineOpts.noaff .tapseg{opacity:.35;pointer-events:none}
 
-/* play time under the title: smaller, with the same glow as the Listen time numbers (Kheron 26 Dec) */
-html.launch .clock{font-size:40px;margin:8px 0 4px;color:#fff;text-shadow:0 0 10px rgba(255,45,149,.85),0 0 24px rgba(255,45,149,.45)}
-@media (max-width:600px){html.launch .clock{font-size:32px}}
+/* play time under the title: smaller, plain (Kheron 26 Dec) */
+html.launch .clock{font-size:32px;margin:8px 0 4px;color:#fff;text-shadow:none} /* Kheron 26 Dec: no glow, plain and smaller */
+@media (max-width:600px){html.launch .clock{font-size:28px}}
 
 /* Beat player at the top of Mix (Kheron 26 Dec): the beat's twin of the voice player, pink like the beat controls */
 #beatDlg .bpcard{margin:4px 0 14px;padding:14px 16px 12px;border-radius:22px;background:linear-gradient(160deg,#ff2d9522,#ffffff08 60%);border:1px solid #ff2d9540}
@@ -2517,3 +2517,16 @@ html.launch .clock{font-size:40px;margin:8px 0 4px;color:#fff;text-shadow:0 0 10
 #beatDlg .bpctl button{border:0;background:none;color:#fff;width:44px;height:44px;padding:8px;border-radius:50%}
 #beatDlg .bpctl svg{width:100%;height:100%;fill:currentColor}
 #beatDlg .bpctl .bpbig{width:58px;height:58px;padding:13px;background:#ff2d95;box-shadow:0 0 18px #ff2d9580}
+
+/* Beat mode (Kheron 26 Dec): the main player becomes the beat player. Twins (.bmtwin) show only in beat mode; speed and favourites hide */
+.bmtwin{display:none !important}
+body.beatmode .bmtwin{display:block !important}
+body.beatmode .bmctrls{display:flex !important}
+body.beatmode #nowT,body.beatmode #loveBtn,body.beatmode #clock,body.beatmode #tline,body.beatmode #chapnow,body.beatmode #plnow,body.beatmode #bestHint,body.beatmode .ctrls:not(.bmctrls),body.beatmode #mainBtn,body.beatmode #setBtn,body.beatmode #favGo,body.beatmode #capSt{display:none !important}
+body.beatmode #bm_tline .tlbar i{background:linear-gradient(90deg,#ff2d95,#ff6ab8)}
+body.beatmode #bm_tline .tlbar b{box-shadow:0 0 0 3px rgba(255,45,149,.4)}
+body.beatmode #bm_play svg path{fill:#fff}
+body.beatmode #bm_pl{color:#ff9fd0}
+body.beatmode #bm_pl button{border:0;background:#ff2d9526;color:#fff;border-radius:50%;width:30px;height:30px;margin:0 4px;font-size:16px}
+body.beatmode #bm_pl .bmlist{margin-left:8px;font-size:13px}
+body.beatmode #beatBtn{border-color:#ff2d95}
