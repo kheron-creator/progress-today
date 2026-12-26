@@ -211,14 +211,7 @@ async function refreshInner() {
     if (h.error) { if (!tracks.length) status('Could not load your memos. Check your connection.', true); return; }
     h.data.forEach(r => heavy.set(r.id, r));
     // launch tracks: word timings inside each line, matched to the voice's own pauses, ship with the site (small files)
-    await Promise.all(h.data.filter(r => inLaunch(r) && Array.isArray(r.words) && r.words.length).map(async r => {
-      try {
-        const f = await (await fetch(`${HOME}/captions/${r.id}.json?v=${WORDS_V}`)).json();
-        if (f.n !== r.words.length || f.first !== r.words[0].text || f.last !== r.words[r.words.length - 1].text) return; // only if it matches the saved words exactly
-        let c = 0; const S = f.s.map(d => (c += d) / 100);
-        r.words = r.words.map((w, i) => ({ ...w, start: S[i], end: w.p || i === S.length - 1 ? Math.max(w.end, S[i] + 0.05) : Math.max(S[i + 1], S[i] + 0.05) }));
-      } catch {}
-    }));
+    await Promise.all(h.data.filter(r => inLaunch(r)).map(capFile));
   }
   const changed = new Set(need);
   const fresh = data.filter(r => listed(r)).map(r => {
@@ -1177,10 +1170,11 @@ let capSt = CAP_STYLES[capPicked()] ? capPicked() : Object.keys(CAP_STYLES)[0], 
 const capCounting = () => capSt === 'card';
 function capStUi() {
   $('capSt').hidden = flag('cap_looks') === 'off';
-  $('capSt').innerHTML = Object.entries(CAP_STYLES).map(([k, n]) => `<button type="button" data-k="${k}" class="${k === capSt ? 'on' : ''}">${n}</button>`).join('') ;
+  $('capSt').innerHTML = Object.entries(CAP_STYLES).map(([k, n]) => `<button type="button" data-k="${k}" class="${k === capSt ? 'on' : ''}">${n}</button>`).join('') + `<button type="button" data-k="sync" class="capsync${capOff() ? ' on' : ''}" aria-label="Caption timing: refresh, earlier or later">↻</button>`;
   const v = $('capView'); Object.keys(CAP_ALL).forEach(k => v.classList.toggle('cs-' + k, k === capSt)); $('capCnt').hidden = !capCounting(); capShown = null; capCntKey = '';
 }
 $('capSt').addEventListener('click', e => { e.stopPropagation(); const b = (e.target as El).closest('button[data-k]'); if (!b) return;
+  if ((b as El).dataset.k === 'sync') { openCapSync(); return; }
   if ((b as El).dataset.k === 'count') { capCount = !capCount; localStorage.setItem('mp.capcount', capCount ? '1' : '0'); } else { capSt = (b as El).dataset.k; localStorage.setItem('mp.caplook', capSt); track('Memo Pad: Changed Caption Look', { look: capSt }); } capStUi(); });
 ['pointerdown', 'pointerup', 'dblclick'].forEach(t => $('capSt').addEventListener(t, e => e.stopPropagation()));
 capStUi();
@@ -1391,7 +1385,16 @@ function renderTranscript() {
 }
 let lastW = -2, lastChap = -2, dispSt = [];
 // a word lights up just as it is heard (the small lead covers the screen's own delay)
-function activeWord(t) { const W = dispSt; t += 0.06; let lo = 0, hi = W.length - 1, a = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (W[m] <= t) { a = m; lo = m + 1; } else hi = m - 1; } return a; }
+async function capFile(r, fresh = false) {
+  if (!Array.isArray(r?.words) || !r.words.length) return;
+  try {
+    const f = await (await fetch(`${HOME}/captions/${r.id}.json?v=${WORDS_V}`, fresh ? { cache: 'reload' } : undefined)).json();
+    if (f.n !== r.words.length || f.first !== r.words[0].text || f.last !== r.words[r.words.length - 1].text) return; // only if it matches the saved words exactly
+    let c = 0; const S = f.s.map(d => (c += d) / 100);
+    r.words = r.words.map((w, i) => ({ ...w, start: S[i], end: w.p || i === S.length - 1 ? Math.max(w.end, S[i] + 0.05) : Math.max(S[i + 1], S[i] + 0.05) }));
+  } catch {}
+}
+function activeWord(t) { const W = dispSt; t += 0.06 - capOff(); let lo = 0, hi = W.length - 1, a = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (W[m] <= t) { a = m; lo = m + 1; } else hi = m - 1; } return a; }
 function updateTranscript() {
   if (!cur || !cur.words.length || mode !== 'tx') return; const t = audio.currentTime; const a = activeWord(t);
   if (a === lastW) return;
@@ -1956,6 +1959,7 @@ each.set(localStorage.getItem('mp.each') || 1); each.gap(localStorage.getItem('m
 audio.loop = localStorage.getItem('mp.loop') === '1';
 function showOpts() {
   const v = audio.playbackRate || 1; segOn('speed', v); segOn('eachSeg', each.n); segOn('gapSeg', each.g);
+  try { tapPaint(); } catch {}
   $('lineOpts').hidden = !cur?.words?.length; $('loopTrack').checked = audio.loop;
   const extra = cur?.words?.length ? [each.n > 1 ? `${each.n}×` : '', each.g ? 'pauses' : ''].filter(Boolean) : [];
   if (LAUNCH) { $('setBtn').innerHTML = `<b class="spd">${+v.toFixed(2)}×</b>`; $('setBtn').setAttribute('aria-label', `Speed ${+v.toFixed(2)}×, beat and voice`); }
@@ -1967,6 +1971,17 @@ const segClick = (id, f) => $(id).addEventListener('change', e => { f(+(e.target
 segClick('speed', setRate);
 segClick('eachSeg', v => { each.set(v); localStorage.setItem('mp.each', v); });
 segClick('gapSeg', v => { each.gap(v); localStorage.setItem('mp.gap', v); });
+// Kheron 26 Dec: Say each and Pause as tap buttons, so a change takes effect the moment you tap (no picker to close)
+['eachSeg', 'gapSeg'].forEach(id => {
+  const sel = $(id) as HTMLSelectElement; if (!sel || sel.dataset.tap) return; sel.dataset.tap = '1'; sel.classList.add('tapsel');
+  const row = document.createElement('span'); row.className = 'tapseg'; row.id = id + 'Tap'; row.setAttribute('role', 'radiogroup');
+  row.innerHTML = [...sel.options].map(o => `<button type="button" role="radio" data-v="${o.value}">${esc(o.text)}</button>`).join('');
+  sel.after(row);
+  row.addEventListener('click', e => { const b = (e.target as El).closest('button') as El; if (!b) return; sel.value = b.dataset.v; sel.dispatchEvent(new Event('change')); tapPaint();
+    if (id === 'gapSeg' && cur && !audio.paused && +b.dataset.v > 0 && !each.inGap()) toast(`${b.textContent} pause from the end of this line`, false, 1400); });
+});
+function tapPaint() { ['eachSeg', 'gapSeg'].forEach(id => { const v = ($(id) as HTMLSelectElement).value; document.querySelectorAll(`#${id}Tap button`).forEach(b => { const on = (b as El).dataset.v === v; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }); }); }
+tapPaint();
 $('loopTrack').onchange = () => { audio.loop = $('loopTrack').checked; localStorage.setItem('mp.loop', audio.loop ? '1' : '0'); showOpts(); };
 
 // ---------- repeat one affirmation 3, 5 or 10 times ----------
@@ -4686,4 +4701,39 @@ function openProblems() {
   if (!s) { s = document.createElement('div'); s.id = 'probSheet'; s.setAttribute('role', 'dialog'); s.setAttribute('aria-label', 'Problems'); document.body.appendChild(s); s.addEventListener('click', async e => { const t = e.target as El; if (t.id === 'probClose' || t === s) s.classList.remove('on'); if (t.id === 'probSeen') { await markSeen(((problemBell as any).P || []).map(p => p.id)); s.classList.remove('on'); problemBell(); } }); }
   s.innerHTML = `<div class="pbox"><h3>Problems people hit <small>last 7 days, not yet seen</small></h3>${!P.length ? '<p class="pnone">All clear. Nothing has gone wrong. ✓</p>' : [...groups.values()].map(g => { const p = g[0]; return `<div class="prow"><b>${esc(probWhat[p.kind] || p.kind)} · ${g.length} time${g.length > 1 ? 's' : ''}</b><span>${esc(p.message)}</span><small>${when(p.created_at)} · ${esc(p.site || '')} · ${esc(p.device || '')}${p.track_id ? ' · ' + esc(name(p.track_id)) : ''} · ${p.signed_in ? 'signed in' : 'guest'}</small></div>`; }).join('')}<div class="pbtns">${P.length ? '<button type="button" id="probSeen">Mark all as seen</button>' : ''}<button type="button" id="probClose">Close</button></div><p class="phint">PT also checks these and sends you a heads-up.</p></div>`;
   s.classList.add('on');
+}
+
+// ---------- caption timing (Kheron 26 Dec): refresh this track's captions, or nudge them earlier/later ----------
+// The nudge is per device: Bluetooth headphones play the voice a little late, so captions can look early there.
+function capOff() { return +(localStorage.getItem('mp.capoff') || 0) || 0; }
+async function capRefresh() {
+  if (!cur) return; const t = cur; syncing('refresh', true);
+  try {
+    const h: any = await supabase.from(TABLE).select('id,words').eq('id', t.id).maybeSingle();
+    if (h.data?.words?.length) { const r = { id: t.id, words: h.data.words }; if (inLaunch(t)) await capFile(r, true); t.words = r.words; (autoSync as any).d?.delete(t.id); cachePut(t); }
+    if (cur === t) { renderTranscript(); capShown = null; lastW = -2; updateTranscript(); }
+    toast('Captions refreshed and lined up with the voice.', false, 2200); track('Memo Pad: Refreshed Captions', { track_id: t.id });
+  } catch { toast('Could not refresh the captions. Check your connection.', true); }
+  finally { syncing('refresh', false); }
+}
+function openCapSync() {
+  let s = document.getElementById('capSync');
+  if (!s) {
+    s = document.createElement('div'); s.id = 'capSync'; s.setAttribute('role', 'dialog'); s.setAttribute('aria-label', 'Caption timing'); document.body.appendChild(s);
+    s.addEventListener('click', e => {
+      const b = (e.target as El).closest('button') as El; if (e.target === s || b?.id === 'csDone') { s.classList.remove('on'); return; } if (!b) return;
+      if (b.id === 'csRefresh') { s.classList.remove('on'); capRefresh(); return; }
+      const v = b.id === 'csReset' ? 0 : Math.max(-1.5, Math.min(1.5, Math.round((capOff() + (b.id === 'csLater' ? 0.1 : -0.1)) * 10) / 10));
+      localStorage.setItem('mp.capoff', String(v)); capShown = null; lastW = -2; updateTranscript(); paint(); capStUi();
+    });
+  }
+  const paint = () => { const v = capOff(); (s.querySelector('#csVal') as El).textContent = !v ? 'In time with the voice' : v > 0 ? `${v.toFixed(1)} s later` : `${(-v).toFixed(1)} s earlier`; };
+  s.innerHTML = `<div class="csbox"><h3>Captions in time</h3>
+    <button type="button" id="csRefresh" class="csbig">↻ Refresh captions</button>
+    <p class="cshint">Gets this track's latest timings and lines them up with the voice again.</p>
+    <h4>Still a little early or late on this device?</h4>
+    <div class="csrow"><button type="button" id="csEarlier">◀ Earlier</button><b id="csVal"></b><button type="button" id="csLater">Later ▶</button></div>
+    <p class="cshint">Headphones (Bluetooth) play a touch late, so captions can look early. Tap Later a few times.</p>
+    <div class="csrow"><button type="button" id="csReset">Reset</button><button type="button" id="csDone" class="csok">Done</button></div></div>`;
+  paint(); s.classList.add('on');
 }
