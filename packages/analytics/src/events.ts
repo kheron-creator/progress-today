@@ -184,6 +184,9 @@ export type EventCatalog = {
   trial_start: { minutes: number };
   trial_end_prompt: { minutes: number };
   signup_from_trial: None;
+  "Memo Pad: Refreshed Captions": { track_id: string };
+  /** Captions were lined up again with the voice on this device (average line offset before and after, seconds). */
+  "Memo Pad: Captions Re-Synced": { before_s: number; after_s: number };
 } & {
   [K in PP<(typeof WRITING_ADDED)[WritingKind]>]: { on_date: string; has_notes: boolean };
 } & {

@@ -62,7 +62,7 @@ export const LAUNCH_TRACKS_DEFAULT = [
   '876b5cc1-abba-4297-96a5-dd99c8d586df',
   '03aec0ed-008a-4bd9-9449-2336ee510ca5',
 ];
-export const LAUNCH_PLAYLIST_NAME = 'Wellbeing playlist';
+export const LAUNCH_PLAYLIST_NAME = 'The Six Pillars of Personal Progression'; // Kheron 26 Dec
 
 const CACHE = 'mp.flags';
 const PREVIEW = 'mp.launchPreview';
@@ -96,6 +96,9 @@ export function flag(key: string): FlagState {
 export const on = (key: string) => flag(key) === 'on';
 export const shown = (key: string) => flag(key) !== 'off';
 export function setting<T>(key: string, fallback: T): T { const v = stored.settings[key]; return (v === undefined || v === null ? fallback : v) as T; }
+// small line under each launch title (Kheron 26 Dec: song titles, with the pillar underneath)
+const PILLARS = ['Mentally', 'Emotionally', 'Professionally', 'Physically', 'Socially', 'Romantically'];
+export const launchSub = (id: string) => { const i = launchTracks().indexOf(id); return i >= 0 && i < PILLARS.length ? `Pillar ${i + 1} · ${PILLARS[i]} · Progress Today` : ''; };
 export const launchTracks = () => { const v = setting<string[]>('launch_tracks', LAUNCH_TRACKS_DEFAULT); return Array.isArray(v) && v.length ? v : LAUNCH_TRACKS_DEFAULT; };
 
 /** Admins see the simple app too, with the Share switch and a link to the switches. "See it as a user" hides those. */

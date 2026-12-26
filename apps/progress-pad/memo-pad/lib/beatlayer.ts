@@ -6,7 +6,7 @@ import { at } from './base';
 // beat, it works the other way round: pick a voice to play over it. The voice keeps its own <audio>; the beat plays in a second one that
 // starts, pauses and stops with it. Beat volume goes through Web Audio, because iPhones ignore
 // audio.volume. Your pick is remembered per voice track, and the last pick is the default.
-import { MP_BEATS, MP_SOUNDS, MP_MIXES, GENRES, SIMPLE_GENRES } from './beats';
+import { MP_BEATS, MP_SOUNDS, MP_MIXES, GENRES, SIMPLE_GENRES, AMBIENCE_LOOPS } from './beats';
 import { shown } from './flags';
 import { supabase } from './cloud';
 import { saveBeat, beatTitle } from './mybeats';
@@ -19,12 +19,20 @@ const store = s => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch
 export const MIX_NAME = 'Mix';
 export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc, onSaved = async () => {}, onDelete = (_t?: any) => {}, onToLibrary = null, playVoice = () => {}, pickVoice = (_id: string) => {}, onChange = () => {} }) {
   const $ = id => document.getElementById(id);
-  let st = { vol: 0.35, last: null, per: {}, mode: 'genre', list: null, pls: [], hidden: [], ord: {} as Record<string, string[]>, muted: [] as string[], ...load() };
+  let st = { vol: 0.35, last: null, per: {}, mode: 'genre', list: null, pls: [], hidden: [], ord: {} as Record<string, string[]>, muted: [] as string[], sshuf: false, ...load() };
   st.ord ||= {}; st.muted ||= [];
   let moving = false; // move mode: tapping one of your own beats moves it to your library as a song (it has singing, so it is not a beat)
   let tidying = false; // remove mode: tapping a beat hides a MemoPad beat or deletes one of yours (both with Undo)
   let editing = null; // id of your playlist being edited: tapping beats then adds or removes them
+  let sndLoops = 0; // rounds of the current sound loop (Ambience playlist)
   const el: any = new Audio(); el.loop = true; // stays true only for "Repeat beat"; otherwise the next beat follows when one ends
+  // loading motion on the beat you tapped until it actually sounds (Kheron 26 Dec)
+  let waitId = '', waitT: any = 0;
+  const waitPaint = () => { document.querySelectorAll('#beatList [data-beat]').forEach(b => b.classList.toggle('bload', !!waitId && (b as HTMLElement).dataset.beat === waitId)); document.documentElement.classList.toggle('beatwait', !!waitId); };
+  const waitOn = (id: string) => { waitId = id; clearTimeout(waitT); waitT = setTimeout(() => waitOff(), 15000); waitPaint(); };
+  function waitOff() { if (!waitId) return; waitId = ''; clearTimeout(waitT); waitPaint(); }
+  ['playing', 'error', 'emptied'].forEach(ev => el.addEventListener(ev, () => waitOff()));
+  el.addEventListener('canplay', () => { if (el.paused) setTimeout(() => { if (el.paused) waitOff(); }, 400); });
   el.preload = 'auto'; el.crossOrigin = 'anonymous'; el.playsInline = true; el.setAttribute('playsinline', '');
   let ctx = null, gain = null, curBeat = null, loading = null;
   // YouTube beats play in YouTube's own player, in a labelled card under the main player; they follow the voice too
@@ -44,7 +52,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   // iPhones let only one plain <audio>/<video> play at a time, so the voice paused the YouTube beat (or the other way round).
   // Reader and Play send the voice through Web Audio, which plays alongside YouTube. Do the same here, but only once a
   // YouTube beat is chosen (and from a tap), so plain listening keeps its lock-screen behaviour.
-  let voiceRouted = false, vg = null, voiceOff = false; // voiceOff: "No voice", the beat plays on its own while the voice runs silently
+  let voiceRouted = false, vg = null, voiceOff = false, vVol = 1; // voiceOff: "No voice", the beat plays on its own while the voice runs silently
   function routeVoice() {
     if (voiceRouted) return; graph(); if (!ctx) return;
     try {
@@ -53,7 +61,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
         audio.crossOrigin = 'anonymous';
         if (src && !src.startsWith('blob:')) { audio.src = src; audio.addEventListener('loadedmetadata', () => { try { audio.currentTime = t; } catch {} if (wasPlaying) audio.play().catch(() => {}); }, { once: true }); }
       }
-      vg = ctx.createGain(); vg.gain.value = voiceOff ? 0 : 1; ctx.createMediaElementSource(audio).connect(vg); vg.connect(ctx.destination); voiceRouted = true;
+      vg = ctx.createGain(); vg.gain.value = voiceOff ? 0 : vVol; ctx.createMediaElementSource(audio).connect(vg); vg.connect(ctx.destination); voiceRouted = true;
     } catch {}
     if (ctx.state !== 'running') ctx.resume().catch(() => {});
   }
@@ -97,7 +105,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   let BUILT = [];
   // ---------- the launch panel: genre, then beat (switch "all_genres" off) ----------
   const simple = () => !shown('all_genres');
-  const SIMPLE = SIMPLE_GENRES.map(g => ({ ...g, beats: g.beats.map((x, i) => { const u = g.urls[i], b = ALL_BUILT.find(y => y.url === u); return { id: 'mp:' + u, title: x.name, url: u, sub: b?.sub || g.sub, genre: g.name, art: b ? x.file.replace(/-2$/, '') : g.art }; }) }));
+  const SIMPLE = SIMPLE_GENRES.map(g => ({ ...g, beats: g.beats.map((x, i) => { const u = g.urls[i], b = ALL_BUILT.find(y => y.url === u); return { id: 'mp:' + u, title: x.name, url: u, sub: b?.sub || MP_SOUNDS.find(y => y.url === u)?.sub || g.sub, genre: g.name, art: b ? x.file.replace(/-2$/, '') : g.dir ? x.file : g.art }; }) }));
   const simpleOf = id => SIMPLE.find(g => g.beats.some(b => b.id === id));
   // Kheron 26 Dec: drag the beats into the order they play. Saved per genre on this device; new beats go at the end.
   const ordered = g => { const o = st.ord[g.id]; if (!o?.length) return g.beats; const pos = new Map(o.map((id, i) => [id, i]));
@@ -117,7 +125,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
     if (!t) { el.pause(); el.removeAttribute('src'); el.load(); curBeat = null; label(); return; }
     if (isYt(t)) { el.pause(); curBeat = t; label(); routeVoice(); if (!(await ytLoad(t.yt))) { curBeat = null; label(); } return; }
     if (curBeat && curBeat.id === t.id && el.src) { curBeat = t; return; }
-    curBeat = t; label();
+    curBeat = t; sndLoops = 0; label();
     const job = loading = (async () => { await null; const u = t.url || (t.blob ? URL.createObjectURL(t.blob) : await signedUrl(t)); if (loading !== job) return; el.src = u; })();
     try { await job; } catch { toast('Could not load that beat. Try again.', true); curBeat = null; label(); }
   }
@@ -167,17 +175,21 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   const voiceRow = (head = true) => { const V = getTracks().filter(t => !isBeat(t)), c = getCur(); if (!V.length || isBeat(c)) return '';
     const off = `<button type="button" class="${voiceOff ? 'on' : ''}" data-voice="" data-art="none"><i class="bart"></i><b>No voice</b><small>beat only</small></button>`;
     return (head ? `<h5 class="vh">Voice</h5>` : '') + hgrid('', [off, ...V.map(t => `<button type="button" class="${t === c && !voiceOff ? 'on' : ''}" data-voice="${esc(t.id)}" data-art="voice"><i class="bart"></i><b>${esc(t.title)}</b><small>${t === c ? (voiceOff ? 'silent' : 'playing now') : len(t.duration) || 'voice'}</small></button>`)], 'mixv') + `<h5 class="bh">Beat</h5>`; };
-  function setVoiceOn(on) { voiceOff = !on; audio.muted = voiceOff; if (vg) vg.gain.value = voiceOff ? 0 : 1; label(); }
+  function setVoiceOn(on) { voiceOff = !on; audio.muted = voiceOff; if (vg) vg.gain.value = voiceOff ? 0 : vVol; label(); }
   function renderSimple() {
-    const vr = voiceRow(false);
+    const vr = ''; // Kheron 26 Dec: no affirmation tracks in Mix, the beats sit right at the top (voice tracks stay in the playlist)
     $('beatTitle').textContent = vr ? 'Voice' : 'Beat';
     $('beatLead').textContent = vr ? 'Pick a voice track, or No voice. The beat keeps playing.' : 'Pick a genre, then a beat. It plays straight away, and the next beat in the genre follows on.';
     if (!simpleGenre && curBeat) simpleGenre = simpleOf(curBeat.id) || null;
     const none = `<button type="button" class="${!curBeat ? 'on' : ''}" data-beat="" data-art="none"><i class="bart"></i><b>No beat</b><small>voice only</small></button>`;
-    const genres = SIMPLE.map(g => `<button type="button" class="${simpleGenre === g ? 'on' : ''}" data-sg="${g.id}" data-art="${g.art}"><i class="bart"></i><b>${esc(g.name)}</b><small>${esc(g.sub)} · ${g.beats.length} beats</small></button>`).join('');
+    const genres = SIMPLE.map(g => `<button type="button" class="${simpleGenre === g ? 'on' : ''}" data-sg="${g.id}" data-art="${g.art}"><i class="bart"></i><b>${esc(g.name)}</b><small>${esc(g.sub)} · ${g.beats.length} ${g.dir ? 'sounds' : 'beats'}</small></button>`).join('');
     const list = simpleGenre ? hgrid(`2. Pick a beat · ${esc(simpleGenre.name)}<small class="ordhint">Drag ⠿ to set the order they play${shown('beat_mute') ? ' · 🔊 mutes a beat so the playlist skips it' : ''}${st.ord[simpleGenre.id]?.length ? ` · <button type="button" class="lnkbtn" data-ordreset="${simpleGenre.id}">Reset order</button>` : ''}</small>`, ordered(simpleGenre).map((b, i) => row(b).replace('<i class="bart"></i>', `<span class="bdrag" role="button" tabindex="0" aria-label="Move ${esc(b.title)}: arrow keys up or down" data-drag="${esc(b.id)}">⠿</span>${!shown('beat_mute') ? '' : `<span class="bmute" role="button" tabindex="0" aria-pressed="${st.muted.includes(b.id)}" aria-label="${st.muted.includes(b.id) ? 'Unmute' : 'Mute'} ${esc(b.title)} in the playlist" data-mute="${esc(b.id)}">${st.muted.includes(b.id) ? '🔇' : '🔊'}</span>`}<i class="bart"></i><em class="bnum">${i + 1}</em>`).replace('<button type="button" class="', `<button type="button" class="${st.muted.includes(b.id) ? 'bmuted ' : ''}`)), 'ordg') : '';
-    const modes = [['one', '↻ Repeat beat'], ['on', '→ Play on']].map(([m, l]) => `<button type="button" data-mode="${m}" class="${(m === 'one') === loopOne() ? 'on' : ''}">${l}</button>`).join('');
+    // Kheron 26 Dec: Shuffle beside Repeat beat and Play on (plays every beat in the genre once, in a random order, then reshuffles)
+    // its own setting (st.sshuf), so the order people dragged stays the default until they pick Shuffle
+    const shuf = !loopOne() && !!st.sshuf;
+    const modes = [['one', '↻ Repeat beat'], ['on', '→ Play on'], ['shuf', '⤨ Shuffle']].map(([m, l]) => `<button type="button" data-mode="${m}" class="${(m === 'one' ? loopOne() : m === 'shuf' ? shuf : !loopOne() && !shuf) ? 'on' : ''}">${l}</button>`).join('');
     $('beatList').innerHTML = vr + (vr ? '<p class="lead">Pick a genre, then a beat. It plays straight away, and the next beat in the genre follows on.</p>' : '') + grid('1. Pick a genre', [none, genres]) + list + `<h6>When a beat ends</h6><div class="bmodes">${modes}</div>`;
+    waitPaint();
     $('beatVolLbl').textContent = 'Beat';
     ($('beatVol') as El).value = String(Math.round(st.vol * 100)); $('beatVolTxt').textContent = Math.round(st.vol * 100) + '%';
   }
@@ -211,16 +223,27 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
     if (st.mode === 'genre') { const g = A.find(b => b.id === curBeat?.id)?.genre; return g ? A.filter(b => b.genre === g) : A; }
     return A;
   }
+  let bag: string[] = [];
   function nextBeat() {
     const P = pool(); if (!P.length) return null;
     const i = P.findIndex(b => b.id === curBeat?.id);
-    const shuffle = !simple() && (st.mode === 'genre' || st.mode === 'all');
-    if (shuffle && P.length > 1) { let j; do j = Math.floor(Math.random() * P.length); while (j === i); return P[j]; }
+    const shuffle = simple() ? !loopOne() && !!st.sshuf : st.mode === 'genre' || st.mode === 'all';
+    if (shuffle && P.length > 1) {
+      if (simple()) { // a shuffled deck: every beat once before any repeats, and never the same beat twice in a row
+        const ids = P.map(b => b.id); bag = bag.filter(id => ids.includes(id) && id !== curBeat?.id);
+        if (!bag.length) { bag = ids.filter(id => id !== curBeat?.id); for (let k = bag.length - 1; k > 0; k--) { const r = Math.floor(Math.random() * (k + 1)); [bag[k], bag[r]] = [bag[r], bag[k]]; } }
+        const id = bag.shift(); return P.find(b => b.id === id) || P[(i + 1) % P.length];
+      }
+      let j; do j = Math.floor(Math.random() * P.length); while (j === i); return P[j];
+    }
     return P[(i + 1) % P.length];
   }
   async function advance() {
     if (!curBeat || isYt(curBeat)) return;
-    if (loopOne() || SOUNDS.some(x => x.id === curBeat.id)) { el.currentTime = 0; el.play().catch(() => {}); return; } // sounds always loop
+    // sounds always loop; in the Ambience playlist each sound loops for about 5 minutes, then the next one plays
+    const amb = simple() && !!simpleOf(curBeat.id)?.dir && !loopOne();
+    if (loopOne() || (SOUNDS.some(x => x.id === curBeat.id) && (!amb || ++sndLoops < AMBIENCE_LOOPS))) { el.currentTime = 0; el.play().catch(() => {}); return; }
+    sndLoops = 0;
     await go(nextBeat());
   }
   // ---------- Voice | Beat switch under the player: the same row of buttons moves the voice or the beat ----------
@@ -247,7 +270,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
     $('vbVoice').classList.toggle('on', vbOn === 'voice'); $('vbBeat').classList.toggle('on', vbOn === 'beat');
     $('vbBeatName').textContent = curBeat ? curBeat.title : '';
     const playing = !el.paused && !held; $('bcPlayIc').innerHTML = playing ? ICON.pause : ICON.play; $('bcPlay').setAttribute('aria-label', playing ? 'Pause the beat' : 'Play the beat');
-    const shuf = st.mode === 'genre' || st.mode === 'all'; $('bcShuf').classList.toggle('on', shuf); $('bcShuf').title = shuf ? 'Shuffle is on' : 'Shuffle is off';
+    const shuf = simple() ? !loopOne() && !!st.sshuf : st.mode === 'genre' || st.mode === 'all'; $('bcShuf').classList.toggle('on', shuf); $('bcShuf').title = shuf ? 'Shuffle is on' : 'Shuffle is off';
     vbTime();
   }
   function vbTime() {
@@ -264,7 +287,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
     $('bcPrev').onclick = () => { const p = prevBeat(); if (p) go(p, true); else { el.currentTime = 0; vbTime(); } };
     $('bcNext').onclick = () => go(nextBeat());
     $('bcPlay').onclick = () => { if (el.paused || held) playAlone(); else { held = true; fade(0, 0.4); setTimeout(() => el.pause(), 420); } setTimeout(vbPaint, 450); };
-    $('bcShuf').onclick = () => { st.mode = (st.mode === 'genre' || st.mode === 'all') ? 'on' : 'genre'; el.loop = loopOne(); store(st); vbPaint(); toast(st.mode === 'on' ? 'Shuffle off: beats play in order.' : 'Shuffle on: beats from this genre.', false, 1800); };
+    $('bcShuf').onclick = () => { if (simple()) { st.sshuf = !st.sshuf; if (st.mode === 'one') st.mode = 'on'; } else st.mode = (st.mode === 'genre' || st.mode === 'all') ? 'on' : 'genre'; el.loop = loopOne(); store(st); vbPaint(); toast((simple() ? !st.sshuf : st.mode === 'on') ? 'Shuffle off: beats play in order.' : 'Shuffle on: beats from this genre.', false, 1800); };
     $('bcSeek').addEventListener('input', () => { dragging = true; const d = el.duration || 0; if (d) { el.currentTime = +($('bcSeek') as El).value / 1000 * d; vbTime(); } });
     $('bcSeek').addEventListener('change', () => { dragging = false; });
     ['timeupdate', 'durationchange', 'play', 'pause', 'loadedmetadata'].forEach(ev => el.addEventListener(ev, ev === 'timeupdate' ? vbTime : vbPaint));
@@ -328,7 +351,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
     if (d.tidy) { tidying = d.tidy === '1'; moving = false; editing = null; }
     else if (d.move) { moving = d.move === '1'; tidying = false; editing = null; }
     else if (d.unhide) { st.hidden = []; unhid(); store(st); }
-    else if (d.mode) { st.mode = d.mode; el.loop = loopOne(); store(st); }
+    else if (d.mode) { if (simple()) { st.sshuf = d.mode === 'shuf'; st.mode = d.mode === 'one' ? 'one' : 'on'; } else st.mode = d.mode; el.loop = loopOne(); store(st); }
     else if (d.pl) playList(d.pl);
     else if (d.plnew) { const p = { id: 'pl:' + Date.now().toString(36), name: `My playlist ${st.pls.length + 1}`, ids: [] }; st.pls.push(p); editing = p.id; store(st); track('Memo Pad: Created Beat Playlist'); }
     else if (d.pledit) editing = d.pledit;
@@ -374,7 +397,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   $('beatBtn').onclick = () => { graph(); render(); $('beatDlg').classList.add('open'); };
   if ($('beatDone')) $('beatDone').onclick = () => $('beatClose').click();
   $('beatClose').onclick = () => { $('beatDlg').classList.remove('open'); tidying = moving = false; if (editing) { const p = myPl(editing), n = ($('bplName') as El)?.value.trim(); if (p && n) p.name = n.slice(0, 40); editing = null; store(st); if (p) track('Memo Pad: Edited Beat Playlist', { beat_count: p.ids.length }); } };
-  $('beatDlg').addEventListener('click', e => { if ((e.target as El).id === 'beatDlg') { $('beatDlg').classList.remove('open'); tidying = moving = false; if (editing) { editing = null; store(st); } } if (onSheetClick(e)) return; const b = (e.target as El).closest('[data-beat]'); if (b) { if ((b as El).dataset.name) { st.ytNames = { ...(st.ytNames || {}), [(b as El).dataset.beat.slice(3)]: (b as El).dataset.name.slice(0, 60) }; store(st); } if (tidying) return removeBeat((b as El).dataset.beat); if (moving) return moveBeat((b as El).dataset.beat); if (editing && !(b as El).dataset.beat.startsWith('yt:')) return togglePl((b as El).dataset.beat); choose((b as El).dataset.beat || null); logBeat((b as El).dataset.beat); if (simple() && (b as El).dataset.beat && audio.paused) playVoice(); } });
+  $('beatDlg').addEventListener('click', e => { if ((e.target as El).id === 'beatDlg') { $('beatDlg').classList.remove('open'); tidying = moving = false; if (editing) { editing = null; store(st); } } if (onSheetClick(e)) return; const b = (e.target as El).closest('[data-beat]'); if (b) { if ((b as El).dataset.name) { st.ytNames = { ...(st.ytNames || {}), [(b as El).dataset.beat.slice(3)]: (b as El).dataset.name.slice(0, 60) }; store(st); } if (tidying) return removeBeat((b as El).dataset.beat); if (moving) return moveBeat((b as El).dataset.beat); if (editing && !(b as El).dataset.beat.startsWith('yt:')) return togglePl((b as El).dataset.beat); if ((b as El).dataset.beat && (b as El).dataset.beat !== curBeat?.id) waitOn((b as El).dataset.beat); choose((b as El).dataset.beat || null); logBeat((b as El).dataset.beat); if (simple() && (b as El).dataset.beat && audio.paused) playVoice(); } });
   $('beatVol').oninput = e => { setVol(+(e.target as El).value / 100); $('beatVolTxt').textContent = (e.target as El).value + '%'; };
   unhid(); el.loop = loopOne(); label();
   // ---------- drag ⠿ to reorder the beats in a genre (mouse, touch and pen; arrow keys too). Only the handle grabs, so the list still scrolls. ----------
@@ -418,5 +441,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   // 1a: what the chapter panel needs (same state, nothing copied)
   const groups = () => simple() ? SIMPLE.map(g => ({ name: g.name, beats: g.beats })) : [...(beats().length ? [{ name: 'Your beats', beats: beats() }] : []), ...GENRES.map(g => ({ name: g, beats: BUILT.filter(b => b.genre === g) })).filter(g => g.beats.length)];
   const pick = id => { choose(id || null); if (id) playVoice(); };
-  return { refresh: syncToVoice, label, groups, pick, beatId: () => curBeat?.id || '', render };
+  // voice volume through Web Audio, so it works on iPhones too (they ignore audio.volume). Kheron 26 Dec.
+  function voiceVol(v: number) { vVol = Math.max(0, Math.min(1, v)); if (vVol < 1 || voiceRouted) routeVoice(); if (vg) vg.gain.value = voiceOff ? 0 : vVol; }
+  return { refresh: syncToVoice, label, groups, pick, beatId: () => curBeat?.id || '', render, voiceVol };
 }
