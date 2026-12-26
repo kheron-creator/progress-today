@@ -178,6 +178,8 @@ export type EventCatalog = {
   "Memo Pad: Saw Sign Up Prompt": { why: string };
   "Memo Pad: Skipped Sign Up Prompt": None;
   "Memo Pad: Opened Sign Up": { from: string };
+  /** Playlist version: a listener switched the captions look (drift, card or glow). */
+  "Memo Pad: Changed Caption Look": { look: string };
 } & {
   [K in PP<(typeof WRITING_ADDED)[WritingKind]>]: { on_date: string; has_notes: boolean };
 } & {

@@ -133,10 +133,13 @@ export function Player() {
           <div className="vizsub" id="vizSub" role="group" aria-label="Visualiser look" hidden />
           <div className="capv" id="capView" hidden>
             <div className="capch" id="capCh" />
+            <div className="capring" id="capRing" aria-hidden="true" />
             <div className="cappv" id="capPv" />
-            <div className="capline" id="capLine" />
+            <div className="capcard" id="capCard">
+              <div className="capcnt" id="capCnt" hidden><span id="capCntT" /><i><b id="capCntB" /></i></div>
+              <div className="capline" id="capLine" />
+            </div>
             <div className="capnx" id="capNx" />
-            <div className="capcnt" id="capCnt" hidden><span id="capCntT" /><i><b id="capCntB" /></i></div>
             <div className="lofisc capst" id="capSt" role="group" aria-label="Caption style" />
           </div>
           <div className="lofisc" id="lofiSc" data-ff="lofi" hidden role="group" aria-label="Lofi scene" />

@@ -46,6 +46,7 @@ export const FLAGS: FlagDef[] = [
   { key: 'all_genres', name: 'Every beat genre (off: Hip hop, Gentle, Calm)', where: 'Beat panel', launch: 'off' },
   { key: 'more_settings', name: '"More settings" (tips, colours, themes)', where: 'Beat panel', launch: 'off' },
   { key: 'guest_play', name: 'Play without an account (sign-up prompt with Skip)', where: 'Sign-up', launch: 'on' },
+  { key: 'cap_looks', name: 'Listeners can switch the captions look (off: everyone sees the look picked below)', where: 'Player', launch: 'on' },
 ];
 
 // The launch playlist: Kheron's six voice-only Staff Wellbeing tracks, Pillar 1 to 6 (production ids).
