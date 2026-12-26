@@ -2434,3 +2434,19 @@ html.launch .nowt small{display:block;font:600 12px/1.4 var(--body,inherit);colo
    "Done" at the top still closes the sheet on a phone. */
 #bdSet{display:none !important}
 html.ffno-transcript_btn .bdock{display:none}
+
+/* "Syncing…" sign, top right, while captions catch up with the voice (Kheron 26 Dec) */
+#syncPill{position:fixed;top:calc(10px + env(safe-area-inset-top));right:12px;z-index:9999;display:flex;align-items:center;gap:7px;padding:6px 11px 6px 9px;border-radius:999px;background:rgba(17,17,17,.82);color:#fff;font:600 12px/1 var(--body,inherit);letter-spacing:.02em;box-shadow:0 2px 10px rgba(0,0,0,.35);opacity:0;transform:translateY(-6px);pointer-events:none;transition:opacity .25s,transform .25s}
+#syncPill.on{opacity:1;transform:none}
+#syncPill i{width:12px;height:12px;border-radius:50%;border:2px solid rgba(37,221,95,.3);border-top-color:#25DD5F;animation:syncSpin .8s linear infinite}
+@keyframes syncSpin{to{transform:rotate(360deg)}}
+
+/* how far along the track is (Kheron 26 Dec) */
+.tline{margin:6px auto 4px;width:min(78%,420px);padding:8px 0 2px;cursor:pointer;touch-action:none;user-select:none}
+.tlbar{position:relative;height:4px;border-radius:2px;background:rgba(255,255,255,.16)}
+.tlbar i{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:2px;background:linear-gradient(90deg,#25DD5F,#1fb94f)}
+.tlbar b{position:absolute;top:50%;left:0;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgba(37,221,95,.35);transition:transform .15s}
+.tline.drag .tlbar b,.tline:hover .tlbar b{transform:scale(1.25)}
+.tlbar em{position:absolute;top:-2px;width:2px;height:8px;margin-left:-1px;border-radius:1px;background:rgba(255,255,255,.35)}
+.tlt{display:flex;justify-content:space-between;margin-top:6px;font:600 11px/1 var(--body,inherit);color:rgba(255,255,255,.55);font-variant-numeric:tabular-nums}
+.tline:focus-visible{outline:2px solid #25DD5F;outline-offset:4px;border-radius:6px}
