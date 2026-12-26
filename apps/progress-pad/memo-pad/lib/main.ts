@@ -555,7 +555,7 @@ async function select(t) {
   const own = isOwn(t);
   document.body.classList.toggle('readonly', !own);
   $('ttl').contentEditable = own ? 'true' : 'false';
-  $('emptycard').style.display = 'none'; $('ttl').textContent = t.title;
+  $('emptycard').style.display = 'none'; $('ttl').textContent = t.title; $('nowT').textContent = t.title;
   const d = new Date(t.added); $('sub').textContent = `${d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })}   ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   // the screen updates must never stop the audio from loading
   try {
@@ -1159,6 +1159,18 @@ function capCounter(t, j) {
   while (i < W.length && dispSt[i] < t1 - 0.05) { const [, e] = sentenceAt(i); tot++; if (i <= j) n = tot; i = e + 1; }
   $('capCntT').textContent = tot ? `Affirmation ${Math.max(1, n)} of ${tot}` : ''; $('capCntB').style.width = (tot ? Math.max(1, n) / tot * 100 : 0) + '%';
 }
+// long lines shrink to fit the captions box, so they never run over the tabs, the style buttons or the clock (phones)
+function capFit() {
+  const V = $('capView'), L = $('capLine'), P = $('capPv'), N = $('capNx'); if (!V || V.hidden) return;
+  L.style.fontSize = ''; P.style.display = ''; N.style.display = '';
+  const cs = getComputedStyle(V), avail = V.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  const used = () => L.offsetHeight + (P.style.display ? 0 : P.offsetHeight) + (N.style.display ? 0 : N.offsetHeight + 12) + ($('capCnt').hidden ? 0 : $('capCnt').offsetHeight + 8);
+  if (used() > avail) P.style.display = 'none';
+  if (used() > avail) N.style.display = 'none';
+  let fs = parseFloat(getComputedStyle(L).fontSize), n = 0;
+  while (used() > avail && fs > 14 && n++ < 20) { fs -= 1.5; L.style.fontSize = fs + 'px'; }
+}
+addEventListener('resize', () => { capShown = null; });
 function drawCap() {
   if (!cur) return;
   const t = audio.currentTime || 0, k = chapterAt(t);
@@ -1176,6 +1188,7 @@ function drawCap() {
     const [pj, pe] = j > 0 ? sentenceAt(j - 1) : [0, -1];
     $('capPv').textContent = capSt === 'lyric' && pe >= pj ? cur.words.slice(pj, pe + 1).map(w => w.text).join(' ') : '';
     if (capCount) { const ck = cur.id + ':' + j + ':' + k; if (ck !== capCntKey) { capCntKey = ck; capCounter(t, j); } }
+    capFit();
   }
   if (capSt !== 'plain' && a !== capAct) { capAct = a; L.querySelectorAll('span[data-i]').forEach(s => { const i = +(s as El).dataset.i; s.className = i < a ? 'sd' : i === a ? 'on' : ''; }); }
 }

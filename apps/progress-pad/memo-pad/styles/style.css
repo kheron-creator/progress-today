@@ -2360,3 +2360,15 @@ html.launch #ovWrap{display:none}
 .ordhint{display:block;font-weight:500;font-size:11.5px;color:#8d8d94;text-transform:none;letter-spacing:0;margin-top:3px}
 .ordg>button{padding-right:40px}
 .ordg .bdrag{position:absolute;right:6px;top:50%;transform:translateY(-50%);margin:0;width:30px;min-height:40px}
+
+/* captions never run over the tabs (top) or the style buttons (bottom) */
+.capv{padding:52px 6% 64px}
+
+/* Play tab, simpler (Kheron 26 Dec) */
+#vbSwitch{display:none!important}           /* Voice / Beat toggles: the Mix has them */
+#beatCtl{display:none!important}
+#mainBtn{height:40px;min-width:0;padding:0 18px;font-size:12.5px;letter-spacing:1px;border-radius:20px}
+.nowt{display:none}
+html.launch .title h1#ttl{display:none}     /* the date stays at the top */
+html.launch .nowt{display:block;text-align:center;font:700 17px/1.3 var(--head);color:#fff;margin:0 16px 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html.launch .plnow{font-size:12px}
