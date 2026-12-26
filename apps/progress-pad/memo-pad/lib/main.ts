@@ -192,8 +192,9 @@ function openSignup(why) {
   $('suSkip').hidden = !skip; d.dataset.noskip = skip ? '' : '1';
   d.classList.add('open'); track('Memo Pad: Saw Sign Up Prompt', { why: why || 'after listening' });
 }
-// favourites and chapters are for people with an account: a guest who taps one sees the sign-up prompt
-const GATED = [['#mainBtn,#favBtn,#favGo,.favcat,.cfav', 'Saving favourites'], ['#clist .chap,#addch,#ov', 'Chapters'], ['.vlove,#loveBtn', 'Loving a track']];
+// favourites (and adding chapters) are for people with an account: a guest who taps one sees the sign-up prompt
+// Kheron 26 Dec: guests can move between chapters freely (tap a chapter or the track outline); only adding a chapter still needs an account
+const GATED = [['#mainBtn,#favBtn,#favGo,.favcat,.cfav', 'Saving favourites'], ['#addch', 'Chapters'], ['.vlove,#loveBtn', 'Loving a track']];
 ['click', 'pointerdown'].forEach(ev => document.addEventListener(ev, e => {
   if (!user?.guest || trialOn() || trialGrace) return; const g = GATED.find(([sel]) => (e.target as El).closest?.(sel)); if (!g) return;
   e.preventDefault(); e.stopPropagation(); if (ev === 'click') openSignup(g[1]);
