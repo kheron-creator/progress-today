@@ -19,6 +19,7 @@ import { posOf, setPos, loadPositions, flushPositions } from './positions';
 import { initBeatLayer, MIX_NAME } from './beatlayer';
 import { initTips } from './tips';
 import { realign } from './autosync';
+import { reportProblem, problemsSignedIn, newProblems, markSeen, type Problem } from './problems';
 import { openPadIntro, introDone, tutPaint, initPadIntroSettings, nudgePaint } from './padintro';
 import { dayClock, clockLook } from './dayclock';
 import { ptInit, ptPart, ptMount, ptPlan, stopPt, ringPart, ringMount, ptAsk, ptMiniOpen, ptMiniOn, ptMiniFold, ptFit, PP_PLAY, PP_PAUSE } from './ptchat';
@@ -123,6 +124,7 @@ function favFace(b, on) { b.textContent = on ? '★' : '☆'; b.classList.toggle
 async function start(u) {
   if (user && user.id === u.id) return;
   if (!u.guest) await Promise.race([loadFlags(u.id), new Promise(r => setTimeout(r, 2500))]); else loadFlags();
+  problemsSignedIn(!u.guest); setTimeout(problemBell, 1500);
   launchUi();
   user = u; document.documentElement.classList.toggle('guest', !!u.guest); setTimeout(() => { try { padData = null; if (vizStyle === 'pad') padLoad(); sideTab(localStorage.getItem('mp.side')); } catch {} }, 0);
   $('auth').hidden = true; $('app').hidden = false;
@@ -190,7 +192,7 @@ audio.addEventListener('timeupdate', () => {
   if (!user?.guest || audio.paused || sessionStorage.getItem('mp.suSkip') || sessionStorage.getItem('mp.suShown')) return;
   if ((playSecs || 0) < 45) return; sessionStorage.setItem('mp.suShown', '1'); openSignup('');
 });
-const WORDS_V = 2; // 2 = 26 Dec 2026, six launch tracks re-timed to the voice
+const WORDS_V = 3; // 2 = 26 Dec 2026, six launch tracks re-timed to the voice · 3 = words inside each line matched to the voice's pauses (public/memo-pad/captions)
 async function refresh() {
   syncing('words', true); try { await refreshInner(); } finally { syncing('words', false); }
 }
@@ -208,6 +210,15 @@ async function refreshInner() {
     const h: any = await supabase.from(TABLE).select((user?.guest ? 'id,words,peaks' : 'id,words,peaks,description') as string).in('id', need);
     if (h.error) { if (!tracks.length) status('Could not load your memos. Check your connection.', true); return; }
     h.data.forEach(r => heavy.set(r.id, r));
+    // launch tracks: word timings inside each line, matched to the voice's own pauses, ship with the site (small files)
+    await Promise.all(h.data.filter(r => inLaunch(r) && Array.isArray(r.words) && r.words.length).map(async r => {
+      try {
+        const f = await (await fetch(`${HOME}/captions/${r.id}.json?v=${WORDS_V}`)).json();
+        if (f.n !== r.words.length || f.first !== r.words[0].text || f.last !== r.words[r.words.length - 1].text) return; // only if it matches the saved words exactly
+        let c = 0; const S = f.s.map(d => (c += d) / 100);
+        r.words = r.words.map((w, i) => ({ ...w, start: S[i], end: w.p || i === S.length - 1 ? Math.max(w.end, S[i] + 0.05) : Math.max(S[i + 1], S[i] + 0.05) }));
+      } catch {}
+    }));
   }
   const changed = new Set(need);
   const fresh = data.filter(r => listed(r)).map(r => {
@@ -1588,6 +1599,7 @@ const seenErr = new Set();
 function reportErr(err) {
   const m = String((err && (err.message || err.reason && err.reason.message)) || err || 'unknown');
   console.error(err); if (seenErr.has(m)) return; seenErr.add(m);
+  reportProblem('error', m, { detail: String(err?.stack || err?.reason?.stack || '').slice(0, 1500), track: cur?.id });
   status('Something went wrong: ' + m.slice(0, 140) + '. Tell PT what this says.', true);
 }
 addEventListener('error', e => reportErr(e.error || e.message));
@@ -4620,7 +4632,7 @@ function autoSync(t) {
     syncing('align', true);
     try {
       const r = realign(t.words, t.peaks, BPS, t.chapters);
-      if (r) { t.words = r.words; cachePut(t); track('Memo Pad: Captions Re-Synced', { before_s: +r.before.toFixed(2), after_s: +r.after.toFixed(2) }); if (cur === t) { renderTranscript(); capShown = null; } }
+      if (r) { t.words = r.words; cachePut(t); track('Memo Pad: Captions Re-Synced', { before_s: +r.before.toFixed(2), after_s: +r.after.toFixed(2) }); reportProblem('captions', `Captions were ${r.before.toFixed(1)} s out, fixed on the device`, { track: t.id, detail: 'Re-time the saved captions for this track so every device starts in sync.' }); if (cur === t) { renderTranscript(); capShown = null; } }
     } catch {} finally { setTimeout(() => syncing('align', false), 600); }
   }, 50);
 }
@@ -4647,3 +4659,31 @@ function tlPaint(t) {
   L.addEventListener('keydown', e => { if (!cur) return; const k = (e as KeyboardEvent).key; if (k === 'ArrowRight' || k === 'ArrowLeft') { e.preventDefault(); audio.currentTime = Math.max(0, audio.currentTime + (k === 'ArrowRight' ? 15 : -15)); tlPaint(audio.currentTime); } });
   audio.addEventListener('timeupdate', () => tlPaint(audio.currentTime)); // keeps moving with the screen locked
 })();
+
+// ---------- problem alerts (Kheron 26 Dec 2026): bugs are reported quietly, admins see them on a bell ----------
+audio.addEventListener('error', () => { const e = audio.error; if (cur && audio.src) reportProblem('audio', `Track would not play (${['', 'stopped', 'network', 'decode', 'not supported'][e?.code || 0] || 'unknown'})`, { detail: e?.message, track: cur.id }); });
+(() => { // stuck "Syncing…" for 20 s = someone is waiting on audio that isn't coming
+  let since = 0;
+  setInterval(() => { const on = document.getElementById('syncPill')?.classList.contains('on'); if (!on) { since = 0; return; } if (!since) since = Date.now(); else if (Date.now() - since > 20000) { reportProblem('stuck', 'Syncing sign showed for over 20 s', { track: cur?.id, detail: `at ${Math.round(audio.currentTime)} s, readyState ${audio.readyState}, online ${navigator.onLine}` }); since = Infinity; } }, 2000);
+})();
+const probWhat = { error: 'App error', audio: 'Track would not play', stuck: 'Stuck loading', captions: 'Captions drifted', load: 'Could not load' };
+async function problemBell() {
+  if (!adminTools()) return;
+  let b = document.getElementById('probBell');
+  if (!b) {
+    b = document.createElement('button'); b.id = 'probBell'; b.setAttribute('type', 'button'); b.setAttribute('aria-label', 'Problems people hit'); b.innerHTML = '🔔<em></em>'; document.body.appendChild(b);
+    b.addEventListener('click', openProblems); setInterval(problemBell, 120000);
+  }
+  const P = await newProblems(); (problemBell as any).P = P;
+  b.classList.toggle('has', P.length > 0); (b.querySelector('em') as El).textContent = P.length ? String(P.length > 99 ? '99+' : P.length) : '';
+}
+function openProblems() {
+  const P: Problem[] = (problemBell as any).P || [];
+  const groups = new Map<string, Problem[]>(); P.forEach(p => { const k = p.kind + '|' + p.message; groups.set(k, [...(groups.get(k) || []), p]); });
+  const when = (s: string) => { const m = Math.round((Date.now() - +new Date(s)) / 60000); return m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+  const name = (id: string | null) => id ? (tracks.find(t => t.id === id)?.title || 'a track') : '';
+  let s = document.getElementById('probSheet');
+  if (!s) { s = document.createElement('div'); s.id = 'probSheet'; s.setAttribute('role', 'dialog'); s.setAttribute('aria-label', 'Problems'); document.body.appendChild(s); s.addEventListener('click', async e => { const t = e.target as El; if (t.id === 'probClose' || t === s) s.classList.remove('on'); if (t.id === 'probSeen') { await markSeen(((problemBell as any).P || []).map(p => p.id)); s.classList.remove('on'); problemBell(); } }); }
+  s.innerHTML = `<div class="pbox"><h3>Problems people hit <small>last 7 days, not yet seen</small></h3>${!P.length ? '<p class="pnone">All clear. Nothing has gone wrong. ✓</p>' : [...groups.values()].map(g => { const p = g[0]; return `<div class="prow"><b>${esc(probWhat[p.kind] || p.kind)} · ${g.length} time${g.length > 1 ? 's' : ''}</b><span>${esc(p.message)}</span><small>${when(p.created_at)} · ${esc(p.site || '')} · ${esc(p.device || '')}${p.track_id ? ' · ' + esc(name(p.track_id)) : ''} · ${p.signed_in ? 'signed in' : 'guest'}</small></div>`; }).join('')}<div class="pbtns">${P.length ? '<button type="button" id="probSeen">Mark all as seen</button>' : ''}<button type="button" id="probClose">Close</button></div><p class="phint">PT also checks these and sends you a heads-up.</p></div>`;
+  s.classList.add('on');
+}
