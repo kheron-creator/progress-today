@@ -188,7 +188,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
     const shuf = !loopOne() && !!st.sshuf;
     const modes = [['one', '↻ Repeat beat'], ['on', '→ Play on'], ['shuf', '⤨ Shuffle']].map(([m, l]) => `<button type="button" data-mode="${m}" class="${(m === 'one' ? loopOne() : m === 'shuf' ? shuf : !loopOne() && !shuf) ? 'on' : ''}">${l}</button>`).join('');
     $('beatList').innerHTML = vr + (vr ? '<p class="lead">Pick a genre, then a beat. It plays straight away, and the next beat in the genre follows on.</p>' : '') + grid('1. Pick a genre', [none, genres]) + list + `<h6>When a beat ends</h6><div class="bmodes">${modes}</div>`;
-    waitPaint();
+    waitPaint(); try { bpPaint(); } catch {}
     $('beatVolLbl').textContent = 'Beat';
     ($('beatVol') as El).value = String(Math.round(st.vol * 100)); $('beatVolTxt').textContent = Math.round(st.vol * 100) + '%';
   }
@@ -248,7 +248,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
     if (!nx) return; const was = curBeat, wasPlaying = !el.paused;
     if (!back && was && !isYt(was)) { hist.push(was.id); if (hist.length > 30) hist.shift(); }
     await loadBeat(nx); if (!audio.paused || wasPlaying) { if (audio.paused) playAlone(); else start(); }
-    if ($('beatDlg').classList.contains('open')) render(); vbPaint();
+    if ($('beatDlg').classList.contains('open')) render(); vbPaint(); bpPaint();
   }
   function prevBeat() {
     if (el.currentTime > 4) return null; // like a music app: first press goes back to the start of this beat
@@ -275,6 +275,43 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
     $('bcSeek').style.setProperty('--p', (d ? t / d * 100 : 0) + '%');
     $('bcNow').textContent = fmt(t); $('bcDur').textContent = fmt(d);
   }
+  // ---------- Beat player at the top of Mix (Kheron 26 Dec): the beat's name, how far through, back / play-pause / next ----------
+  // the voice player stays the main one on the play tab; this is its twin for the beat
+  var bpDrag = false; // var: render() can run before this line during set-up
+  function bpEnsure() {
+    let c = $('bpCard'); if (c || !$('beatList')) return c;
+    c = document.createElement('div'); c.id = 'bpCard'; c.className = 'bpcard'; c.hidden = true;
+    c.innerHTML = `<div class="bphead" id="bpArt"><i class="bart"></i><div class="bpttl"><small>Beat playing</small><b id="bpName"></b><span id="bpSub"></span></div></div>
+      <input type="range" id="bpSeek" min="0" max="1000" value="0" aria-label="Where you are in the beat" />
+      <div class="bptimes"><span id="bpNow">0:00</span><span id="bpDur">0:00</span></div>
+      <div class="bpctl"><button type="button" id="bpPrev" aria-label="Previous beat"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5.8v12.4a.8.8 0 0 1-1.25.66L10 12.66a.8.8 0 0 1 0-1.32l8.75-6.2A.8.8 0 0 1 20 5.8z"/></svg></button>
+      <button type="button" id="bpPlay" class="bpbig" aria-label="Play the beat"><svg viewBox="0 0 24 24" id="bpPlayIc"></svg></button>
+      <button type="button" id="bpNext" aria-label="Next beat"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5.8v12.4a.8.8 0 0 0 1.25.66L14 12.66a.8.8 0 0 0 0-1.32L5.25 5.14A.8.8 0 0 0 4 5.8z"/></svg></button></div>`;
+    $('beatList').before(c);
+    $('bpPrev').onclick = () => { const p = prevBeat(); if (p) go(p, true); else { el.currentTime = 0; bpTime(); } };
+    $('bpNext').onclick = () => go(nextBeat());
+    $('bpPlay').onclick = () => { if (el.paused || held) playAlone(); else { held = true; fade(0, 0.4); setTimeout(() => el.pause(), 420); } setTimeout(bpPaint, 450); };
+    $('bpSeek').addEventListener('input', () => { bpDrag = true; const d = el.duration || 0; if (d && isFinite(d)) { el.currentTime = +($('bpSeek') as El).value / 1000 * d; bpTime(); } });
+    $('bpSeek').addEventListener('change', () => { bpDrag = false; });
+    return c;
+  }
+  function bpPaint() {
+    const c = bpEnsure(); if (!c) return;
+    const show = !!curBeat && !isYt(curBeat); c.hidden = !show; if (!show) return;
+    $('bpName').textContent = curBeat.title || 'Beat';
+    $('bpSub').textContent = [curBeat.genre || simpleOf(curBeat.id)?.name, curBeat.sub].filter(Boolean).join(' · ');
+    $('bpArt').dataset.art = curBeat.art || simpleOf(curBeat.id)?.art || '';
+    const playing = !el.paused && !held; $('bpPlayIc').innerHTML = playing ? ICON.pause : ICON.play; $('bpPlay').setAttribute('aria-label', playing ? 'Pause the beat' : 'Play the beat');
+    bpTime();
+  }
+  function bpTime() {
+    const c = $('bpCard'); if (!c || c.hidden) return; const d = isFinite(el.duration) ? el.duration || 0 : 0, t = el.currentTime || 0;
+    if (!bpDrag) ($('bpSeek') as El).value = d ? String(Math.round(t / d * 1000)) : '0';
+    $('bpSeek').style.setProperty('--p', (d ? t / d * 100 : 0) + '%');
+    $('bpNow').textContent = fmt(t); $('bpDur').textContent = d ? fmt(d) : '–:––';
+  }
+  ['timeupdate', 'durationchange', 'loadedmetadata'].forEach(ev => el.addEventListener(ev, bpTime));
+  ['play', 'pause', 'emptied', 'loadstart'].forEach(ev => el.addEventListener(ev, bpPaint));
   let dragging = false;
   if ($('vbSwitch')) {
     $('vbVoice').onclick = () => { vbOn = 'voice'; vbPaint(); };
