@@ -130,6 +130,8 @@ export type EventCatalog = {
   /** `beat` is only filled in for MemoPad's own beats and sounds, never for a person's own files or YouTube links. */
   "Memo Pad: Chose Beat": { type: "memopad" | "sound" | "own" | "youtube"; beat: string | null };
   "Memo Pad: Played Beat Playlist": { own: boolean };
+  "Memo Pad: Beat Player Opened": Record<string, never>;
+  "Memo Pad: Beat Player Closed": Record<string, never>;
   "Memo Pad: Created Beat Playlist": None;
   "Memo Pad: Edited Beat Playlist": { beat_count: number };
   "Memo Pad: Deleted Beat Playlist": None;
