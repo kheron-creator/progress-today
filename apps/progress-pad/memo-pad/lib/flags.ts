@@ -46,6 +46,8 @@ export const FLAGS: FlagDef[] = [
   { key: 'all_genres', name: 'Every beat genre (off: Hip hop, Gentle, Calm)', where: 'Beat panel', launch: 'off' },
   { key: 'more_settings', name: '"More settings" (tips, colours, themes)', where: 'Beat panel', launch: 'off' },
   { key: 'guest_play', name: 'Play without an account (sign-up prompt with Skip)', where: 'Sign-up', launch: 'on' },
+  { key: 'guest_trial', name: 'Free trial: guests get everything for a set time, then the sign-up prompt', where: 'Sign-up', launch: 'on' },
+  { key: 'trial_skip', name: '"Skip" on the sign-up prompt after the free trial (off: carrying on needs an account)', where: 'Sign-up', launch: 'off' },
 ];
 
 // The launch playlist: Kheron's six voice-only Staff Wellbeing tracks, Pillar 1 to 6 (production ids).

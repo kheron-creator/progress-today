@@ -178,6 +178,10 @@ export type EventCatalog = {
   "Memo Pad: Saw Sign Up Prompt": { why: string };
   "Memo Pad: Skipped Sign Up Prompt": None;
   "Memo Pad: Opened Sign Up": { from: string };
+  /** Free trial (3a): a guest's first active use, the prompt when the minutes run out, and a sign-up that came from that prompt. */
+  trial_start: { minutes: number };
+  trial_end_prompt: { minutes: number };
+  signup_from_trial: None;
 } & {
   [K in PP<(typeof WRITING_ADDED)[WritingKind]>]: { on_date: string; has_notes: boolean };
 } & {
