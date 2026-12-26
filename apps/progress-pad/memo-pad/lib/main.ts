@@ -18,6 +18,7 @@ import { pushDays, otherDays } from './listentime';
 import { posOf, setPos, loadPositions, flushPositions } from './positions';
 import { initBeatLayer, MIX_NAME } from './beatlayer';
 import { initTips } from './tips';
+import { realign } from './autosync';
 import { openPadIntro, introDone, tutPaint, initPadIntroSettings, nudgePaint } from './padintro';
 import { dayClock, clockLook } from './dayclock';
 import { ptInit, ptPart, ptMount, ptPlan, stopPt, ringPart, ringMount, ptAsk, ptMiniOpen, ptMiniOn, ptMiniFold, ptFit, PP_PLAY, PP_PAUSE } from './ptchat';
@@ -189,13 +190,19 @@ audio.addEventListener('timeupdate', () => {
   if (!user?.guest || audio.paused || sessionStorage.getItem('mp.suSkip') || sessionStorage.getItem('mp.suShown')) return;
   if ((playSecs || 0) < 45) return; sessionStorage.setItem('mp.suShown', '1'); openSignup('');
 });
+const WORDS_V = 2; // 2 = 26 Dec 2026, six launch tracks re-timed to the voice
 async function refresh() {
+  syncing('words', true); try { await refreshInner(); } finally { syncing('words', false); }
+}
+async function refreshInner() {
   const { data, error } = user?.guest
     ? await supabase.from(TABLE).select(GUEST_LIGHT).in('id', launchTracks()).eq('is_public', true)
     : await supabase.from(TABLE).select(LIGHT).order('created_at', { ascending: false }) as any;
   if (error) { if (!tracks.length) status('Offline. Showing what is saved on this device.'); return; }
   const prev = new Map(tracks.map(t => [t.id, t]));
-  const need = data.filter(r => { const p = prev.get(r.id); return !p || p.updated_at !== r.updated_at; }).map(r => r.id);
+  // WORDS_V: bumped when the launch tracks' caption timings are corrected on the server. Guests can't see updated_at,
+  // so without it their saved copy kept the old timings for ever (Kheron 26 Dec: captions out of sync).
+  const need = data.filter(r => { const p = prev.get(r.id); return !p || p.updated_at !== r.updated_at || (inLaunch(r) && p.wv !== WORDS_V); }).map(r => r.id);
   const heavy = new Map();
   if (need.length) {
     const h: any = await supabase.from(TABLE).select((user?.guest ? 'id,words,peaks' : 'id,words,peaks,description') as string).in('id', need);
@@ -205,12 +212,12 @@ async function refresh() {
   const changed = new Set(need);
   const fresh = data.filter(r => listed(r)).map(r => {
     const p = prev.get(r.id);
-    if (!changed.has(r.id)) { const t: any = rowToTrack({ ...r, words: p.words, peaks: null, description: p.description }); t.peaks = p.peaks; t.blob = p.blob; return t; }
-    const t: any = rowToTrack({ ...r, ...heavy.get(r.id) }); if (p) { t.blob = p.blob; if (!t.peaks && p.peaks) t.peaks = p.peaks; } return t;
+    if (!changed.has(r.id)) { const t: any = rowToTrack({ ...r, words: p.words, peaks: null, description: p.description }); t.peaks = p.peaks; t.blob = p.blob; t.wv = p.wv; return t; }
+    const t: any = rowToTrack({ ...r, ...heavy.get(r.id) }); t.wv = WORDS_V; if (p) { t.blob = p.blob; if (!t.peaks && p.peaks) t.peaks = p.peaks; } return t;
   });
   // keep the selected object if it still exists, so playback isn't interrupted
   const curId = cur && cur.id;
-  if (cur) { const f = fresh.find(t => t.id === curId); if (f && f.updated_at === cur.updated_at) fresh[fresh.indexOf(f)] = cur; else if (f) { Object.assign(cur, f); fresh[fresh.indexOf(f)] = cur; } }
+  if (cur) { const f = fresh.find(t => t.id === curId); if (f && !changed.has(curId) && f.updated_at === cur.updated_at) fresh[fresh.indexOf(f)] = cur; else if (f) { Object.assign(cur, f); fresh[fresh.indexOf(f)] = cur; } }
   const gone = tracks.filter(t => !fresh.some(f => f.id === t.id));
   gone.forEach(t => cacheDel(t.id));
   tracks = fresh; tracks.forEach(t => { if (changed.has(t.id)) cachePut(t); });
@@ -1368,6 +1375,7 @@ function renderTranscript() {
   });
   T.appendChild(frag);
   dispSt = displayStarts(cur.words, cur.peaks, BPS); markFavs();
+  autoSync(cur);
   lastW = -2; applySearch(false);
 }
 let lastW = -2, lastChap = -2, dispSt = [];
@@ -1592,6 +1600,7 @@ function frame() {
   try { lofiCardsTick(); } catch {}
   if (cur) {
     const t = audio.currentTime; $('clock').textContent = clockFmt(t);
+    tlPaint(t);
     const k = chapterAt(t); if (k !== lastChap) { lastChap = k; $('chapnow').textContent = k >= 0 && cur.chapters.length > 1 ? `Chapter ${k + 1} · ${cur.chapters[k].title}` : ''; $('clist').querySelectorAll('.chap').forEach(el => el.classList.toggle('on', +(el as El).dataset.k === k)); updateMediaSession(); try { chPanel(); } catch {} }
     if (repeatMode === 'ch' && !pl && !rep && !audio.paused && k >= 0) { const end = cur.chapters[k + 1]?.t ?? cur.duration; if (t >= end - 0.05) audio.currentTime = cur.chapters[k].t; }
     if (++favTick % 15 === 0) updateMain();
@@ -4586,3 +4595,55 @@ BL = initBeatLayer({ audio, getTracks: () => launchOnly() ? tracks.filter(listed
 
 // ---------- pop out the Progress Pad Mind Sweep as a small floating window ----------
 $('sweepPop').addEventListener('click', () => { popOutSweep(); });
+
+// ---------- captions stay with the voice (Kheron 26 Dec 2026) ----------
+// A small "Syncing…" sign, top right, while MemoPad fetches fresh timings, lines the captions up with the voice,
+// or waits for the audio to catch up (buffering or jumping). Captions always follow the audio's own clock.
+function syncing(why: string, on: boolean) {
+  const syncWhy: Set<string> = ((syncing as any).w ||= new Set()); // no top-level state: this can run before the module finishes loading
+  if (on) syncWhy.add(why); else syncWhy.delete(why);
+  let el = document.getElementById('syncPill');
+  if (!el) { el = document.createElement('div'); el.id = 'syncPill'; el.setAttribute('role', 'status'); el.innerHTML = '<i></i><span>Syncing…</span>'; document.body.appendChild(el); }
+  clearTimeout((el as any)._t);
+  // only show it if it lasts a moment, so quick jumps don't flash it
+  if (syncWhy.size) (el as any)._t = setTimeout(() => { if (syncWhy.size) el.classList.add('on'); }, 450);
+  else el.classList.remove('on');
+}
+['waiting', 'stalled', 'seeking'].forEach(ev => audio.addEventListener(ev, () => { if (!audio.paused || ev === 'seeking') syncing('audio', true); }));
+['playing', 'seeked', 'canplay', 'pause', 'emptied'].forEach(ev => audio.addEventListener(ev, () => { if (ev !== 'seeked' || audio.readyState >= 3) syncing('audio', false); }));
+// Tracks with a loudness outline: if the saved timings are clearly off from where the voice speaks, line them up again
+function autoSync(t) {
+  const synced: Set<string> = ((autoSync as any).d ||= new Set());
+  if (!t || !t.peaks || !t.words?.length || synced.has(t.id)) return; synced.add(t.id);
+  setTimeout(() => {
+    if (cur !== t) { synced.delete(t.id); return; }
+    syncing('align', true);
+    try {
+      const r = realign(t.words, t.peaks, BPS, t.chapters);
+      if (r) { t.words = r.words; cachePut(t); track('Memo Pad: Captions Re-Synced', { before_s: +r.before.toFixed(2), after_s: +r.after.toFixed(2) }); if (cur === t) { renderTranscript(); capShown = null; } }
+    } catch {} finally { setTimeout(() => syncing('align', false), 600); }
+  }, 50);
+}
+
+// ---------- a line showing how far along the track is (Kheron 26 Dec 2026) ----------
+let tlKey = '', tlDrag = false;
+const tlFmt = s => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
+function tlPaint(t) {
+  const L = document.getElementById('tline'); if (!L || !cur) return;
+  const d = cur.duration || audio.duration || 0, f = d ? Math.min(1, Math.max(0, t / d)) : 0;
+  const key = cur.id + ':' + cur.chapters.length + ':' + Math.round(d);
+  if (key !== tlKey) { tlKey = key; L.querySelectorAll('.tlbar em').forEach(e => e.remove()); const bar = L.querySelector('.tlbar'); if (d) cur.chapters.slice(1).forEach(c => { const m = document.createElement('em'); m.style.left = (c.t / d * 100) + '%'; bar.appendChild(m); }); }
+  (L.querySelector('.tlbar i') as El).style.width = (f * 100) + '%'; (L.querySelector('.tlbar b') as El).style.left = (f * 100) + '%';
+  $('tlA').textContent = tlFmt(t); $('tlB').textContent = '-' + tlFmt(d - t); L.setAttribute('aria-valuenow', String(Math.round(f * 100)));
+}
+(() => {
+  const L = document.getElementById('tline'); if (!L) return;
+  const at = (x: number) => { const r = L.querySelector('.tlbar').getBoundingClientRect(), d = cur?.duration || audio.duration || 0; return d ? Math.min(1, Math.max(0, (x - r.left) / r.width)) * d : 0; };
+  const go = (x: number) => { if (!cur) return; const t = at(x); audio.currentTime = t; tlPaint(t); };
+  L.addEventListener('pointerdown', e => { tlDrag = true; L.setPointerCapture(e.pointerId); L.classList.add('drag'); go(e.clientX); });
+  L.addEventListener('pointermove', e => { if (tlDrag) go(e.clientX); });
+  const end = () => { tlDrag = false; L.classList.remove('drag'); };
+  L.addEventListener('pointerup', end); L.addEventListener('pointercancel', end);
+  L.addEventListener('keydown', e => { if (!cur) return; const k = (e as KeyboardEvent).key; if (k === 'ArrowRight' || k === 'ArrowLeft') { e.preventDefault(); audio.currentTime = Math.max(0, audio.currentTime + (k === 'ArrowRight' ? 15 : -15)); tlPaint(audio.currentTime); } });
+  audio.addEventListener('timeupdate', () => tlPaint(audio.currentTime)); // keeps moving with the screen locked
+})();

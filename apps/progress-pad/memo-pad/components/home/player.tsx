@@ -214,6 +214,11 @@ export function Player() {
       <div className="prog" id="prog"><i /></div>
       <div className="nowt" id="nowT" />
       <div className="clock" id="clock">00:00.00</div>
+      {/* how far along the track is (Kheron 26 Dec): tap or drag to jump; small marks show where chapters start */}
+      <div className="tline" id="tline" role="slider" aria-label="How far along the track is" aria-valuemin={0} aria-valuemax={100} aria-valuenow={0} tabIndex={0}>
+        <div className="tlbar"><i /><b /></div>
+        <div className="tlt"><span id="tlA">0:00</span><span id="tlB">0:00</span></div>
+      </div>
       <div className="chapnow" id="chapnow" />
       <div className="plnow" id="plnow" hidden />
       <button type="button" className="besthint" id="bestHint" hidden />
