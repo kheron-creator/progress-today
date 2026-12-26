@@ -1,4 +1,4 @@
-import { LAUNCH, flag, shown, loadFlags, launchTracks, LAUNCH_PLAYLIST_NAME, launchSub, adminTools, setting } from './flags'; // first: which features this site shows
+import { LAUNCH, LIVE, flag, shown, loadFlags, launchTracks, LAUNCH_PLAYLIST_NAME, launchSub, adminTools, setting } from './flags'; // first: which features this site shows
 import { rescueInit } from './rescue'; // first: watches every microphone recogniser (crash-safe copy into Notes › Recordings)
 import type { El } from './base';
 import { MEMO_PAD_LOGIN_URL } from '@progress-today/auth';
@@ -1962,7 +1962,9 @@ const segOn = (id, v) => { const s: any = $(id); if (![...s.options].some(o => +
 let affKey = '', aff: AffMap | null = null;
 const affOf = () => { if (!cur?.words?.length) return null; const k = cur.id + ':' + cur.words.length + ':' + cur.words[0].start; if (k !== affKey) { affKey = k; aff = affirmMap(cur.words); } return aff; };
 const each = lineRepeater(audio, () => cur?.words, () => !!rep || (!!pl && !!cur && !wholeItem(pl.p.items[pl.i], cur)), j => !!affOf()?.ok[j]);
-each.set(localStorage.getItem('mp.each') || 1); each.gap(localStorage.getItem('mp.gap') || 0);
+// Kheron 26 Dec: no Say each (twice / 3×) on the live site, every line is said once there; staging keeps it
+each.set(LIVE ? 1 : localStorage.getItem('mp.each') || 1); each.gap(localStorage.getItem('mp.gap') || 0);
+if (LIVE) { const l = document.getElementById('eachSeg')?.closest('label'); if (l) l.hidden = true; }
 audio.loop = localStorage.getItem('mp.loop') === '1';
 function showOpts() {
   const v = audio.playbackRate || 1; segOn('speed', v); segOn('eachSeg', each.n); segOn('gapSeg', each.g);
@@ -1971,7 +1973,7 @@ function showOpts() {
   { const m = affOf(), on = each.n > 1 || each.g > 0; let h = document.getElementById('affHint');
     if (!h) { h = document.createElement('small'); h.id = 'affHint'; h.className = 'affhint'; $('lineOpts').after(h); }
     $('lineOpts').classList.toggle('noaff', !!m && !m.isAff);
-    h.hidden = !m; h.textContent = !m ? '' : !m.isAff ? 'This track isn’t affirmations, so it plays straight through.' : `Works on the affirmations only${m.startT > 1 ? `, from ${clockFmt(m.startT).replace(/\.\d+$/, '')} (the intro plays straight through)` : ''}.`;
+    h.hidden = !m; h.textContent = !m ? '' : !m.isAff ? 'This track isn’t affirmations, so it plays straight through.' : `${LIVE ? 'Pauses work' : 'Works'} on the affirmations only${m.startT > 1 ? `, from ${clockFmt(m.startT).replace(/\.\d+$/, '')} (the intro plays straight through)` : ''}.`;
     h.classList.toggle('dim', !on && !!m?.isAff); }
   const extra = cur?.words?.length ? [each.n > 1 ? `${each.n}×` : '', each.g ? 'pauses' : ''].filter(Boolean) : [];
   if (LAUNCH) { $('setBtn').innerHTML = `<b class="spd">${+v.toFixed(2)}×</b>`; $('setBtn').setAttribute('aria-label', `Speed ${+v.toFixed(2)}×, beat and voice`); }
@@ -1981,7 +1983,7 @@ function showOpts() {
 document.addEventListener('click', e => { if ((e.target as El).closest?.('.besthint') && cur) { const b = bestRate(cur); if (b) { setRate(b); toast(`Speed set to ${b}×`, false, 1500); } } });
 const segClick = (id, f) => $(id).addEventListener('change', e => { f(+(e.target as El).value); showOpts(); });
 segClick('speed', setRate);
-segClick('eachSeg', v => { each.set(v); localStorage.setItem('mp.each', v); });
+segClick('eachSeg', v => { if (LIVE) return; each.set(v); localStorage.setItem('mp.each', v); });
 segClick('gapSeg', v => { each.gap(v); localStorage.setItem('mp.gap', v); });
 // Kheron 26 Dec: Say each and Pause as tap buttons, so a change takes effect the moment you tap (no picker to close)
 ['eachSeg', 'gapSeg'].forEach(id => {
