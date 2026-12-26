@@ -322,7 +322,6 @@ export function Player() {
           </svg>
         </button>
       </div>
-      <div className="beatrow" data-ff="beat_chip"><button type="button" className="beatchip" id="beatBtn">♪ Add a beat</button></div>
       <div className="ytcard" id="ybBox" data-ff="youtube" hidden>
         <div className="ythd">
           <span>▶ YouTube beat <small>plays under your voice</small></span>
@@ -337,7 +336,8 @@ export function Player() {
             <path d="M10 11.5h2.5v2.5c0 1.4-.8 2.3-2 2.6M15.5 11.5H18v2.5c0 1.4-.8 2.3-2 2.6" strokeWidth="2" />
           </svg>
         </button>{" "}
-        <button className="pill" id="mainBtn">☆ FAVOURITE</button>{" "}
+        <button className="round favstar" id="mainBtn" aria-label="Favourite this line">☆</button>{" "}
+        <div className="beatrow" data-ff="beat_chip"><button type="button" className="beatchip" id="beatBtn">♪ Add a beat</button></div>{" "}
         <button className="round" id="setBtn" title="Voice, beat and speed" aria-label="Voice, beat and speed">
           <svg viewBox="0 0 24 24" className="slid">
             <path d="M4 7h10v2H4zM17 6h3v4h-3zM4 15h3v2H4zM10 14h10v4H10z" />
