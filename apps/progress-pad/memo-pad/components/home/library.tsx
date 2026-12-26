@@ -41,7 +41,7 @@ export function Library() {
                 <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" />
               </svg>
             </button>{" "}
-            <button className="ib add" id="chooseBtn" type="button" title="Add audio" aria-label="Add audio">
+            <button className="ib add" id="chooseBtn" data-ff="create" type="button" title="Add audio" aria-label="Add audio">
               <svg
                 viewBox="0 0 24 24"
                 width="20"
@@ -58,11 +58,11 @@ export function Library() {
           </div>
         </div>
         <div className="tagban">Did you get the message? <span>✓</span></div>
-        <nav className="mknav" aria-label="Make something new">
+        <nav className="mknav" data-ff="create" aria-label="Make something new">
           <a id="readerLink" href="/memo-pad/reader"><b>📖 Reader</b><small>write or read, then send</small></a>
           <a id="playLink" href="/memo-pad/mix"><b>♪ Play</b><small>over YouTube</small></a>
         </nav>
-        <div className="drop" id="drop" hidden />
+        <div className="drop" id="drop" data-ff="create" hidden />
         <input
           type="file"
           id="file"
@@ -70,7 +70,7 @@ export function Library() {
           multiple
           hidden
         />{" "}
-        <button className="sdash" id="statRow" type="button" aria-label="Open your listening dashboard">
+        <button className="sdash" id="statRow" data-ff="listen_ring" type="button" aria-label="Open your listening dashboard">
           <svg className="ring" viewBox="0 0 64 64" width="64" height="64">
             <circle cx="32" cy="32" r="26" fill="none" stroke="#2a2a30" strokeWidth="7" />
             <circle id="ringArc" cx="32" cy="32" r="26" fill="none" stroke="#25DD5F" strokeWidth="7" strokeLinecap="round" strokeDasharray="0 164" transform="rotate(-90 32 32)" />
@@ -87,9 +87,15 @@ export function Library() {
         </div>
         <h2 className="libtitle">Your affirmations</h2>
         <div className="cats" id="cats" />
+        <div className="selbar" id="selBar" hidden>
+          <span id="selN">0 selected</span>
+          <button type="button" id="selAll">Select all</button>
+          <button type="button" className="go" id="selAdd">Add to playlist</button>
+          <button type="button" id="selX" aria-label="Stop selecting">✕</button>
+        </div>
         <div className="lib" id="lib" />
         <div className="ptby">
-          <a className="pplink" href="/progress-pad/home">Open Progress Pad <span aria-hidden>↗</span></a>
+          <a className="pplink" data-ff="left_pp_link" href="/progress-pad/home">Open Progress Pad <span aria-hidden>↗</span></a>
           <span className="acct"><span id="whoSide" /><button id="signOut2" type="button">Sign out</button></span>
         </div>
       </aside>

@@ -11,11 +11,11 @@ export function Player() {
         <p>
           Add an MP3 or voice memo. You&apos;ll get a colourful waveform, chapters, and a transcript that lights up word by word.
         </p>
-        <button className="pill" id="browse">CHOOSE AUDIO</button>
+        <button className="pill" id="browse" data-ff="create">CHOOSE AUDIO</button>
       </div>
       <div className="grab" />
       <div className="top">
-        <button className="circ" id="moreBtn" title="Library">
+        <button className="circ" id="moreBtn" title="Your affirmations" aria-label="Your affirmations">
           <svg
             viewBox="0 0 24 24"
             width="22"
@@ -41,6 +41,7 @@ export function Player() {
           <a
             className="circ"
             id="ppTop"
+            data-ff="pp_icon"
             href="/progress-pad/home"
             title="Open Progress Pad"
             aria-label="Open Progress Pad"
@@ -63,6 +64,7 @@ export function Player() {
           <button
             className="circ"
             id="sweepPop"
+            data-ff="sweep_pop"
             type="button"
             title="Pop out your Mind Sweep"
             aria-label="Pop out your Mind Sweep"
@@ -102,12 +104,13 @@ export function Player() {
         <h1 id="ttl" contentEditable suppressContentEditableWarning spellCheck={false}>Untitled</h1>
         <div className="sub" id="sub" />
         <div className="meta" id="meta">
-          <button className="chip" id="catBtn" type="button">Add category</button>{" "}
+          <button className="chip" id="catBtn" type="button" data-ff="add_category">Add category</button>{" "}
           <button className="chip love" id="loveBtn" type="button" aria-pressed="false">Love</button>{" "}
           <span className="plays" id="playsTag" hidden />{" "}
           <label
             className="share"
             id="shareWrap"
+            data-ff="share_memopad"
             title="Other signed-in Progress Today users can play it, but not edit it"
           >
             <input type="checkbox" id="shareTog" />
@@ -124,25 +127,29 @@ export function Player() {
             <button type="button" data-v="viz" className="vizbtn" title="Tap again for the next look">
               Visualiser
             </button>
-            <button type="button" data-v="pad" className="padbtn">Pad</button>
-            <button type="button" data-v="lofi">🌧 Lofi</button>
+            <button type="button" data-v="pad" className="padbtn" data-ff="pad_view">Pad</button>
+            <button type="button" data-v="lofi" data-ff="lofi">🌧 Lofi</button>
           </div>
           <div className="vizsub" id="vizSub" role="group" aria-label="Visualiser look" hidden />
           <div className="capv" id="capView" hidden>
             <div className="capch" id="capCh" />
+            <div className="capring" id="capRing" aria-hidden="true" />
             <div className="cappv" id="capPv" />
-            <div className="capline" id="capLine" />
+            <div className="capcard" id="capCard">
+              <div className="capcnt" id="capCnt" hidden><span id="capCntT" /><i><b id="capCntB" /></i></div>
+              <div className="capline" id="capLine" />
+            </div>
             <div className="capnx" id="capNx" />
-            <div className="capcnt" id="capCnt" hidden><span id="capCntT" /><i><b id="capCntB" /></i></div>
             <div className="lofisc capst" id="capSt" role="group" aria-label="Caption style" />
           </div>
-          <div className="lofisc" id="lofiSc" hidden role="group" aria-label="Lofi scene" />
-          <div className="lofinudge" id="lofiNudge" hidden>
+          <div className="lofisc" id="lofiSc" data-ff="lofi" hidden role="group" aria-label="Lofi scene" />
+          <div className="lofic" id="lofiCards" data-ff="lofi" hidden tabIndex={0} role="group" aria-label="Lines: swipe or use the arrow keys" />
+          <div className="lofinudge" id="lofiNudge" data-ff="lofi" hidden>
             <span className="lnt"><b>🌧 Try Lofi</b> Calm rain scenes while you listen</span>
             <button type="button" id="lnTry">Try it</button>
             <button type="button" id="lnNo" aria-label="Not now">✕</button>
           </div>
-          <div className="padv" id="padView" hidden>
+          <div className="padv" id="padView" data-ff="pad_view" hidden>
             <div className="padsec" id="padSec" role="group" aria-label="Progress Pad section" />
             <div className="padlist" id="padList" />
           </div>
@@ -205,9 +212,11 @@ export function Player() {
       </div>
       <div className="status" id="status" />
       <div className="prog" id="prog"><i /></div>
+      <div className="nowt" id="nowT" />
       <div className="clock" id="clock">00:00.00</div>
       <div className="chapnow" id="chapnow" />
       <div className="plnow" id="plnow" hidden />
+      <button type="button" className="besthint" id="bestHint" hidden />
       <div className="vbsw" id="vbSwitch" hidden role="tablist" aria-label="Buttons move">
         <button type="button" id="vbVoice" className="on" role="tab">🎙 Voice</button>
         <button type="button" id="vbBeat" role="tab">♪ Beat · <span id="vbBeatName" /></button>
@@ -313,8 +322,8 @@ export function Player() {
           </svg>
         </button>
       </div>
-      <div className="beatrow"><button type="button" className="beatchip" id="beatBtn">♪ Add a beat</button></div>
-      <div className="ytcard" id="ybBox" hidden>
+      <div className="beatrow" data-ff="beat_chip"><button type="button" className="beatchip" id="beatBtn">♪ Add a beat</button></div>
+      <div className="ytcard" id="ybBox" data-ff="youtube" hidden>
         <div className="ythd">
           <span>▶ YouTube beat <small>plays under your voice</small></span>
           <button type="button" id="ybStop" aria-label="Stop the YouTube beat">✕</button>
@@ -322,7 +331,7 @@ export function Player() {
         <div className="ytvid"><div id="ybPlayer" /></div>
       </div>
       <div className="bottom">
-        <button className="round" id="txBtn" title="Transcript (T)">
+        <button className="round" id="txBtn" title="Transcript (T)" aria-label="Transcript" data-ff="transcript_btn">
           <svg viewBox="0 0 28 28" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinejoin="round">
             <path d="M5 6h18a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-5 4v-4H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z" />
             <path d="M10 11.5h2.5v2.5c0 1.4-.8 2.3-2 2.6M15.5 11.5H18v2.5c0 1.4-.8 2.3-2 2.6" strokeWidth="2" />

@@ -7,8 +7,8 @@ const MOODS = [
   ['Afro sunrise', 'upbeat, guitar and piano', 'm-bright', 'afro-sunrise', 'Afro'],
   ['Afro bounce', 'upbeat, highlife piano', 'm-bright', 'afro-bounce', 'Afro'],
   ['Afro chill', 'smooth guitar, laid back', 'm-chill', 'afro-chill', 'Afro'],
-  ['Amapiano', 'log drum, piano groove', 'm-bright', 'amapiano', 'Afro'],
-  ['Amapiano soul', 'jazzy keys, mellow', 'm-lofi', 'amapiano-soul', 'Afro'],
+  ['Amapiano', 'log drum, piano groove', 'm-bright', 'amapiano', 'Amapiano'],
+  ['Amapiano soul', 'jazzy keys, mellow', 'm-lofi', 'amapiano-soul', 'Amapiano'],
   ['Afro pop', 'bright piano hook, pop', 'm-bright', 'afro-pop', 'Pop & dancehall'],
   ['Dancehall keys', 'riddim drums, warm piano', 'm-bright', 'dancehall-keys', 'Pop & dancehall'],
   ['Piano hip-hop', 'boom bap, soulful piano', 'm-lofi', 'piano-hiphop', 'Hip-hop & lofi'],
@@ -22,7 +22,7 @@ const MOODS = [
   ['Deep focus', 'minimal, steady pulse', 'm-synth', 'deep-focus', 'Focus & ambient'],
   ['Atmospheric', 'airy, ambient', 'm-synth', 'atmospheric', 'Focus & ambient'],
 ];
-export const GENRES = ['Afro', 'Pop & dancehall', 'Hip-hop & lofi', 'Keys & soul', 'Focus & ambient'];
+export const GENRES = ['Afro', 'Amapiano', 'Pop & dancehall', 'Hip-hop & lofi', 'Keys & soul', 'Focus & ambient'];
 // Suno made two takes of each mood (amapiano, afro chill, gospel keys and deep focus added 18 Dec 2026;
 // afro sunrise, afro bounce, afro pop, dancehall keys, piano hip-hop and afro lofi added 19 Dec 2026).
 export const MP_BEATS = MOODS.flatMap(([name, sub, cls, f, genre]) => [1, 2].map(n => ({ name: `${name} ${n}`, sub, cls, genre, art: f, url: `${BASE}${f}${n === 2 ? '-2' : ''}.mp3` })));
@@ -55,3 +55,33 @@ const SOUNDS = [
 ];
 export const MP_SOUNDS = SOUNDS.map(([name, sub, cls, f]) => ({ name, sub, cls, url: at(`/sounds/${f}.mp3`) }));
 export const soundTiles = () => `<h6 class="mpsh">Sounds · no beat</h6>` + MP_SOUNDS.map(b => `<button class="${b.cls}" data-beat="${b.url}" data-art="${b.url.split('/').pop().replace(/\.mp3$/, '')}"><i class="cv"></i><b>${b.name}</b><small>${b.sub}</small></button>`).join('');
+
+// The launch beat panel (switch "all_genres" off): pick one of three genres, then a beat.
+// Beats in a genre play on, one after another, and start again from the top, so a 40-minute track never runs out.
+// New launch beats (Suno, Dec 2026) live in /beats/launch/; the rest are MemoPad's older beats.
+// Calm and the extra hip hop tracks are still being made: until they land, Calm uses the closest older beats.
+// Each beat: [file under /beats/, name shown].
+const B = (f: string, name: string) => ({ file: f, name });
+export const SIMPLE_GENRES = [
+  { id: 'hiphop', name: 'Hip hop', sub: 'head-nod, confident', art: 'piano-hiphop', beats: [
+    B('piano-hiphop', 'Piano hip hop'), B('lofi-hiphop', 'Lofi hip hop'), B('afro-lofi', 'Afro lofi'), B('rainy-lofi', 'Rainy lofi'),
+    B('piano-hiphop-2', 'Piano hip hop 2'), B('lofi-hiphop-2', 'Lofi hip hop 2'), B('afro-lofi-2', 'Afro lofi 2'), B('rainy-lofi-2', 'Rainy lofi 2'),
+    B('launch/jazz-hop', 'Jazz hop Sunday'), B('launch/soul-guitar-boombap', 'Soul guitar boom bap'), B('launch/late-night-keys', 'Late night keys'), B('launch/morning-choir-flip', 'Morning choir flip'),
+    B('launch/jazz-hop-2', 'Jazz hop Sunday 2'), B('launch/soul-guitar-boombap-2', 'Soul guitar boom bap 2'), B('launch/late-night-keys-2', 'Late night keys 2'), B('launch/morning-choir-flip-2', 'Morning choir flip 2'),
+  ] },
+  { id: 'afro', name: 'Afro', sub: 'upbeat, warm groove', art: 'afro-sunrise', beats: [ // Kheron 26 Dec: "I want the afro"
+    // Kheron's hearted 6-minute Afro beats (26 Dec), first, with the two takes of a track kept apart
+    B('launch/afro-palm-wine', 'Palm wine morning'), B('launch/afro-soul-porch', 'Afro soul porch'), B('launch/afro-rnb-glow', 'Afro R&B glow'), B('launch/afro-marimba', 'Marimba market day'),
+    B('launch/afro-soul-porch-2', 'Afro soul porch 2'), B('launch/afro-rnb-glow-2', 'Afro R&B glow 2'), B('launch/afro-marimba-2', 'Marimba market day 2'),
+    B('afro-sunrise', 'Afro sunrise'), B('amapiano', 'Amapiano'), B('afro-bounce', 'Afro bounce'), B('afro-chill', 'Afro chill'), B('afro-pop', 'Afro pop'), B('amapiano-soul', 'Amapiano soul'), B('dancehall-keys', 'Dancehall keys'),
+    B('afro-sunrise-2', 'Afro sunrise 2'), B('amapiano-2', 'Amapiano 2'), B('afro-bounce-2', 'Afro bounce 2'), B('afro-chill-2', 'Afro chill 2'), B('afro-pop-2', 'Afro pop 2'), B('amapiano-soul-2', 'Amapiano soul 2'), B('dancehall-keys-2', 'Dancehall keys 2'),
+  ] },
+  { id: 'gentle', name: 'Gentle', sub: 'soft and warm', art: 'calm-piano', beats: [
+    B('launch/gentle-guitar', 'Morning guitar'), B('launch/gentle-piano', 'Piano brushes'), B('launch/gentle-rhodes', 'Rhodes soul'),
+    B('launch/gentle-kalimba', 'Kalimba garden'), B('launch/gentle-harp', 'Harp and strings'), B('launch/gentle-lofi', 'Lofi keys'),
+  ] },
+  { id: 'calm', name: 'Calm', sub: 'still and spacious', art: 'atmospheric', beats: [
+    B('launch/calm-water', 'Still water'), B('launch/calm-piano', 'Felt piano'), B('launch/calm-kora', 'Kora glow'), B('launch/calm-cello', 'Cello light'),
+    B('launch/calm-handpan', 'Handpan breath'), B('launch/calm-water-lofi', 'Still water lofi'), B('launch/calm-flute', 'Flute horizon'), B('launch/calm-evening', 'Evening glow'),
+  ] },
+].map(g => ({ ...g, urls: g.beats.map(b => `${BASE}${b.file}.mp3`) }));

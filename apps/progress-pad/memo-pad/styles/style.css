@@ -2202,3 +2202,203 @@ html.embed .side,html.embed .chaps,html.embed .scrim{display:none!important}
 .ptmemnote{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;border:0;background:none;color:inherit;opacity:.45;font:inherit;font-size:12px;padding:2px 0;min-height:28px;cursor:pointer}
 .ptmemnote svg{width:14px;height:14px}
 .ptmemnote:hover,.ptmemnote:focus-visible{opacity:.8}
+
+/* ---------- compact at 100% zoom (Dec 2026, prompt 4): more affirmations on the left and chapters on the right ---------- */
+.app{gap:16px;padding:14px}
+.side,.chaps{padding:14px 14px;border-radius:22px}
+.brand{margin:0 2px 8px}
+.tagban{font-size:13px;margin:0 2px 6px}
+.mknav{margin-bottom:6px}
+.sdash{padding:8px 10px;gap:10px;border-radius:16px;margin-bottom:4px}
+.sdash .ring{flex:0 0 46px;width:46px;height:46px}
+.sdash .sdtxt b{font-size:14px}
+.sdash .sdtxt small{font-size:12px}
+.libtitle{font-size:20px;margin:8px 4px 0;display:flex;align-items:center;gap:8px}
+.cats{gap:5px;padding:6px 2px 2px}
+.cats button{height:26px;padding:0 10px;font-size:12px;border-radius:13px}
+.lib{margin-top:6px;gap:2px}
+.lib h4{margin:6px 6px 0;font-size:11px}
+.item.vm{padding:8px 4px;gap:6px}
+.item.vm .nm{font-size:14px}
+.item.vm .mt{font-size:12px;margin-top:2px}
+.item.vm .vdur{font-size:12px}
+.item{padding:8px 10px;border-radius:12px}
+.item .nm{font-size:14px}
+.item .mt{font-size:12px}
+.clist{gap:4px}
+.chap{padding:6px 10px;gap:10px;border-radius:12px}
+.chap .n{width:24px;height:24px;flex:0 0 24px;font-size:12px;border-radius:8px}
+.chap .t{font-size:14px;line-height:1.2}
+.chap .tm{font-size:12px}
+.overview{height:36px;margin:6px 0 2px}
+.chaps .hint{font-size:12px}
+.addch{padding:8px;font-size:13px}
+.top{padding:8px 16px 0}
+.title{padding:6px 20px 0}
+.title h1{font-size:19px}
+.title .sub{font-size:13px;margin-top:2px}
+.view{min-height:180px;margin-top:8px}
+.clock{font-size:34px;margin:8px 0 2px}
+.ctrls{margin:6px 0 10px;gap:24px}
+.play{width:50px;height:50px}
+.skip{width:40px;height:40px}
+.round{width:44px;height:44px}
+.pill{height:46px;min-width:160px;font-size:14px}
+.circ{width:38px;height:38px}
+.bottom{padding:0 22px calc(14px + env(safe-area-inset-bottom))}
+@media (min-width:1181px){
+  .app{grid-template-columns:minmax(290px,340px) minmax(520px,900px) minmax(290px,340px);gap:18px;padding:16px}
+  .side,.chaps{padding:16px 16px;border-radius:24px}
+  .brand b{font-size:19px}
+  .libtitle{font-size:21px}
+  .item.vm .nm{font-size:14.5px}
+  .item{padding:9px 12px}
+  .lib{gap:2px}
+  .clist{gap:5px}
+  .chap{padding:7px 12px}
+  .chap .t{font-size:14.5px}
+  .clock{font-size:38px;margin:6px 0 2px}
+  .ctrls{margin:4px 0 8px}
+  .bottom{padding-bottom:14px}
+}
+
+/* ---------- launch mode (lib/flags.ts) ---------- */
+html.launch #vizSw{display:none}
+html.launch .vizsub{top:12px}
+/* the tabs stay: Chapters and Mix */
+html.launch .item.vm .vacts .iadd{display:none}
+@media (min-width:1181px){html.ffno-create #moreBtn{visibility:hidden}}
+#setBtn .spd{font-family:var(--head);font-weight:800;font-size:14px;color:#fff;letter-spacing:.2px}
+.besthint{display:block;margin:0 auto 4px;border:0;background:#ffffff0d;color:#cfcfd4;border-radius:14px;padding:4px 12px;font-size:12px;font-weight:700}
+.besthint u{color:var(--green);text-decoration:none}
+.besthint.now{background:none;color:var(--mute);cursor:default}
+.item.pl.builtin .nm::before{content:'★ ';color:var(--amber)}
+#ffLink{color:var(--amber);font-weight:700;margin-right:8px}
+/* select several to add to a playlist */
+.selstart{margin-left:auto;border:1px solid #34343a;background:none;border-radius:13px;height:26px;padding:0 12px;font-size:12px;font-weight:700;color:#ddd;font-family:var(--body)}
+.selstart.on{background:#fff;color:#111;border-color:#fff}
+.selbar{display:flex;align-items:center;gap:6px;margin:8px 0 0;padding:6px 8px;border-radius:14px;background:#1d2a21;border:1px solid #25DD5F55;font-size:13px;font-weight:700}
+.selbar span{flex:1;color:#cfe}
+.selbar button{border:0;background:#ffffff12;border-radius:12px;height:28px;padding:0 10px;font-size:12px;font-weight:700}
+.selbar button.go{background:var(--green);color:#071}
+.selbar button.go:disabled{opacity:.4}
+.item.vm .selbox{flex:0 0 20px;width:20px;height:20px;border-radius:6px;border:2px solid #55555c;display:grid;place-items:center;font-size:13px;font-weight:900;color:#071}
+.item.vm.sel .selbox{background:var(--green);border-color:var(--green)}
+.item.vm.selmode .vdur{display:block!important}
+/* sign-up prompt for guests */
+.sudlg{text-align:center}
+.sudlg h3{margin:4px 0 8px}
+.sudlg .pill{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;width:100%;margin:8px 0 4px}
+.sudlg .acts{justify-content:center}
+html.guest .pplink,html.guest #signOut{display:none}
+
+/* 7c: Lofi caption cards along the bottom, above the scene names */
+.lofic{position:absolute;left:0;right:0;bottom:52px;z-index:2;display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:4px 24px;cursor:grab;outline:none;-webkit-overflow-scrolling:touch}
+.lofic::-webkit-scrollbar{display:none}
+.lofic[hidden]{display:none}
+.lofic:focus-visible{box-shadow:inset 0 0 0 2px #25dd5f88;border-radius:14px}
+.lcard{flex:0 0 min(70%,280px);scroll-snap-align:center;text-align:left;border:1px solid #ffffff1f;background:#0b0b0dcc;color:#ffffffb3;font:600 13px/1.35 Poppins,system-ui,sans-serif;padding:10px 12px;border-radius:14px;max-height:4.6em;overflow:hidden;user-select:none}
+.lcard.on{color:#fff;border-color:#25dd5f99;background:#123a2acc}
+
+/* 7e: the Mix button (title, with the beat playing underneath) */
+.beatchip.mixchip{display:inline-flex;flex-direction:column;align-items:center;line-height:1.15;padding:6px 16px}
+.beatchip.mixchip b{font-size:13.5px;font-weight:700}
+.beatchip.mixchip small{font-size:11px;font-weight:500;opacity:.75;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 7e: voice and beat cards in rows you swipe, drag or move with the arrow keys */
+#beatDlg h5.vh,#beatDlg h5.bh{margin:6px 0 6px}
+#beatDlg .moods.hrow{display:flex;flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;padding-bottom:6px;cursor:grab;outline:none}
+#beatDlg .moods.hrow>button{flex:0 0 min(46%,260px);scroll-snap-align:start}
+#beatDlg .moods.hrow:focus-visible{box-shadow:0 0 0 2px #25dd5f88;border-radius:12px}
+#beatDlg .moods [data-art="voice"] .bart{background:linear-gradient(135deg,#25dd5f55,#0b0b0d)}
+@media (max-width:600px){#beatDlg .moods.hrow>button{flex-basis:72%}}
+/* 1a: beat, voice and speed under the chapter you are on */
+.chmix{flex-shrink:0;margin:-2px 0 4px;border:1px solid #ffffff1a;border-radius:12px;background:#151518;overflow:hidden}
+.chmh{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;color:#fff;padding:7px 12px;text-align:left;font:inherit}
+.chmh b{font-size:12.5px}.chmh small{flex:1;font-size:11.5px;color:#ffffffa0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chmh span{color:#ffffff80;font-size:11px}
+.chmb{display:grid;grid-template-columns:1fr;gap:6px;padding:2px 12px 10px}
+.chmb label{display:flex;align-items:center;gap:8px;font-size:12px;color:#ffffffb0}
+.chmb label.sub{padding-left:44px}
+.chmb label>select,.chmb label>input{flex:1;min-width:0}
+.chmb select{background:#0b0b0d;color:#fff;border:1px solid #ffffff26;border-radius:8px;padding:4px 6px;font:inherit;font-size:12px}
+.chmb input[type=range]{accent-color:#e8487e}
+
+/* Mix tab beside Chapters: the Mix panel sits inside the side column */
+.sidemix{flex:1;min-height:0;overflow-y:auto}
+.sidemix[hidden]{display:none}
+#beatDlg.docked{position:static;display:block;background:none;padding:0;z-index:auto}
+#beatDlg.docked .box{width:auto;max-height:none;border:0;background:none;padding:0 2px;border-radius:0;overflow:visible}
+#beatDlg.docked .shead{display:none}
+#beatDlg.docked .moods.hrow>button{flex-basis:78%}
+html.launch #ovWrap{display:none}
+.sidemix{overflow-x:hidden}
+#beatDlg.docked,#beatDlg.docked .box,#beatDlg.docked .blist{min-width:0;max-width:100%}
+#beatDlg.docked .srow{flex-wrap:wrap}
+#beatDlg.docked .moods:not(.hrow){grid-template-columns:1fr 1fr}
+#beatDlg.docked .moods>button{min-width:0}
+
+/* Mix, calmer (Kheron 26 Dec): no sideways sliding, small artwork, everything fits the width and only scrolls down */
+#beatDlg .moods{gap:6px}
+#beatDlg .moods>button{padding:6px 8px;grid-template-columns:26px 1fr;column-gap:8px;min-height:0;border-radius:12px;min-width:0}
+#beatDlg .moods>button .bart{width:26px;height:26px;flex:0 0 26px;border-radius:7px}
+#beatDlg .moods>button b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#beatDlg .moods>button small{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#beatDlg .moods.mixg{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));overflow:visible}
+#beatDlg .moods.mixg.mixv{grid-template-columns:1fr}
+#beatDlg .moods>button:not(.on) small{display:none}
+#beatDlg .moods>button:not(.on) b{grid-row:1/3;align-self:center}
+#beatDlg.docked .moods.mixg.mixv{grid-template-columns:1fr}
+#beatDlg.docked .moods.mixg:not(.mixv){grid-template-columns:1fr 1fr}
+#beatDlg .lead{font-size:12.5px;margin:0 0 8px}
+#beatDlg h6{margin:10px 0 6px}
+/* drag ⠿ to set the order beats play (Kheron 26 Dec); only the handle grabs, so the list still scrolls on phones */
+.ordg>button{position:relative}
+.bdrag{flex:none;display:inline-grid;place-items:center;width:28px;min-height:36px;margin:-4px 2px -4px -6px;color:#8d8d94;font-size:18px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;border-radius:8px}
+.bdrag:hover,.bdrag:focus-visible{color:#25DD5F;background:#ffffff10;outline:none}
+.bnum{font-style:normal;font-size:11px;font-weight:700;color:#8d8d94;min-width:14px}
+.ordg.sorting{cursor:grabbing}
+.ordg>button.dragging{opacity:.85;outline:2px dashed #25DD5F;outline-offset:2px;box-shadow:0 8px 26px #0008;z-index:2}
+.ordhint{display:block;font-weight:500;font-size:11.5px;color:#8d8d94;text-transform:none;letter-spacing:0;margin-top:3px}
+.ordg>button{padding-right:40px}
+.ordg .bdrag{position:absolute;right:6px;top:50%;transform:translateY(-50%);margin:0;width:30px;min-height:40px}
+
+/* captions never run over the tabs (top) or the style buttons (bottom) */
+.capv{padding:52px 6% 64px}
+
+/* Play tab, simpler (Kheron 26 Dec) */
+#vbSwitch{display:none!important}           /* Voice / Beat toggles: the Mix has them */
+#beatCtl{display:none!important}
+#mainBtn{height:40px;min-width:0;padding:0 18px;font-size:12.5px;letter-spacing:1px;border-radius:20px}
+.nowt{display:none}
+html.launch .title h1#ttl{display:none}     /* the date stays at the top */
+html.launch .nowt{display:block;text-align:center;font:700 17px/1.3 var(--head);color:#fff;margin:0 16px 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html.launch .plnow{font-size:12px}
+
+/* ---------- captions looks for the playlist version (Kheron's picks, 26 Dec): D Lyric drift, J Card and counter, A Glow ring ---------- */
+.capcard{display:contents}
+.capring{display:none}
+.capv.cs-drift .capline,.capv.cs-card .capline,.capv.cs-glow .capline{font-weight:700;text-shadow:none}
+.capv.cs-drift .capline span,.capv.cs-card .capline span{opacity:.5;transition:opacity .2s}
+.capv.cs-drift .capline span.sd,.capv.cs-drift .capline span.on,.capv.cs-card .capline span.sd,.capv.cs-card .capline span.on{opacity:1}
+/* D lyric drift: the line being said is big, the ones before and after blur softly */
+.capv.cs-drift .capline{font-size:clamp(22px,5.6vw,38px)}
+.capv.cs-drift .capline.in{animation:capdrift .55s ease}
+@keyframes capdrift{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+.capv.cs-drift .cappv,.capv.cs-drift .capnx{filter:blur(1.4px);opacity:.4;color:#fff;font-weight:600;font-size:clamp(13px,3.2vw,17px)}
+/* J card and counter: the line sits on a soft card with "Affirmation 3 of 20" and a pink bar */
+.capv.cs-card{background:radial-gradient(circle at 50% 0%,#E1019533,#0000 62%)}
+.capv.cs-card .capcard{display:block;width:min(560px,100%);background:#17171bcc;border:1px solid #ffffff1a;border-radius:22px;padding:18px 18px 20px;box-shadow:0 10px 40px #0007}
+.capv.cs-card .capcard.in{animation:capin .45s ease}
+.capv.cs-card .capcnt{position:static;margin-bottom:12px;color:#ffb3df}
+.capv.cs-card .capcnt i{width:min(220px,70%)}
+.capv.cs-card .capcnt b{background:linear-gradient(90deg,#E10195,#EB7100)}
+.capv.cs-card .capnx{opacity:.7}
+/* A glow ring: words light up one by one under the PT glow ring */
+.capv.cs-glow .capring{display:block;flex:none;width:clamp(40px,min(9vw,8vh),72px);aspect-ratio:1;border-radius:50%;border:2px solid #25DD5F;margin-bottom:18px;box-shadow:0 0 0 0 #25DD5F55,0 0 26px #E1019555;animation:capglow 1.6s ease-in-out infinite;animation-play-state:paused}
+.capv.cs-glow.playing .capring{animation-play-state:running}
+@keyframes capglow{50%{box-shadow:0 0 0 10px #25DD5F00,0 0 42px #E1019588}}
+.capv.cs-glow .capline span{opacity:.18;transition:opacity .35s,color .35s,text-shadow .35s}
+.capv.cs-glow .capline span.sd{opacity:1}
+.capv.cs-glow .capline span.on{opacity:1;color:#25DD5F;text-shadow:0 0 14px #25DD5F88}
+html.launch .capst button{font-size:12px}
+@media (prefers-reduced-motion:reduce){.capv .capring,.capv .capline.in,.capv .capcard.in{animation:none!important}}
+.capv.cs-glow{padding-top:74px}

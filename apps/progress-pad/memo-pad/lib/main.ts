@@ -1,3 +1,4 @@
+import { LAUNCH, flag, shown, loadFlags, launchTracks, LAUNCH_PLAYLIST_NAME, adminTools, setting } from './flags'; // first: which features this site shows
 import { rescueInit } from './rescue'; // first: watches every microphone recogniser (crash-safe copy into Notes › Recordings)
 import type { El } from './base';
 import { MEMO_PAD_LOGIN_URL } from '@progress-today/auth';
@@ -14,7 +15,8 @@ import { parseScript, alignToAsr, spreadOverVoice, scriptChapters } from './scri
 import { displayStarts } from './sync';
 import { LOFI_DRAW } from './lofi';
 import { pushDays, otherDays } from './listentime';
-import { initBeatLayer } from './beatlayer';
+import { posOf, setPos, loadPositions, flushPositions } from './positions';
+import { initBeatLayer, MIX_NAME } from './beatlayer';
 import { initTips } from './tips';
 import { openPadIntro, introDone, tutPaint, initPadIntroSettings, nudgePaint } from './padintro';
 import { dayClock, clockLook } from './dayclock';
@@ -117,38 +119,89 @@ $('signOut').onclick = async () => {
 // ---------- start ----------
 async function start(u) {
   if (user && user.id === u.id) return;
-  user = u; setTimeout(() => { try { padData = null; if (vizStyle === 'pad') padLoad(); sideTab(localStorage.getItem('mp.side')); } catch {} }, 0);
+  if (!u.guest) await Promise.race([loadFlags(u.id), new Promise(r => setTimeout(r, 2500))]); else loadFlags();
+  launchUi();
+  user = u; document.documentElement.classList.toggle('guest', !!u.guest); setTimeout(() => { try { padData = null; if (vizStyle === 'pad') padLoad(); sideTab(localStorage.getItem('mp.side')); } catch {} }, 0);
   $('auth').hidden = true; $('app').hidden = false;
-  $('whoTxt').textContent = u.email || 'Signed in'; $('whoSide').textContent = u.email || '';
+  $('whoTxt').textContent = u.guest ? 'Listening as a guest' : u.email || 'Signed in'; $('whoSide').textContent = u.guest ? '' : u.email || '';
+  if (u.guest) { $('signOut2').textContent = 'Sign up or sign in'; $('signOut2').onclick = () => openSignup(''); }
   // instant: show the offline cache, then refresh from Supabase
-  const cached = (await cacheAll()).filter(t => t.user_id === u.id || t.is_shared);
+  const cached = (await cacheAll()).filter(t => (t.user_id === u.id || t.is_shared || (u.guest && t.is_public)) && listed(t));
   tracks = cached.map(t => ({ ...t, peaks: t.peaks ? Float32Array.from(t.peaks) : null })).sort((a, b) => b.added - a.added);
   loadPlaylists(); loadFavs(); loadChFavs(); loadStats(); loadPP(); offline = new Set(await audioKeys());
-  renderCats(); renderLib(); if (!openDeep()) { if (tracks[0]) select(tracks[0]); else showEmpty(); }
+  renderCats(); renderLib(); if (!openDeep()) { const f = firstListed(); if (f) select(f); else showEmpty(); }
   requestAnimationFrame(loop);
   await refresh();
   syncListens(); syncTime(true);
+  if (!u.guest) loadPositions(u.id).then(() => { try { if (cur && audio.paused && audio.currentTime < 1) resumeAt(cur); } catch {} });
   importSharedPlaylist();
   if (sessionStorage.getItem('mp.deep') && !openDeep()) { sessionStorage.removeItem('mp.deep'); toast('That memo is not shared with you, or it was removed.', true); }
   refreshStorage();
-  initTips();
+  if (shown('more_settings')) initTips(); // the tips point at features the launch hides
   try { initPadIntroSettings(padIntro); } catch {}
 }
 // light list first; the big parts (transcript, waveform, script) only for memos that changed since this device saw them
 const LIGHT = 'id,user_id,title,category,audio_path,duration_s,chapters,is_shared,is_public,created_at,updated_at';
+const GUEST_LIGHT = 'id,title,category,audio_path,duration_s,chapters,is_public,created_at'; // what signed-out visitors may read
+// ---------- launch mode: only the launch playlist's tracks, in its order (see lib/flags.ts) ----------
+const inLaunch = t => !!t && launchTracks().includes(t.id);
+const listed = t => shown('old_tracks') || adminTools() || inLaunch(t);
+const launchOnly = () => !shown('old_tracks') && !adminTools();
+const launchOrder = (a, b) => launchTracks().indexOf(a.id) - launchTracks().indexOf(b.id);
+const firstListed = () => launchOnly() ? [...tracks].sort(launchOrder)[0] : tracks[0];
+function launchPl() { const items = tracks.filter(inLaunch).sort(launchOrder).map(t => ({ m: t.id, label: t.title })); return items.length ? { id: 'launch', name: LAUNCH_PLAYLIST_NAME, tags: [], items, builtin: true } : null; }
+// what the switches change outside the page's own markup
+function launchUi() {
+  if ($('mixTab')) $('mixTab').textContent = MIX_NAME;
+  try { const p = capPicked(); if (CAP_STYLES[p]) capSt = p; capStUi(); } catch {}
+  if (adminTools()) { $('shareWrap').removeAttribute('data-ff'); if (!$('ffLink')) $('signOut2').insertAdjacentHTML('beforebegin', `<a id="ffLink" href="${HOME}/flags">Switches</a> `); }
+  if (LAUNCH) $('emptycard').querySelector('p:last-of-type').textContent = 'Your playlist is loading. If nothing shows, check your connection and refresh.';
+  try { setViz(vizStyle); } catch {}
+  try { sideTab(localStorage.getItem('mp.side')); } catch {}
+  renderCats();
+}
+// ---------- play first, account optional: guests can listen to the launch playlist straight away ----------
+const SIGNUP = '/progress-pad/signup?return=memo-pad', SIGNIN = '/progress-pad/login?return=memo-pad';
+function openSignup(why) {
+  let d = $('suDlg');
+  if (!d) {
+    document.body.insertAdjacentHTML('beforeend', `<div class="cv" id="suDlg"><div class="box small sudlg" role="dialog" aria-labelledby="suH"><h3 id="suH">Keep your favourites</h3><p class="lead" id="suWhy"></p><p class="lead">Sign up free to save favourite lines and jump between chapters. It takes a minute, and the same login works for Progress Pad.</p><a class="pill" id="suGo" href="${SIGNUP}">SIGN UP FREE</a><p class="small">Already have an account? <a href="${SIGNIN}">Sign in</a></p><div class="acts"><button type="button" id="suSkip">Skip</button></div></div></div>`);
+    d = $('suDlg');
+    $('suSkip').onclick = () => { d.classList.remove('open'); sessionStorage.setItem('mp.suSkip', '1'); track('Memo Pad: Skipped Sign Up Prompt'); };
+    d.addEventListener('click', e => { if ((e.target as El).id === 'suDlg') $('suSkip').click(); });
+    $('suGo').addEventListener('click', () => track('Memo Pad: Opened Sign Up', { from: d.dataset.why || 'prompt' }));
+  }
+  d.dataset.why = why || 'prompt';
+  $('suWhy').textContent = why ? `${why} needs a free account.` : 'Enjoying the playlist?';
+  $('suWhy').hidden = !why;
+  d.classList.add('open'); track('Memo Pad: Saw Sign Up Prompt', { why: why || 'after listening' });
+}
+// favourites and chapters are for people with an account: a guest who taps one sees the sign-up prompt
+const GATED = [['#mainBtn,#favBtn,#favGo,.favcat,.cfav', 'Saving favourites'], ['#clist .chap,#addch,#ov', 'Chapters'], ['.vlove,#loveBtn', 'Loving a track']];
+['click', 'pointerdown'].forEach(ev => document.addEventListener(ev, e => {
+  if (!user?.guest) return; const g = GATED.find(([sel]) => (e.target as El).closest?.(sel)); if (!g) return;
+  e.preventDefault(); e.stopPropagation(); if (ev === 'click') openSignup(g[1]);
+}, true));
+// one friendly prompt after a guest has listened for a while (Skip hides it for this visit)
+audio.addEventListener('timeupdate', () => {
+  if (!user?.guest || audio.paused || sessionStorage.getItem('mp.suSkip') || sessionStorage.getItem('mp.suShown')) return;
+  if ((playSecs || 0) < 45) return; sessionStorage.setItem('mp.suShown', '1'); openSignup('');
+});
 async function refresh() {
-  const { data, error } = await supabase.from(TABLE).select(LIGHT).order('created_at', { ascending: false });
+  const { data, error } = user?.guest
+    ? await supabase.from(TABLE).select(GUEST_LIGHT).in('id', launchTracks()).eq('is_public', true)
+    : await supabase.from(TABLE).select(LIGHT).order('created_at', { ascending: false }) as any;
   if (error) { if (!tracks.length) status('Offline. Showing what is saved on this device.'); return; }
   const prev = new Map(tracks.map(t => [t.id, t]));
   const need = data.filter(r => { const p = prev.get(r.id); return !p || p.updated_at !== r.updated_at; }).map(r => r.id);
   const heavy = new Map();
   if (need.length) {
-    const h = await supabase.from(TABLE).select('id,words,peaks,description').in('id', need);
+    const h: any = await supabase.from(TABLE).select((user?.guest ? 'id,words,peaks' : 'id,words,peaks,description') as string).in('id', need);
     if (h.error) { if (!tracks.length) status('Could not load your memos. Check your connection.', true); return; }
     h.data.forEach(r => heavy.set(r.id, r));
   }
   const changed = new Set(need);
-  const fresh = data.map(r => {
+  const fresh = data.filter(r => listed(r)).map(r => {
     const p = prev.get(r.id);
     if (!changed.has(r.id)) { const t: any = rowToTrack({ ...r, words: p.words, peaks: null, description: p.description }); t.peaks = p.peaks; t.blob = p.blob; return t; }
     const t: any = rowToTrack({ ...r, ...heavy.get(r.id) }); if (p) { t.blob = p.blob; if (!t.peaks && p.peaks) t.peaks = p.peaks; } return t;
@@ -160,7 +213,7 @@ async function refresh() {
   gone.forEach(t => cacheDel(t.id));
   tracks = fresh; tracks.forEach(t => { if (changed.has(t.id)) cachePut(t); });
   renderCats(); renderLib();
-  if (!curId || !tracks.some(t => t.id === curId)) { cur = null; tracks[0] ? select(tracks[0]) : showEmpty(); }
+  if (!curId || !tracks.some(t => t.id === curId)) { cur = null; const f = firstListed(); f ? select(f) : showEmpty(); }
   else if (changed.has(curId)) { renderChapters(); renderTranscript(); drawOverview(); updateMain(); }
 }
 
@@ -179,6 +232,7 @@ $('orphBtn').onclick = async () => {
   toast(`Removed ${del.length} leftover file${del.length === 1 ? '' : 's'}.`); refreshStorage();
 };
 async function refreshStorage() {
+  if (!user || user.guest) return;
   let used = null; // add up my own audio files
   const l = await supabase.storage.from(BUCKET).list(user.id, { limit: 1000 });
   if (!l.error && Array.isArray(l.data)) used = l.data.reduce((a, f) => a + (f.metadata?.size || 0), 0);
@@ -308,9 +362,10 @@ function allCats() {
 }
 function renderCats() {
   const C = $('cats'); C.innerHTML = '';
-  const fb = document.createElement('button'); fb.className = 'favcat'; fb.textContent = '★ Favourites'; fb.onclick = () => openFavs(); C.appendChild(fb);
-  ['', NEWEST, LOVED, PLS, ...allCats()].forEach(c => {
-    const b = document.createElement('button'); b.textContent = c === NEWEST ? '🆕 Recently added' : c === LOVED ? '♥ Loved' : c === PLS ? '▶ Playlists' : c || 'All'; b.className = (c === catFilter ? 'on' : '') + (c === LOVED ? ' lovedcat' : c === PLS ? ' plcat' : '');
+  // Playlists first, then Favourites, All, Recently added and Loved; the theme tabs after them (switch "theme_tabs")
+  [PLS, FAVS, '', NEWEST, LOVED, ...allCats()].forEach(c => {
+    if (c === FAVS) { const fb = document.createElement('button'); fb.className = 'favcat'; fb.textContent = '★ Favourites'; fb.onclick = () => openFavs(); C.appendChild(fb); return; }
+    const b = document.createElement('button'); if (![PLS, '', NEWEST, LOVED].includes(c)) b.dataset.ff = 'theme_tabs'; b.textContent = c === NEWEST ? '🆕 Recently added' : c === LOVED ? '♥ Loved' : c === PLS ? '▶ Playlists' : c || 'All'; b.className = (c === catFilter ? 'on' : '') + (c === LOVED ? ' lovedcat' : c === PLS ? ' plcat' : '');
     b.onclick = () => { catFilter = c; renderCats(); renderLib(); }; C.appendChild(b);
   });
 }
@@ -412,7 +467,7 @@ function prepAudio(t) {
 // a dropped-down memo that isn't playing yet: the same player as usual; the current memo keeps playing until you press Play
 function peekBox(t) {
   const x = document.createElement('div'); x.className = 'vexp vpk';
-  const D = t.duration || 0, saved = +localStorage.getItem('mp.pos.' + t.id) || 0;
+  const D = t.duration || 0, saved = posOf(t.id);
   let st = saved >= 5 && saved < D - 10 ? saved : 0;
   x.innerHTML = `<div class="vbar"><i></i><b></b></div><div class="vtimes"><span class="vnow"></span><span class="vrem"></span></div>
     <div class="vctl"><button type="button" class="vb vwave" title="Open in the full player" aria-label="Open in the full player">${IC.wave}</button><span class="vmid"><button type="button" class="vb" data-a="back" aria-label="Back 15 seconds">${IC.back}</button><button type="button" class="vb vplay" data-a="play" aria-label="Play ${esc(t.title)}">${IC.play}</button><button type="button" class="vb" data-a="fwd" aria-label="Forward 15 seconds">${IC.fwd}</button></span>${isOwn(t) ? `<button type="button" class="vb vbin" title="Delete" aria-label="Delete ${esc(t.title)}">${IC.bin}</button>` : '<span class="vb"></span>'}</div>`;
@@ -446,7 +501,8 @@ function renderLib() {
   const q = norm(($('libq').value as any).trim());
   const ok = t => catFilter !== PLS && (!catFilter || catFilter === NEWEST || (catFilter === LOVED ? isLoved(t) : t.category === catFilter)) && (!q || norm(t.title).includes(q) || textOf(t).includes(q));
   const R = recentSnap || (recentSnap = { ...recentMap() }), byRecent = catFilter === NEWEST ? (a, b) => (b.added || 0) - (a.added || 0) : (a, b) => (R[b.id] || 0) - (R[a.id] || 0); // Recently added: newest first
-  const mine = tracks.filter(t => isOwn(t) && ok(t)).sort(byRecent), shared = tracks.filter(t => !isOwn(t) && ok(t)).sort(byRecent);
+  const order = launchOnly() && catFilter !== NEWEST ? launchOrder : byRecent;
+  const mine = tracks.filter(t => isOwn(t) && ok(t)).sort(order), shared = tracks.filter(t => !isOwn(t) && ok(t)).sort(order);
   const when = ms => { const d = new Date(ms), now = new Date(), day = 864e5, d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     if (ms >= d0) return `${pad(d.getHours())}:${pad(d.getMinutes())}`; if (ms >= d0 - day) return 'Yesterday';
     if (ms >= d0 - 6 * day) return d.toLocaleDateString(undefined, { weekday: 'long' }); return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); };
@@ -454,16 +510,18 @@ function renderLib() {
   const section = (title, list) => {
     if (!list.length) return; if (title) { const h = document.createElement('h4'); h.textContent = title; L.appendChild(h); }
     list.forEach(t => {
-      const d: any = document.createElement('div'); d._t = t; d.className = 'item vm' + (t === cur ? ' on' : '') + (t === cur && !audio.paused ? ' playing' : '');
+      const d: any = document.createElement('div'); d._t = t; d.className = 'item vm' + (t === cur ? ' on' : '') + (t === cur && !audio.paused ? ' playing' : '') + (selecting ? ' selmode' : '') + (sel.has(t.id) ? ' sel' : '');
       const tags = [t.category ? `<span class="cat">${esc(t.category)}</span>` : '', isOwn(t) && t.is_public ? '<span class="sh">public</span>' : '', offline.has(t.id) ? '<span class="sh">offline</span>' : '', txing === t ? '<span class="sh">transcribing…</span>' : txQueue.includes(t) ? '<span class="sh">waiting</span>' : ''].join('');
-      d.innerHTML = `<div class="vmain"><div class="nm">${esc(t.title)}</div><div class="mt"><span>${when(t.added)}</span>${playsOf(t) ? `<span class="plays" title="Times played">▶ ${playsOf(t)}</span>` : ''}${t.words.length ? txIcon : ''}${tags}</div></div><button type="button" class="vlove${isLoved(t) ? ' on' : ''}" aria-label="${isLoved(t) ? 'Remove from Loved' : 'Love this memo'}" title="${isLoved(t) ? 'Remove from Loved' : 'Love this memo'}">${isLoved(t) ? IC.heartOn : IC.heart}</button><div class="vdur">${short(t.duration)}</div>`;
+      const meta = LAUNCH ? `<span>${t.chapters.length > 1 ? `${t.chapters.length} chapters` : 'Affirmations'}</span>${playsOf(t) ? `<span class="plays" title="Times played">▶ ${playsOf(t)}</span>` : ''}` : `<span>${when(t.added)}</span>${playsOf(t) ? `<span class="plays" title="Times played">▶ ${playsOf(t)}</span>` : ''}${t.words.length ? txIcon : ''}${tags}`;
+      d.innerHTML = `${selecting ? `<span class="selbox" aria-hidden="true">${sel.has(t.id) ? '✓' : ''}</span>` : ''}<div class="vmain"><div class="nm">${esc(t.title)}</div><div class="mt">${meta}</div></div><button type="button" class="vlove${isLoved(t) ? ' on' : ''}" aria-label="${isLoved(t) ? 'Remove from Loved' : 'Love this memo'}" title="${isLoved(t) ? 'Remove from Loved' : 'Love this memo'}">${isLoved(t) ? IC.heartOn : IC.heart}</button><div class="vdur">${short(t.duration)}</div>`;
       (d.querySelector('.vlove') as El).onclick = e => { e.stopPropagation(); toggleLove(t); };
       // with a mouse: hover over another memo to drop it down (nothing stops playing)
-      if (canHover) {
+      if (canHover && !selecting && !LAUNCH) {
         d.addEventListener('mouseenter', () => { clearTimeout(peekT); if (t !== cur && peek !== t) { peek = t; libFold = true; renderLib(); } });
         d.addEventListener('mouseleave', () => { clearTimeout(peekT); peekT = window.setTimeout(() => { if (peek === t) { peek = null; renderLib(); } }, 350); });
       }
       d.onclick = e => {
+        if (selecting) { sel.has(t.id) ? sel.delete(t.id) : sel.add(t.id); selPaint(); renderLib(); return; }
         if (canHover && t !== cur && peek === t && !audio.paused) return; // already dropped down by hovering
         // like iPhone Voice Memos: tap opens the memo (press play yourself); tap the open one to fold it
         if (t === cur) { libFold = !libFold; peek = null; renderLib(); return; }
@@ -472,20 +530,22 @@ function renderLib() {
         peek = null; stopPlaylist(); libFold = false; select(t); renderLib();
       };
       const acts = document.createElement('div'); acts.className = 'vacts';
-      { const a = document.createElement('button'); a.className = 'idel iadd'; a.title = 'Add to a playlist'; a.setAttribute('aria-label', 'Add ' + t.title + ' to a playlist'); a.textContent = '+'; a.onclick = e => { e.stopPropagation(); openAddPl({ m: t.id, label: t.title }); }; acts.appendChild(a); }
-      if (isOwn(t)) { const x = document.createElement('button'); x.className = 'idel'; x.title = 'Delete'; x.setAttribute('aria-label', 'Delete ' + t.title); x.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>'; x.onclick = e => { e.stopPropagation(); deleteTrack(t); }; acts.appendChild(x); }
+      if (!LAUNCH && !selecting) { const a = document.createElement('button'); a.className = 'idel iadd'; a.title = 'Add to a playlist'; a.setAttribute('aria-label', 'Add ' + t.title + ' to a playlist'); a.textContent = '+'; a.onclick = e => { e.stopPropagation(); openAddPl({ m: t.id, label: t.title }); }; acts.appendChild(a); }
+      if (isOwn(t) && !selecting) { const x = document.createElement('button'); x.className = 'idel'; x.title = 'Delete'; x.setAttribute('aria-label', 'Delete ' + t.title); x.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>'; x.onclick = e => { e.stopPropagation(); deleteTrack(t); }; acts.appendChild(x); }
       d.appendChild(acts);
-      if (t === cur && !libFold) { d.appendChild(libMoreBtn(t, d)); d.appendChild(libRowPlayer(t)); }
+      if (selecting) { /* rows are tick boxes while selecting */ }
+      else if (t === cur && !libFold) { d.appendChild(libMoreBtn(t, d)); d.appendChild(libRowPlayer(t)); }
       else if (t === cur) { const th = document.createElement('div'); th.className = 'vthin'; th.innerHTML = '<i></i>'; d.appendChild(th); }
       if (t === peek && t !== cur) d.appendChild(peekBox(t));
       L.appendChild(d);
     });
   };
+  if (LAUNCH && !selecting && catFilter !== PLS) renderPlaylists(L, q); // the launch playlist sits at the top
   section('', mine);
-  section('Shared with you', shared);
-  if (catFilter !== PLS) renderFavs(L, q);
-  renderPlaylists(L, q);
-  if (catFilter === PLS && !playlists.length) { L.insertAdjacentHTML('beforeend', '<div class="none">No playlists yet. Tap <b>＋ New playlist</b> above, name it, then upload several files straight into it.</div>'); return; }
+  section(LAUNCH ? 'Tracks' : launchOnly() || user?.guest ? '' : 'Shared with you', shared);
+  if (catFilter !== PLS && !selecting) renderFavs(L, q);
+  if (!selecting && !(LAUNCH && catFilter !== PLS)) renderPlaylists(L, q);
+  if (catFilter === PLS && !playlists.length && !launchPl()) { L.insertAdjacentHTML('beforeend', '<div class="none">No playlists yet. Tap <b>＋ New playlist</b> above, name it, then upload several files straight into it.</div>'); return; }
   if (!mine.length && !shared.length && !L.querySelector('.pl, .fav')) L.innerHTML = `<div class="none">${catFilter === LOVED && !q ? 'No loved memos yet. Tap the ♡ next to a memo to add it here.' : tracks.length ? 'Nothing matches.' : 'No memos yet. Add your first one above.'}</div>`;
 }
 function showEmpty() { cur = null; $('emptycard').style.display = 'flex'; setSrc(null); $('clist').innerHTML = ''; drawOverview(); }
@@ -496,7 +556,7 @@ async function select(t) {
   const own = isOwn(t);
   document.body.classList.toggle('readonly', !own);
   $('ttl').contentEditable = own ? 'true' : 'false';
-  $('emptycard').style.display = 'none'; $('ttl').textContent = t.title;
+  $('emptycard').style.display = 'none'; $('ttl').textContent = t.title; $('nowT').textContent = t.title;
   const d = new Date(t.added); $('sub').textContent = `${d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })}   ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   // the screen updates must never stop the audio from loading
   try {
@@ -523,21 +583,24 @@ async function loadAudio(t) {
 let skipResume = false;
 function resumeAt(t) {
   if (skipResume) { skipResume = false; return; }
-  if (pl) return;
-  const p = +localStorage.getItem('mp.pos.' + t.id) || 0; if (p < 5 || p > (t.duration || 1e9) - 10) return;
+  if (pl) { const it = pl.p.items[pl.i]; if (it && it.m === t.id && !wholeItem(it, t)) return; } // a clip of a track starts where the clip starts
+  const p = resumePos(t); if (!p) return;
   const go = () => { if (cur === t && pendingSeek == null && audio.currentTime < 1) { audio.currentTime = p; toast('Carrying on from ' + short(p) + '.', false, 2500); } };
   audio.readyState >= 1 ? go() : audio.addEventListener('loadedmetadata', go, { once: true });
 }
+// a playlist item that is the whole track (not a chapter clip)
+const wholeItem = (it, t) => !!it && it.m === t.id && !it.t0 && it.t1 == null;
+const resumePos = t => { const p = posOf(t.id); return p < 5 || p > (t.duration || 1e9) - 10 ? 0 : p; };
 let posSaved = 0;
 function savePos(force) {
   if (!cur || !audio.src || !audio.duration) return; const now = performance.now(); if (!force && now - posSaved < 4000) return; posSaved = now;
-  const t = audio.currentTime; if (t > audio.duration - 10) localStorage.removeItem('mp.pos.' + cur.id); else localStorage.setItem('mp.pos.' + cur.id, t.toFixed(1));
+  const t = audio.currentTime; if (t < 1) return; setPos(cur.id, t > audio.duration - 10 ? null : t, force);
 }
 audio.addEventListener('timeupdate', () => savePos(false));
 audio.addEventListener('pause', () => savePos(true));
 audio.addEventListener('ended', () => {
   if (cur) track('Memo Pad: Finished Memo', { memo_id: cur.id, duration_s: Math.round(cur.duration || 0) });
-  if (cur) localStorage.removeItem('mp.pos.' + cur.id);
+  if (cur) setPos(cur.id, null, true);
   if (pl) { nextInPlaylist(); return; }
   if (sleep.chapter) return; // the sleep timer said stop here
   // carry on with the next memo down your list
@@ -545,6 +608,7 @@ audio.addEventListener('ended', () => {
   if (n) { toast('Up next: ' + n.title, false, 2500); select(n).then(() => audio.play().catch(() => {})); }
 });
 addEventListener('pagehide', () => savePos(true));
+document.addEventListener('visibilitychange', () => { if (document.hidden) { savePos(true); flushPositions(); } });
 
 // sleep timer: fades out gently, then pauses
 const sleep = { end: 0, chapter: false, timer: 0 };
@@ -587,7 +651,8 @@ function renderMeta() {
   $('catBtn').textContent = t.category || (own ? 'Add category' : 'No category');
   $('catBtn').disabled = !own; $('catBtn').hidden = !own && !t.category;
   $('shareWrap').hidden = !own; $('shareTog').checked = !!t.is_shared;
-  $('roTag').hidden = own;
+  $('roTag').hidden = own || LAUNCH;
+  $('chHint').textContent = own ? 'Touch points through the track. Tap to jump, double tap a name to rename.' : 'Tap a chapter to jump to it.';
   renderLove();
 }
 $('ttl').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); (e.target as El).blur(); } });
@@ -682,7 +747,7 @@ async function finishDelete(t) {
   const st = await supabase.storage.from(BUCKET).remove([t.audio_path]);
   const del = await supabase.from(TABLE).delete().eq('id', t.id);
   if (del.error || st.error) { tracks.push(t); renderCats(); renderLib(); toast('Could not delete: ' + (del.error || st.error).message, true); return; }
-  cacheDel(t.id); localStorage.removeItem('mp.pos.' + t.id); refreshStorage();
+  cacheDel(t.id); setPos(t.id, null, true); refreshStorage();
 }
 // leaving the page before the 10 seconds are up keeps the memo (nothing is lost by accident)
 $('delBtn').onclick = () => deleteTrack(cur);
@@ -690,7 +755,10 @@ $('delBtn').onclick = () => deleteTrack(cur);
 // library drawer on phones and tablets
 function openLib() { document.body.classList.add('libopen'); }
 function closeLib() { document.body.classList.remove('libopen'); }
-$('moreBtn').onclick = () => { if (innerWidth <= 1180) openLib(); else $('file').click(); };
+// narrow screens: opens your affirmations; wide screens (the list is already showing): uploads audio, when making your own is on
+$('moreBtn').onclick = () => { if (innerWidth <= 1180) openLib(); else if (shown('create')) $('file').click(); };
+function moreBtnLabel() { const up = innerWidth > 1180 && shown('create'), t = up ? 'Upload audio' : 'Your affirmations'; $('moreBtn').title = t; $('moreBtn').setAttribute('aria-label', t); $('moreBtn').innerHTML = up ? '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M5 14v4.5A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5V14"/></svg>' : '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>'; }
+moreBtnLabel(); addEventListener('resize', moreBtnLabel);
 // Pad open: the small track name above the player stands in for the menu button and big title (Kheron, 22 Dec)
 $('padNow').onclick = e => { e.stopPropagation(); if (innerWidth <= 1180) openLib(); };
 { const t = $('ttl'), n = $('padNowT'), sync = () => { n.textContent = t.textContent.trim() || 'Untitled'; document.querySelectorAll('.ptplayt').forEach(x => x.textContent = n.textContent); }; sync(); new MutationObserver(sync).observe(t, { childList: true, characterData: true, subtree: true }); }
@@ -701,6 +769,7 @@ function togglePlay() { if (!cur || !audio.src) return; if (each.inGap()) { each
 $('play').onclick = togglePlay;
 let playedId = null;
 audio.onplay = () => { if (cur && playedId !== cur.id) { playedId = cur.id; track('Memo Pad: Played Memo', { memo_id: cur.id, own: isOwn(cur), duration_s: Math.round(cur.duration || 0), in_playlist: !!pl }); } markRecent(cur); $('playIcon').setAttribute('d', 'M16 10 h10 v44 h-10 Z M38 10 h10 v44 h-10 Z'); $('play').classList.add('on'); renderLib(); };
+['play', 'pause'].forEach(ev => audio.addEventListener(ev, () => $('capView').classList.toggle('playing', !audio.paused)));
 ['play', 'pause'].forEach(ev => audio.addEventListener(ev, () => document.querySelectorAll('.ptplay .pp').forEach(b => { b.classList.toggle('on', !audio.paused); b.innerHTML = audio.paused ? PP_PLAY : PP_PAUSE; })));
 audio.onpause = () => { if (audio._gap) return; $('playIcon').setAttribute('d', 'M18 10 L54 32 L18 54 Z'); $('play').classList.remove('on'); renderLib(); };
 // if the audio link has run out (e.g. the tab was left open for a long time), get a fresh one and carry on from the same spot
@@ -708,7 +777,7 @@ let relinking = false;
 async function relink(play) {
   const t = cur; if (!t || relinking || !srcUrl || (srcUrl.startsWith('blob:') && !t.audio_path)) return false;
   if (srcUrl.startsWith('blob:')) t.blob = null; // the copy saved on this device won't play: use the online one
-  relinking = true; const at = audio.currentTime || +localStorage.getItem('mp.pos.' + t.id) || 0;
+  relinking = true; const at = audio.currentTime || posOf(t.id);
   try {
     const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(t.audio_path, SIGN_SECS);
     if (error || cur !== t) return false;
@@ -812,15 +881,18 @@ function sizeCanvas(c) { const r = c.getBoundingClientRect(), d = devicePixelRat
 const PX_PER_SEC = () => wv.width / 7.5; // about 7.5 seconds visible, like a voice memo
 function rrect(ctx, x, y, w, h, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); ctx.fill(); }
 // ---------- visualiser styles (driven by the memo's own sound levels, so it works with the screen locked or in the car) ----------
+const VIZ_FF = { wave: 'view_waves', bars: 'view_bars', cap: 'view_captions', lofi: 'lofi', pad: 'pad_view' };
+const vizOk = v => !VIZ_FF[v] || shown(VIZ_FF[v]);
+const vizFirst = () => (LAUNCH ? ['time', 'circle', 'cap'] : ['cap', 'wave', 'time', 'circle', 'bars']).find(vizOk) || 'time';
 let vizStyle = (v => v === 'black' ? 'time' : ['cap', 'wave', 'bars', 'circle', 'time', 'lofi', 'pad'].includes(v) ? v : 'cap')(localStorage.getItem('mp.viz')), vizEnv = 0, vizHist = new Array(64).fill(0);
-function setViz(v) { vizStyle = v; localStorage.setItem('mp.viz', v); try { lofiUi(); lofiTab(); } catch {} try { lofiMark(); } catch {} try { padShow(v === 'pad'); } catch {} $('waveWrap').classList.toggle('viz', v !== 'wave'); $('waveWrap').classList.toggle('cap', v === 'cap'); $('capView').hidden = v !== 'cap'; capShown = null; // the Progress Today logo at the top goes straight to your Pad
-$('logoPad').onclick = e => { e.stopPropagation(); try { if (document.body.classList.contains('libopen')) closeLib(); } catch {} const was = vizStyle; setViz('pad'); padFull(true, was === 'pad'); };
+function setViz(v) { if (!vizOk(v)) v = vizFirst(); vizStyle = v; localStorage.setItem('mp.viz', v); try { lofiUi(); lofiTab(); } catch {} try { lofiMark(); } catch {} try { padShow(v === 'pad'); } catch {} $('waveWrap').classList.toggle('viz', v !== 'wave'); $('waveWrap').classList.toggle('cap', v === 'cap'); $('capView').hidden = v !== 'cap'; capShown = null; // the Progress Today logo at the top goes straight to your Pad
+$('logoPad').onclick = e => { e.stopPropagation(); if (!shown('pp_icon') || !shown('pad_view')) return; try { if (document.body.classList.contains('libopen')) closeLib(); } catch {} const was = vizStyle; setViz('pad'); padFull(true, was === 'pad'); };
 document.querySelectorAll('#vizSw button, #vfSw button').forEach(b => b.classList.toggle('on', (b as El).dataset.v === v || ((b as El).dataset.v === 'viz' && VIZ_LOOKS[v]))); try { vizSubUi(); } catch {} if (VIZ_LOOKS[v]) { localStorage.setItem('mp.vizLast', v); const vb = $('vizSw')?.querySelector('[data-v="viz"]'); if (vb) vb.textContent = VIZ_LOOKS[v]; } requestAnimationFrame(() => { const sw = $('vizSw'), b = sw?.querySelector('button.on'); if (b && ((b as El).offsetLeft < sw.scrollLeft || (b as El).offsetLeft + (b as El).offsetWidth > sw.scrollLeft + sw.clientWidth)) sw.scrollLeft = (b as El).offsetLeft - sw.clientWidth / 2 + (b as El).offsetWidth / 2; }); }
 // one Visualiser button: tap it again for the next look, like Lofi's scenes
-const VIZ_LOOKS = { wave: 'Waves', time: 'Listen Time', cap: 'Captions', bars: 'Bars', circle: 'Circle' };
+const VIZ_LOOKS = LAUNCH ? { time: 'Listen time', circle: 'Circles', cap: 'Captions', wave: 'Waves', bars: 'Bars' } : { wave: 'Waves', time: 'Listen Time', cap: 'Captions', bars: 'Bars', circle: 'Circle' };
 // The looks under Visualiser, shown as a small row so each one is one tap away
-function vizSubUi() { const r = $('vizSub'); if (!r) return; const on = !!VIZ_LOOKS[vizStyle]; r.hidden = !on; if (!on) return; if (!r.childElementCount) { r.innerHTML = Object.entries(VIZ_LOOKS).map(([k, n]) => `<button type="button" data-sv="${k}">${n}</button>`).join(''); r.querySelectorAll('button').forEach(b => b.onclick = e => { e.stopPropagation(); setViz(b.dataset.sv); }); } r.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.sv === vizStyle)); }
-function nextViz() { const k = Object.keys(VIZ_LOOKS); if (VIZ_LOOKS[vizStyle]) return k[(k.indexOf(vizStyle) + 1) % k.length]; const last = localStorage.getItem('mp.vizLast'); return VIZ_LOOKS[last] ? last : 'wave'; }
+function vizSubUi() { const r = $('vizSub'); if (!r) return; const on = !!VIZ_LOOKS[vizStyle]; r.hidden = !on; if (!on) return; if (!r.childElementCount) { r.innerHTML = Object.entries(VIZ_LOOKS).map(([k, n]) => `<button type="button" data-sv="${k}"${VIZ_FF[k] ? ` data-ff="${VIZ_FF[k]}"` : ''}>${n}</button>`).join(''); r.querySelectorAll('button').forEach(b => b.onclick = e => { e.stopPropagation(); setViz(b.dataset.sv); }); } r.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.sv === vizStyle)); }
+function nextViz() { const k = Object.keys(VIZ_LOOKS).filter(vizOk); if (VIZ_LOOKS[vizStyle]) return k[(k.indexOf(vizStyle) + 1) % k.length]; const last = localStorage.getItem('mp.vizLast'); return VIZ_LOOKS[last] ? last : 'wave'; }
 document.querySelectorAll('#vizSw button, #vfSw button').forEach(b => (b as El).onclick = e => { e.stopPropagation(); if ((b as El).dataset.v === 'viz') { setViz(nextViz()); return; } if ((b as El).dataset.v === 'lofi' && vizStyle === 'lofi') nextLofiScene(); const was = vizStyle; setViz((b as El).dataset.v); padFull((b as El).dataset.v === 'pad', was === 'pad'); });
 // Pad fills the whole screen when tapped; scroll down for play, pause and chapters. Leaving the Pad brings the player back into view.
 // Pad fills the screen only down to the play/skip row and Favourite, so those stay in view (Kheron)
@@ -943,22 +1015,51 @@ function drawListenTime(cv, wx, d, band, e, now) {
 const LOFI_SCENES = { glass: { name: 'Rain on glass', e: '🌧' }, neon: { name: 'Neon message', e: '🌃' }, path: { name: 'The forward path', e: '🌄' }, boat: { name: 'Paper boat', e: '⛵' }, breathe: { name: 'Breathe', e: '🫧' }, anime: { name: 'Anime night', e: '🌙' }, water: { name: 'Watercolour', e: '🎨' }, minimal: { name: 'Calm gradient', e: '🌌' }, paper: { name: 'Paper city', e: '🏙' }, candle: { name: 'Candle', e: '🕯' } };
 // the Lofi tab wears the scene's emoji; pressing it again moves to the next scene, so the emoji changes each press
 function lofiTab() { const e = LOFI_SCENES[lofiScene].e; document.querySelectorAll('#vizSw [data-v="lofi"], #vfSw [data-v="lofi"]').forEach(b => { if ((b as El).dataset.e === e) return; const first = !(b as El).dataset.e; (b as El).dataset.e = e; b.textContent = e + ' Lofi'; (b as El).title = vizStyle === 'lofi' ? 'Next scene' : LOFI_SCENES[lofiScene].name; if (!first) { b.classList.remove('lofipop'); void (b as El).offsetWidth; b.classList.add('lofipop'); } }); }
-let lofiScene = LOFI_SCENES[localStorage.getItem('mp.lofi')] ? localStorage.getItem('mp.lofi') : 'glass';
-function nextLofiScene() { const k = Object.keys(LOFI_SCENES); setLofiScene(k[(k.indexOf(lofiScene) + 1) % k.length]); }
+// 7c: the breathing circle is hidden (captions instead of circles); its code stays in lofi.ts
+const LOFI_HIDE = ['breathe'], lofiKeys = () => Object.keys(LOFI_SCENES).filter(k => !LOFI_HIDE.includes(k));
+let lofiScene = lofiKeys().includes(localStorage.getItem('mp.lofi')) ? localStorage.getItem('mp.lofi') : 'glass';
+function nextLofiScene() { const k = lofiKeys(); setLofiScene(k[(k.indexOf(lofiScene) + 1) % k.length]); }
 function setLofiScene(k) { lofiScene = k; localStorage.setItem('mp.lofi', k); lofiMark(); lofiUi(); lofiTab(); }
 lofiTab();
 // Lofi is easy to find: scene names show along the bottom while it is on, and a calm one-line nudge
 // appears (at most once a day, never again once tried or after 3 "not now"s) when you have listened a while.
 function lofiUi() {
-  const on = vizStyle === 'lofi', sc = $('lofiSc'); if (!sc) return; sc.hidden = !on;
-  if (on) { localStorage.setItem('mp.lofiTried', '1'); $('lofiNudge').hidden = true; sc.innerHTML = Object.entries(LOFI_SCENES).map(([k, x]) => `<button type="button" data-k="${k}" class="${k === lofiScene ? 'on' : ''}">${x.name}</button>`).join(''); }
+  const on = vizStyle === 'lofi', sc = $('lofiSc'); if (!sc) return; sc.hidden = !on; lofiCards();
+  if (on) { localStorage.setItem('mp.lofiTried', '1'); $('lofiNudge').hidden = true; sc.innerHTML = Object.entries(LOFI_SCENES).filter(([k]) => !LOFI_HIDE.includes(k)).map(([k, x]) => `<button type="button" data-k="${k}" class="${k === lofiScene ? 'on' : ''}">${x.name}</button>`).join(''); }
 }
 $('lofiSc').addEventListener('click', e => { e.stopPropagation(); const b = (e.target as El).closest('button[data-k]'); if (b) setLofiScene((b as El).dataset.k); });
 ['pointerdown', 'pointerup'].forEach(t => { $('lofiSc').addEventListener(t, e => e.stopPropagation()); $('lofiNudge').addEventListener(t, e => e.stopPropagation()); });
 let lofiNudged = false;
+// ---------- 7c: a strip of caption cards along the bottom of Lofi: flick through the lines (swipe, drag, arrow keys); tap one to hear it ----------
+let lcFor = null, lcSent = [], lcAct = -1, lcHold = 0;
+function lofiCards() {
+  const L = $('lofiCards'); if (!L) return;
+  const on = vizStyle === 'lofi' && shown('lofi') && !!cur?.words?.length; L.hidden = !on; if (!on) return;
+  if (lcFor === cur) return; lcFor = cur; lcAct = -1; lcSent = [];
+  for (let i = 0; i < cur.words.length;) { const [j, k] = sentenceAt(i); lcSent.push([j, k]); i = Math.max(k + 1, i + 1); }
+  L.innerHTML = lcSent.map(([j, k], n) => `<button type="button" class="lcard" data-n="${n}">${esc(cur.words.slice(j, k + 1).map(w => w.text).join(' '))}</button>`).join('');
+}
+function lofiCardsTick() {
+  if (vizStyle !== 'lofi' || !cur?.words?.length) return; if (lcFor !== cur) lofiCards();
+  const L = $('lofiCards'); if (!L || L.hidden) return;
+  const a = Math.max(0, activeWord(audio.currentTime || 0)), n = lcSent.findIndex(([j, k]) => a >= j && a <= k);
+  if (n < 0 || n === lcAct) return; lcAct = n;
+  L.querySelectorAll('.lcard.on').forEach(b => b.classList.remove('on'));
+  const b = L.children[n] as El; if (!b) return; b.classList.add('on');
+  if (Date.now() > lcHold) L.scrollTo({ left: b.offsetLeft - (L.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' });
+}
+{
+  const L = $('lofiCards'); let drag = null;
+  ['pointerdown', 'pointerup', 'click', 'wheel', 'touchstart'].forEach(t => L.addEventListener(t, e => { e.stopPropagation(); lcHold = Date.now() + 5000; }, { passive: true }));
+  L.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') return; drag = { x: e.clientX, s: L.scrollLeft, moved: false }; });
+  addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x; if (Math.abs(dx) > 4) drag.moved = true; L.scrollLeft = drag.s - dx; });
+  addEventListener('pointerup', () => { if (drag) setTimeout(() => (drag = null), 0); });
+  L.addEventListener('click', e => { if (drag?.moved) return; const b = (e.target as El).closest('.lcard'); if (!b || !cur) return; const [j] = lcSent[+(b as El).dataset.n] || []; if (j == null) return; audio.currentTime = sentStart(j); lcHold = 0; });
+  L.addEventListener('keydown', e => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); e.stopPropagation(); lcHold = Date.now() + 5000; const w = (L.querySelector('.lcard') as El)?.offsetWidth || 200; L.scrollBy({ left: (e.key === 'ArrowLeft' ? -1 : 1) * (w + 8), behavior: 'smooth' }); });
+}
 lofiUi();
 setInterval(() => {
-  if (lofiNudged || audio.paused || audio.currentTime < 30 || ['lofi', 'pad'].includes(vizStyle) || localStorage.getItem('mp.lofiTried')) return;
+  if (!shown('lofi') || lofiNudged || audio.paused || audio.currentTime < 30 || ['lofi', 'pad'].includes(vizStyle) || localStorage.getItem('mp.lofiTried')) return;
   const no = +localStorage.getItem('mp.lofiNo') || 0, day = new Date().toDateString();
   if (no >= 3 || localStorage.getItem('mp.lofiDay') === day) return;
   lofiNudged = true; localStorage.setItem('mp.lofiDay', day); $('lofiNudge').hidden = false;
@@ -971,7 +1072,7 @@ lofiMark();
 function drawLofi(cv, wx, d, band, e, now) {
   const W = cv.width, H = cv.height, M = Math.min(W, H);
   wx.save(); (LOFI_DRAW[lofiScene] || LOFI_DRAW.glass)(wx, W, H, M, e, now); wx.restore();
-  if (lofiScene === 'breathe' && cv.id !== 'vfCanvas') lofiCaption(wx, W, H, M);
+  if (cv.id !== 'vfCanvas') lofiCaption(wx, W, H, M); // the live caption for the line being said, on every scene
 }
 // Breathe keeps the captions going: the line being said sits inside the circle, the word now in white
 function lofiCaption(x, W, H, M) {
@@ -1041,14 +1142,20 @@ function drawVizFull() {
 // Captions view: the line being said, big, with the next one small underneath (like the Reader)
 var capShown = null; // var: setViz runs before this line
 // caption styles (from Kheron's picker likes F, H, J, N): plain, karaoke sweep, lyric scroll, highlighter; "# Count" adds "affirmation 5 of 50"
-const CAP_STYLES = { plain: 'Plain', sweep: 'Sweep', lyric: 'Lyric', marker: 'Highlight' };
-let capSt = CAP_STYLES[localStorage.getItem('mp.capst')] ? localStorage.getItem('mp.capst') : 'plain', capCount = localStorage.getItem('mp.capcount') === '1', capAct = -1, capCntKey = '';
+// The playlist version (Kheron's picks from the 10 play-tab looks, 26 Dec): D Lyric drift first, J Card and counter, A Glow ring.
+// With the "cap_looks" switch off, listeners get no buttons and everyone sees the look set on the Switches page.
+const CAP_ALL = { plain: 'Plain', sweep: 'Sweep', lyric: 'Lyric', marker: 'Highlight', drift: 'Lyric drift', card: 'Card', glow: 'Glow' };
+const CAP_STYLES = { drift: 'Lyric drift', card: 'Card', glow: 'Glow' }; // Kheron: these on staging and live too, the older four are gone
+const capPicked = () => flag('cap_looks') === 'off' ? String(setting('cap_look', 'drift')) : localStorage.getItem('mp.caplook') || String(setting('cap_look', 'drift'));
+let capSt = CAP_STYLES[capPicked()] ? capPicked() : Object.keys(CAP_STYLES)[0], capCount = localStorage.getItem('mp.capcount') === '1', capAct = -1, capCntKey = '';
+const capCounting = () => capSt === 'card';
 function capStUi() {
-  $('capSt').innerHTML = Object.entries(CAP_STYLES).map(([k, n]) => `<button type="button" data-k="${k}" class="${k === capSt ? 'on' : ''}">${n}</button>`).join('') + `<button type="button" data-k="count" class="${capCount ? 'on' : ''}" title="Show which affirmation you are on"># Count</button>`;
-  const v = $('capView'); Object.keys(CAP_STYLES).forEach(k => v.classList.toggle('cs-' + k, k === capSt)); $('capCnt').hidden = !capCount; capShown = null; capCntKey = '';
+  $('capSt').hidden = flag('cap_looks') === 'off';
+  $('capSt').innerHTML = Object.entries(CAP_STYLES).map(([k, n]) => `<button type="button" data-k="${k}" class="${k === capSt ? 'on' : ''}">${n}</button>`).join('') ;
+  const v = $('capView'); Object.keys(CAP_ALL).forEach(k => v.classList.toggle('cs-' + k, k === capSt)); $('capCnt').hidden = !capCounting(); capShown = null; capCntKey = '';
 }
 $('capSt').addEventListener('click', e => { e.stopPropagation(); const b = (e.target as El).closest('button[data-k]'); if (!b) return;
-  if ((b as El).dataset.k === 'count') { capCount = !capCount; localStorage.setItem('mp.capcount', capCount ? '1' : '0'); } else { capSt = (b as El).dataset.k; localStorage.setItem('mp.capst', capSt); } capStUi(); });
+  if ((b as El).dataset.k === 'count') { capCount = !capCount; localStorage.setItem('mp.capcount', capCount ? '1' : '0'); } else { capSt = (b as El).dataset.k; localStorage.setItem('mp.caplook', capSt); track('Memo Pad: Changed Caption Look', { look: capSt }); } capStUi(); });
 ['pointerdown', 'pointerup', 'dblclick'].forEach(t => $('capSt').addEventListener(t, e => e.stopPropagation()));
 capStUi();
 const capEsc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1060,6 +1167,20 @@ function capCounter(t, j) {
   while (i < W.length && dispSt[i] < t1 - 0.05) { const [, e] = sentenceAt(i); tot++; if (i <= j) n = tot; i = e + 1; }
   $('capCntT').textContent = tot ? `Affirmation ${Math.max(1, n)} of ${tot}` : ''; $('capCntB').style.width = (tot ? Math.max(1, n) / tot * 100 : 0) + '%';
 }
+// long lines shrink to fit the captions box, so they never run over the tabs, the style buttons or the clock (phones)
+function capFit() {
+  const V = $('capView'), L = $('capLine'), P = $('capPv'), N = $('capNx'); if (!V || V.hidden) return;
+  L.style.fontSize = ''; P.style.display = ''; N.style.display = '';
+  const cs = getComputedStyle(V), avail = V.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  const R = $('capRing'); R.style.display = '';
+  const used = () => (R.style.display ? 0 : R.offsetHeight + 18) + L.offsetHeight + (capSt === 'card' ? 38 : 0) + (P.style.display ? 0 : P.offsetHeight) + (N.style.display ? 0 : N.offsetHeight + 12) + ($('capCnt').hidden ? 0 : $('capCnt').offsetHeight + 8);
+  if (used() > avail) P.style.display = 'none';
+  if (used() > avail && capSt === 'glow') R.style.display = 'none';
+  if (used() > avail) N.style.display = 'none';
+  let fs = parseFloat(getComputedStyle(L).fontSize), n = 0;
+  while (used() > avail && fs > 14 && n++ < 20) { fs -= 1.5; L.style.fontSize = fs + 'px'; }
+}
+addEventListener('resize', () => { capShown = null; });
 function drawCap() {
   if (!cur) return;
   const t = audio.currentTime || 0, k = chapterAt(t);
@@ -1071,12 +1192,13 @@ function drawCap() {
     capShown = key; capAct = -1;
     if (capSt === 'plain') L.textContent = cur.words.slice(j, e + 1).map(w => w.text).join(' ');
     else L.innerHTML = cur.words.slice(j, e + 1).map((w, n) => `<span data-i="${j + n}">${capEsc(w.text)}</span>`).join(' ');
-    L.classList.remove('in'); void L.offsetWidth; L.classList.add('in');
+    const A = capSt === 'card' ? $('capCard') : L; L.classList.remove('in'); $('capCard').classList.remove('in'); void A.offsetWidth; A.classList.add('in');
     const [nj, ne] = e + 1 < cur.words.length ? sentenceAt(e + 1) : [0, -1];
     $('capNx').textContent = ne >= nj ? cur.words.slice(nj, ne + 1).map(w => w.text).join(' ') : '';
     const [pj, pe] = j > 0 ? sentenceAt(j - 1) : [0, -1];
-    $('capPv').textContent = capSt === 'lyric' && pe >= pj ? cur.words.slice(pj, pe + 1).map(w => w.text).join(' ') : '';
-    if (capCount) { const ck = cur.id + ':' + j + ':' + k; if (ck !== capCntKey) { capCntKey = ck; capCounter(t, j); } }
+    $('capPv').textContent = (capSt === 'lyric' || capSt === 'drift') && pe >= pj ? cur.words.slice(pj, pe + 1).map(w => w.text).join(' ') : '';
+    if (capCounting()) { const ck = cur.id + ':' + j + ':' + k; if (ck !== capCntKey) { capCntKey = ck; capCounter(t, j); } }
+    capFit();
   }
   if (capSt !== 'plain' && a !== capAct) { capAct = a; L.querySelectorAll('span[data-i]').forEach(s => { const i = +(s as El).dataset.i; s.className = i < a ? 'sd' : i === a ? 'on' : ''; }); }
 }
@@ -1164,6 +1286,47 @@ function renderChapters() {
     L.appendChild(d);
   });
   lastChap = -2;
+}
+// ---------- 1a: beat, voice and speed under the chapter you are on (the same controls as the Mix, kept in step both ways) ----------
+function pickVoice(id) {
+  const t = tracks.find(x => x.id === id); if (!t || t === cur) return;
+  const i = pl ? pl.p.items.findIndex(it => it.m === t.id && !it.t0 && it.t1 == null) : -1;
+  if (i >= 0) { pl.i = i; playItem(); return; }
+  stopPlaylist(); select(t).then(() => { if (cur === t) audio.play().catch(() => {}); });
+}
+let chOpen = localStorage.getItem('mp.chMix') !== '0', BL: any = null;
+const CH_MIX = false; // 1a's panel under the chapter, replaced by the Mix tab beside Chapters
+function chPanel() {
+  const L = $('clist'); if (!CH_MIX || !L || !cur || !BL) return; let P: any = $('chMix');
+  const on = L.querySelector('.chap.on') as El;
+  if (!on) { if (P) P.remove(); return; }
+  if (!P) { P = document.createElement('div'); P.id = 'chMix'; P.className = 'chmix'; chWire(P); }
+  if (on.nextSibling !== P) on.after(P);
+  const G = BL.groups(), bid = BL.beatId(), g = G.find(x => x.beats.some(b => b.id === bid));
+  const v: any = $('vVol'), rate = +(audio.playbackRate || 1).toFixed(2), best = bestRate(cur);
+  const voices = tracks.filter(t => listed(t) && t.category !== BEAT_CAT);
+  const beatName = bid ? (g?.beats.find(b => b.id === bid)?.title || 'Beat') : 'No beat';
+  const key = [chOpen, bid, rate, v?.value, cur.id, voices.length, G.length].join('|'); if (P.dataset.key === key) return; P.dataset.key = key;
+  const opt = (val, txt, sel) => `<option value="${esc(String(val))}"${sel ? ' selected' : ''}>${esc(txt)}</option>`;
+  const rates = [...new Set([0.8, 0.9, 1, 1.1, 1.25, 1.5, rate])].sort((a, b) => a - b);
+  P.innerHTML = `<button type="button" class="chmh" aria-expanded="${chOpen}"><b>${MIX_NAME}</b><small>♪ ${esc(beatName)} · ${rate}×</small><span>${chOpen ? '▴' : '▾'}</span></button>` + (!chOpen ? '' : `<div class="chmb">
+    ${shown('beat_chip') ? `<label>Beat <select data-x="genre" aria-label="Beat type">${opt('', 'No beat (voice only)', !g)}${G.map((x, i) => opt(i, x.name, x === g)).join('')}</select></label>
+    ${g ? `<label class="sub"><select data-x="beat" aria-label="Beat">${g.beats.map(b => opt(b.id, b.title, b.id === bid)).join('')}</select></label>` : ''}` : ''}
+    ${v && !$('vVolRow').hidden ? `<label>Voice <input type="range" min="0" max="100" value="${v.value}" data-x="vol" aria-label="Voice volume"></label>` : ''}
+    ${voices.length > 1 ? `<label class="sub"><select data-x="voice" aria-label="Voice track">${voices.map(t => opt(t.id, t.title, t === cur)).join('')}</select></label>` : ''}
+    <label>Speed <select data-x="speed" aria-label="Speed">${rates.map(r => opt(r, r + '×' + (best && Math.abs(best - r) < 0.001 ? ' (best)' : ''), Math.abs(r - rate) < 0.001)).join('')}</select></label>
+  </div>`);
+}
+function chWire(P) {
+  ['click', 'pointerdown', 'pointerup'].forEach(t => P.addEventListener(t, e => e.stopPropagation()));
+  P.addEventListener('click', e => { if ((e.target as El).closest('.chmh')) { chOpen = !chOpen; localStorage.setItem('mp.chMix', chOpen ? '1' : '0'); chPanel(); } });
+  P.addEventListener('input', e => { const x = e.target as any; if (x.dataset.x === 'vol') { const v: any = $('vVol'); v.value = x.value; v.dispatchEvent(new Event('input')); } });
+  P.addEventListener('change', e => { const x = e.target as any, k = x.dataset.x;
+    if (k === 'genre') { const g = BL.groups()[+x.value]; BL.pick(x.value === '' || !g ? null : g.beats[0].id); }
+    else if (k === 'beat') BL.pick(x.value);
+    else if (k === 'voice') pickVoice(x.value);
+    else if (k === 'speed') { setRate(+x.value); }
+    if (k === 'vol') return; P.dataset.key = ''; setTimeout(chPanel, 50); });
 }
 function addChapter() {
   if (!cur || !isOwn(cur)) return; const t = audio.currentTime; if (cur.chapters.some(c => Math.abs(c.t - t) < 1)) return;
@@ -1418,9 +1581,10 @@ function loop() {
   try { frame(); } catch (err) { reportErr(err); }
 }
 function frame() {
+  try { lofiCardsTick(); } catch {}
   if (cur) {
     const t = audio.currentTime; $('clock').textContent = clockFmt(t);
-    const k = chapterAt(t); if (k !== lastChap) { lastChap = k; $('chapnow').textContent = k >= 0 && cur.chapters.length > 1 ? `Chapter ${k + 1} · ${cur.chapters[k].title}` : ''; $('clist').querySelectorAll('.chap').forEach(el => el.classList.toggle('on', +(el as El).dataset.k === k)); updateMediaSession(); }
+    const k = chapterAt(t); if (k !== lastChap) { lastChap = k; $('chapnow').textContent = k >= 0 && cur.chapters.length > 1 ? `Chapter ${k + 1} · ${cur.chapters[k].title}` : ''; $('clist').querySelectorAll('.chap').forEach(el => el.classList.toggle('on', +(el as El).dataset.k === k)); updateMediaSession(); try { chPanel(); } catch {} }
     if (repeatMode === 'ch' && !pl && !rep && !audio.paused && k >= 0) { const end = cur.chapters[k + 1]?.t ?? cur.duration; if (t >= end - 0.05) audio.currentTime = cur.chapters[k].t; }
     if (++favTick % 15 === 0) updateMain();
     tickStats(t); tickPlaylist(t); tickRep(t); if (!$('reader').hidden) tickReader(t);
@@ -1524,6 +1688,7 @@ async function cvRun(addToLib) {
   if (!configured) { showAuth('MemoPad is not set up yet: the Supabase settings are missing.', true); return; }
   const { data: { session } } = await supabase.auth.getSession();
   if (session) start(session.user);
+  else if (LAUNCH && flag('guest_play') === 'on' && !(sessionStorage.getItem('mp.deep'))) start({ id: 'guest', guest: true, email: '' });
   else {
     // a shared link opened by someone not signed in: if that memo is public, go straight to the no-sign-up player
     const d = (() => { try { return JSON.parse(sessionStorage.getItem('mp.deep')); } catch { return null; } })();
@@ -1532,8 +1697,9 @@ async function cvRun(addToLib) {
   }
   supabase.auth.onAuthStateChange((ev, s) => {
     setTimeout(() => { // never await Supabase inside this callback
+      if (ev === 'SIGNED_OUT' && user?.guest) return;
       if (ev === 'SIGNED_OUT') { user = null; tracks = []; cur = null; audio.pause(); showAuth(); }
-      else if (s && s.user && (!user || user.id !== s.user.id)) start(s.user);
+      else if (s && s.user && (!user || user.id !== s.user.id)) { if (user?.guest) location.reload(); else start(s.user); }
     }, 0);
   });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register(at('/sw.js'), { scope: HOME }).catch(() => {});
@@ -1570,7 +1736,8 @@ let plTag = '';
 const plTags = () => [...new Set(playlists.flatMap(p => p.tags || []))].sort((a, b) => a.localeCompare(b));
 function renderPlaylists(L, q) {
   const tags = plTags(); if (plTag && !tags.includes(plTag)) plTag = '';
-  const list = playlists.filter(p => (!q || norm(p.name + ' ' + (p.tags || []).join(' ')).includes(q)) && (!plTag || (p.tags || []).includes(plTag))); if (!list.length && q) return;
+  const lp = LAUNCH ? launchPl() : null;
+  const list = [...(lp ? [lp] : []), ...playlists].filter(p => (!q || norm(p.name + ' ' + (p.tags || []).join(' ')).includes(q)) && (!plTag || (p.tags || []).includes(plTag))); if (!list.length && q) return;
   const h = document.createElement('h4'); h.className = 'plh'; h.innerHTML = 'Playlists <button type="button" class="plnew">＋ New playlist</button>'; L.appendChild(h);
   (h.querySelector('.plnew') as El).onclick = e => { e.stopPropagation(); openAddPl(null); };
   if (tags.length && catFilter === PLS) {
@@ -1582,21 +1749,42 @@ function renderPlaylists(L, q) {
     const d = document.createElement('div'); d.className = 'item pl' + (pl && pl.p === p ? ' playing' : '');
     const len = p.items.reduce((a, it) => a + itemLen(it), 0);
     d.innerHTML = `<span class="dot"></span><div style="min-width:0;flex:1"><div class="nm">${esc(p.name)}</div><div class="mt"><span>${p.items.length} item${p.items.length === 1 ? '' : 's'}</span><span>· ${short(len)}</span>${(p.tags || []).map(t => `<span class="pltag">#${esc(t)}</span>`).join('')}</div></div><div class="placts"><button class="idel iup" title="Upload files into it" aria-label="Upload files into ${esc(p.name)}">⬆</button><button class="idel iplay" title="Play" aria-label="Play ${esc(p.name)}">▶</button></div>`;
-    d.onclick = () => openEditPl(p);
+    d.onclick = () => { if (p.builtin) { startPlaylist(p, 0); closeLib(); } else openEditPl(p); };
     (d.querySelector('.iplay') as El).onclick = e => { e.stopPropagation(); startPlaylist(p, 0); closeLib(); };
     (d.querySelector('.iup') as El).onclick = e => { e.stopPropagation(); editPl = p; $('plFile').click(); };
+    if (p.builtin || !shown('create')) d.querySelector('.iup')?.remove();
+    if (p.builtin) d.classList.add('builtin');
     L.appendChild(d);
   });
 }
 // item null = just make a new playlist, then open it so files can go straight in
 function openAddPl(item) {
-  addItem = item; $('plHead').textContent = item ? 'Add to a playlist' : 'New playlist'; const L = $('plList'); L.innerHTML = '';
+  addItem = item; $('plHead').textContent = Array.isArray(item) ? `Add ${item.length} to a playlist` : item ? 'Add to a playlist' : 'New playlist'; const L = $('plList'); L.innerHTML = '';
   if (!item) { L.innerHTML = '<div class="none">Name it, then upload files straight into it.</div>'; $('plNew').value = ''; $('plDlg').classList.add('open'); setTimeout(() => $('plNew').focus(), 50); return; }
   if (!playlists.length) L.innerHTML = '<div class="none">No playlists yet. Name one below.</div>';
   playlists.forEach(p => { const b = document.createElement('button'); b.type = 'button'; b.className = 'plpick'; b.textContent = `${p.name}  ·  ${p.items.length}`; b.onclick = () => addTo(p); L.appendChild(b); });
   $('plNew').value = ''; $('plDlg').classList.add('open');
 }
-function addTo(p) { $('plDlg').classList.remove('open'); if (!addItem) { savePlaylists(); openLib(); return openEditPl(p); } p.items.push({ ...addItem }); savePlaylists(); toast(`Added to "${p.name}".`); }
+function addTo(p) {
+  $('plDlg').classList.remove('open'); if (!addItem) { savePlaylists(); openLib(); return openEditPl(p); }
+  const add = [].concat(addItem); add.forEach(it => p.items.push({ ...it })); savePlaylists();
+  toast(add.length > 1 ? `Added ${add.length} to "${p.name}".` : `Added to "${p.name}".`);
+  if (add.length > 1) { selecting = false; sel.clear(); selPaint(); renderLib(); }
+}
+// ---------- select several affirmations and add them all to a playlist in one go ----------
+let selecting = false; const sel = new Set<string>();
+function selPaint() {
+  const n = sel.size; $('selBar').hidden = !selecting; $('selN').textContent = n === 1 ? '1 selected' : `${n} selected`;
+  ($('selAdd') as El).disabled = !n; $('selAll').textContent = n && n === selList().length ? 'Select none' : 'Select all';
+  const b = $('selStart'); if (b) { b.textContent = selecting ? 'Done' : 'Select'; b.classList.toggle('on', selecting); }
+}
+const selList = () => [...document.querySelectorAll('#lib .item.vm')].map(el => (el as any)._t).filter(Boolean);
+function selToggle(v) { selecting = v; if (!v) sel.clear(); if (v && catFilter === PLS) catFilter = ''; renderCats(); selPaint(); renderLib(); }
+{ const h = document.querySelector('.libtitle'); if (h) h.insertAdjacentHTML('beforeend', ' <button type="button" class="selstart" id="selStart" title="Select several to add to a playlist">Select</button>'); }
+$('selStart').onclick = () => selToggle(!selecting);
+$('selX').onclick = () => selToggle(false);
+$('selAll').onclick = () => { const L = selList(); if (sel.size === L.length) sel.clear(); else L.forEach(t => sel.add(t.id)); selPaint(); renderLib(); };
+$('selAdd').onclick = () => { const items = tracks.filter(t => sel.has(t.id)).map(t => ({ m: t.id, label: t.title })); if (items.length) openAddPl(items); };
 $('plNewGo').onclick = () => { const n = ($('plNew').value as any).trim(); if (!n) { $('plNew').focus(); return; } const p = { id: crypto.randomUUID(), name: n, tags: plTag ? [plTag] : [], items: [] }; playlists.push(p); addTo(p); };
 $('plNew').addEventListener('keydown', e => { if (e.key === 'Enter') $('plNewGo').click(); });
 $('plClose').onclick = () => $('plDlg').classList.remove('open');
@@ -1635,7 +1823,7 @@ $('pePick').onclick = () => {
   const p = editPl, L = $('peList');
   if (picking) { const ids = [...L.querySelectorAll('input:checked')].map(x => (x as El).value); ids.forEach(id => { const t = tracks.find(x => x.id === id); if (t) p.items.push({ m: t.id, label: t.title }); }); savePlaylists(); openEditPl(p); if (ids.length) toast(`Added ${ids.length} to "${p.name}".`); return; }
   picking = true; $('peUp').hidden = true; $('pePick').textContent = 'Add the ticked ones';
-  const have = new Set(p.items.map(it => it.m)), mine = tracks.filter(isOwn);
+  const have = new Set(p.items.map(it => it.m)), mine = tracks.filter(t => listed(t) && t.category !== BEAT_CAT);
   L.innerHTML = mine.length ? '' : '<div class="none">No memos yet. Upload files instead.</div>';
   mine.forEach(t => { const r = document.createElement('label'); r.className = 'perow pick'; r.innerHTML = `<input type="checkbox" value="${t.id}"><span class="pt"></span><span class="pm">${have.has(t.id) ? 'in it' : short(t.duration)}</span>`; r.querySelector('.pt').textContent = t.title; L.appendChild(r); });
 };
@@ -1643,6 +1831,7 @@ $('pePlay').onclick = () => { $('plEdit').classList.remove('open'); if (editPl.i
 $('peDel').onclick = () => { if (!confirm(`Delete the playlist "${editPl.name}"? Your memos stay.`)) return; if (pl && pl.p === editPl) stopPlaylist(); playlists = playlists.filter(p => p !== editPl); savePlaylists(); $('plEdit').classList.remove('open'); };
 $('peClose').onclick = () => { $('peName').dispatchEvent(new Event('change')); $('plEdit').classList.remove('open'); };
 ['plDlg', 'plEdit'].forEach(id => $(id).addEventListener('click', e => { if ((e.target as El).id === id) $(id).classList.remove('open'); }));
+audio.addEventListener('play', () => { if (!pl && launchOnly() && inLaunch(cur)) { const p = launchPl(); if (p) { pl = { p, i: p.items.findIndex(it => it.m === cur.id) }; updatePlNow(); } } });
 async function startPlaylist(p, i) { track('Memo Pad: Started Playlist', { item_count: p.items.length }); pl = { p, i }; audio.loop = false; await playItem(); }
 function stopPlaylist() { if (!pl) return; pl = null; audio.loop = localStorage.getItem('mp.loop') === '1'; updatePlNow(); renderLib(); }
 async function playItem() {
@@ -1653,7 +1842,8 @@ async function playItem() {
   if (cur !== t) await select(t);
   plJump = Date.now();
   if (!pl || pl.p !== p || pl.i !== i) return;
-  const go = () => { plJump = Date.now(); audio.currentTime = it.t0 || 0; audio.play().catch(() => {}); };
+  const from = wholeItem(it, t) ? resumePos(t) : 0;
+  const go = () => { plJump = Date.now(); audio.currentTime = from || it.t0 || 0; if (from) toast('Carrying on from ' + short(from) + '.', false, 2500); audio.play().catch(() => {}); };
   audio.readyState >= 1 ? go() : audio.addEventListener('loadedmetadata', go, { once: true });
 }
 function nextInPlaylist() {
@@ -1719,8 +1909,15 @@ function justHeard() {
 // A cappella tracks play at 0.9× unless you pick another speed (remembered on this device).
 const isAcap = t => t?.category === 'A cappella';
 let otherRate = 1;
-function rateFor(t) { const v = isAcap(t) ? +(localStorage.getItem('mp.acRate') || 0.9) : otherRate; setTimeout(showOpts, 0); return v; }
-function setRate(v) { audio.playbackRate = v; if (isAcap(cur)) localStorage.setItem('mp.acRate', v); else otherRate = v; showOpts(); }
+// Each track can have a best speed (Kheron sets it on the switches page; voice-only tracks default to 0.9×).
+// It is used every time that track starts; you can still change the speed while it plays.
+function bestRate(t) { if (!t) return null; const m = setting<Record<string, number>>('track_speeds', {}), v = m && +m[t.id]; return v > 0 ? v : isAcap(t) ? 0.9 : null; }
+function rateFor(t) { const v = bestRate(t) || otherRate; setTimeout(showOpts, 0); return v; }
+function setRate(v) { audio.playbackRate = v; if (!bestRate(cur)) otherRate = v; showOpts(); }
+function bestPaint() {
+  const b = bestRate(cur), el = $('bestHint'); if (!el) return; const off = !b || Math.abs((audio.playbackRate || 1) - b) < 0.001;
+  el.hidden = !b; el.classList.toggle('now', off); el.innerHTML = b ? (off ? `Best at ${b}× ✓` : `Best at ${b}× · <u>set it</u>`) : '';
+}
 const segOn = (id, v) => { const s: any = $(id); if (![...s.options].some(o => +o.value === +v)) s.add(new Option(String(+(+v).toFixed(2)), v)); s.value = [...s.options].find(o => +o.value === +v).value; };
 const each = lineRepeater(audio, () => cur?.words, () => !!rep || !!pl);
 each.set(localStorage.getItem('mp.each') || 1); each.gap(localStorage.getItem('mp.gap') || 0);
@@ -1729,8 +1926,11 @@ function showOpts() {
   const v = audio.playbackRate || 1; segOn('speed', v); segOn('eachSeg', each.n); segOn('gapSeg', each.g);
   $('lineOpts').hidden = !cur?.words?.length; $('loopTrack').checked = audio.loop;
   const extra = cur?.words?.length ? [each.n > 1 ? `${each.n}×` : '', each.g ? 'pauses' : ''].filter(Boolean) : [];
-  $('setBtn').classList.toggle('on', v !== (isAcap(cur) ? 0.9 : 1) || extra.length > 0 || audio.loop); $('setBtn').title = ['Speed ' + +v.toFixed(2) + '×', ...extra].join(' · ') + (audio.loop ? ' · loop' : '');
+  if (LAUNCH) { $('setBtn').innerHTML = `<b class="spd">${+v.toFixed(2)}×</b>`; $('setBtn').setAttribute('aria-label', `Speed ${+v.toFixed(2)}×, beat and voice`); }
+  bestPaint(); try { chPanel(); } catch {}
+  $('setBtn').classList.toggle('on', v !== (bestRate(cur) || 1) || extra.length > 0 || audio.loop); $('setBtn').title = ['Speed ' + +v.toFixed(2) + '×', ...extra].join(' · ') + (audio.loop ? ' · loop' : '');
 }
+document.addEventListener('click', e => { if ((e.target as El).closest?.('.besthint') && cur) { const b = bestRate(cur); if (b) { setRate(b); toast(`Speed set to ${b}×`, false, 1500); } } });
 const segClick = (id, f) => $(id).addEventListener('change', e => { f(+(e.target as El).value); showOpts(); });
 segClick('speed', setRate);
 segClick('eachSeg', v => { each.set(v); localStorage.setItem('mp.each', v); });
@@ -1951,28 +2151,28 @@ let others = {}, othersAt = 0, pushedAt = 0;
 const dayTotal = k => (stats.days[k] || 0) + (others[k] || 0);
 function allDays() { const o = { ...stats.days }; for (const [k, v] of Object.entries(others)) o[k] = (o[k] || 0) + v; return o; }
 async function syncTime(all) {
-  if (!user) return; const u = user.id;
+  if (!user || user.guest) return; const u = user.id;
   await pushDays(u, 'app', all ? stats.days : { [dayOf()]: stats.days[dayOf()] || 0 });
   const o = await otherDays(u, 'app'); othersAt = Date.now();
   if (o && user && user.id === u) { others = o; statLine(); if ($('dash').classList.contains('open')) openDash(); }
 }
-function pushToday() { if (user) { pushedAt = performance.now(); pushDays(user.id, 'app', { [dayOf()]: stats.days[dayOf()] || 0 }); } }
+function pushToday() { if (user && !user.guest) { pushedAt = performance.now(); pushDays(user.id, 'app', { [dayOf()]: stats.days[dayOf()] || 0 }); } }
 addEventListener('pagehide', pushToday);
 document.addEventListener('visibilitychange', () => { if (document.hidden) pushToday(); else if (user && Date.now() - othersAt > 60000) syncTime(false); });
 function loadStats() { others = {}; try { stats = JSON.parse(localStorage.getItem(statKey())) || stats; } catch {} stats.days ||= {}; stats.tracks ||= {}; stats.plays ||= {}; stats.loved ||= {}; statLine(); }
 let playCounted = null, playSecs = 0;
 // ---------- play counts and ❤️ Loved (kept in step across your devices once the memopad_listens table exists) ----------
-const LOVED = '\u0001loved', PLS = '\u0001playlists', NEWEST = '\u0001newest', LISTENS = 'memopad_listens';
+const FAVS = '\u0001favs', LOVED = '\u0001loved', PLS = '\u0001playlists', NEWEST = '\u0001newest', LISTENS = 'memopad_listens';
 const isLoved = t => !!(t && stats.loved && stats.loved[t.id]);
 const playsOf = t => (t && stats.plays && stats.plays[t.id]) || 0;
 let listenSync = true;
 const listenRow = id => ({ user_id: user.id, memo_id: id, plays: stats.plays[id] || 0, loved: !!stats.loved[id], updated_at: new Date().toISOString() });
 function pushListen(id) {
-  if (!listenSync || !user || !navigator.onLine) return;
+  if (!listenSync || !user || user.guest || !navigator.onLine) return;
   supabase.from(LISTENS).upsert(listenRow(id)).then(({ error }) => { if (error) listenSync = false; });
 }
 async function syncListens() {
-  if (!user) return;
+  if (!user || user.guest) return;
   const { data, error } = await supabase.from(LISTENS).select('memo_id,plays,loved');
   if (error || !Array.isArray(data)) { listenSync = false; return; }
   listenSync = true; const seen = new Set(), push = [];
@@ -2051,6 +2251,7 @@ $('signOut2').onclick = () => $('signOut').click();
 const ppPref = () => { try { return JSON.parse(localStorage.getItem('mp.pp.' + user.id)) || { log: true, trig: '' }; } catch { return { log: true, trig: '' }; } };
 const ppSave = p => localStorage.setItem('mp.pp.' + user.id, JSON.stringify(p));
 async function loadPP() {
+  if (user.guest) return;
   const p = ppPref(); $('ppLog').checked = p.log;
   const { data } = await supabase.from('triggers').select('id,name,emoji').eq('user_id', user.id).is('deleted_at', null).order('name');
   const sel: any = $('ppTrig'); sel.innerHTML = '<option value="">None</option>' + (data || []).map(t => `<option value="${t.id}">${esc((t.emoji ? t.emoji + ' ' : '') + t.name)}</option>`).join('');
@@ -2063,6 +2264,7 @@ function finishedTrack(t) {
   logListen(`Listened to "${t.title}" on MemoPad`, t.id, trig);
 }
 async function logListen(title, key, trigOverride?) {
+  if (!user || user.guest) return;
   const p = { ...ppPref() }; if (trigOverride) p.trig = trigOverride; if (!p.log && !p.trig) return; if (!navigator.onLine) return;
   const day = dayOf(), once = `mp.logged.${user.id}.${day}.${key}`; if (localStorage.getItem(once)) return; localStorage.setItem(once, '1');
   try {
@@ -2983,10 +3185,22 @@ async function noteOpenEd(id, side = false) {
 }
 // ---------- side panel: Chapters or Notes (Kheron: read a note beside the to-do list instead of full screen) ----------
 let sideQ = '';
+// the Mix tab beside Chapters holds the same voice, beat and speed controls as the Mix button (the very same panel, moved in)
+let mixHome = null;
+function mixDock(on) {
+  const D = $('beatDlg'), S = $('sideMix'); if (!D || !S) return; S.hidden = !on;
+  if (on && D.parentElement !== S) { mixHome = mixHome || { p: D.parentElement, n: D.nextSibling }; S.appendChild(D); }
+  if (!on && D.parentElement === S && mixHome) mixHome.p.insertBefore(D, mixHome.n);
+  D.classList.toggle('docked', on); D.classList.toggle('open', on);
+  if (on) { try { BL?.render(); } catch {} }
+}
+// wide screens: the Mix button opens the Mix tab; phones keep the sheet
+document.addEventListener('click', e => { const b = (e.target as El).closest?.('#beatBtn'); if (!b) return; if (innerWidth <= 820 || EMBED || !$('sideTabs')?.offsetParent) { if ($('beatDlg').classList.contains('docked')) sideTab('ch'); return; } e.stopPropagation(); e.preventDefault(); sideTab('mix'); }, true);
 function sideTab(t) {
-  t = t === 'notes' ? 'notes' : t === 'pad' && !EMBED && innerWidth > 820 ? 'pad' : 'ch'; localStorage.setItem('mp.side', t);
+  if ((t === 'notes' && !shown('side_notes')) || (t === 'pad' && !shown('side_pad'))) t = 'ch';
+  t = t === 'notes' ? 'notes' : t === 'mix' ? 'mix' : t === 'pad' && !EMBED && innerWidth > 820 ? 'pad' : 'ch'; localStorage.setItem('mp.side', t);
   $('sideTabs').querySelectorAll('[data-st]').forEach(b => { const on = (b as El).dataset.st === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
-  $('sideCh').hidden = t !== 'ch'; $('sideNotes').hidden = t !== 'notes'; $('sidePad').hidden = t !== 'pad';
+  $('sideCh').hidden = t !== 'ch'; $('sideNotes').hidden = t !== 'notes'; $('sidePad').hidden = t !== 'pad'; mixDock(t === 'mix');
   if (t === 'ch') requestAnimationFrame(drawOverview); else if (t === 'notes') sideNotesPaint(); else sidePadOpen();
 }
 // the side window: a second MemoPad showing just the Pad, so any Pad tab (To-do list, Done list, Journal…) opens beside the main view.
@@ -4356,7 +4570,7 @@ setReaderLight(!!localStorage.getItem('mp.readerLight'));
 })();
 
 /* ---------- beat under the voice (see beatlayer.js) ---------- */
-initBeatLayer({ audio, getTracks: () => tracks, getCur: () => cur, toast, esc, onSaved: () => refresh(), onDelete: t => deleteTrack(t), onToLibrary: async t => toLibrary(t),
+BL = initBeatLayer({ audio, getTracks: () => launchOnly() ? tracks.filter(listed).sort(launchOrder) : tracks.filter(listed), getCur: () => cur, toast, esc, pickVoice: id => pickVoice(id), onChange: () => chPanel(), onSaved: () => refresh(), onDelete: t => deleteTrack(t), onToLibrary: async t => toLibrary(t), playVoice: () => { if (cur && audio.src && audio.paused) audio.play().catch(() => {}); },
   signedUrl: async t => { const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(t.audio_path, SIGN_SECS); if (error) throw error; return data.signedUrl; } });
 
 // ---------- pop out the Progress Pad Mind Sweep as a small floating window ----------

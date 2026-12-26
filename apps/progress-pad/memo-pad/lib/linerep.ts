@@ -23,19 +23,35 @@ export function lineRepeater(audio, getWords, skip = () => false) {
     if (t < st.e + 0.05 || st.wait || st.fin) return;
     if (gap > 0) {
       st.wait = true; audio._gap = true; audio.pause();
-      gt = window.setTimeout(() => { gt = 0; audio._gap = false; next(); audio.play().catch(() => {}); }, gap * 1000 / (audio.playbackRate || 1));
+      wait(gap * 1000 / (audio.playbackRate || 1));
       return;
     }
     next();
   }
+  // the pause between lines: remembers when it ends, so a new pause length can take over mid-pause
+  let gEnd = 0, gLen = 0;
+  function wait(ms) { clearTimeout(gt); gLen = ms; gEnd = performance.now() + ms; gt = window.setTimeout(resume, ms); }
+  function resume() { gt = 0; gEnd = 0; audio._gap = false; next(); audio.play().catch(() => {}); }
   function cancel() { if (!gt) return false; clearTimeout(gt); gt = 0; audio._gap = false; if (st) st.wait = false; return true; }
   let raf = 0; const loop = () => { raf = 0; check(); if (!audio.paused) raf = requestAnimationFrame(loop); };
   audio.addEventListener('play', () => { if (cancel()) next(); if (!raf) raf = requestAnimationFrame(loop); });
   audio.addEventListener('timeupdate', check); // keeps working with the screen locked, when frames stop
   audio.addEventListener('emptied', () => { cancel(); st = null; });
   return {
-    set(v) { n = Math.max(1, Math.min(3, +v || 1)); st = null; }, get n() { return n; },
-    gap(v) { gap = Math.max(0, +v || 0); st = null; }, get g() { return gap; },
+    // Changing these while a track plays carries on smoothly (Kheron, Dec 2026): the line being said keeps its place,
+    // so there's no jump back, no restart and no extra repeat. A pause that is running gets the new length straight away.
+    set(v) {
+      n = Math.max(1, Math.min(3, +v || 1));
+      if (st) { st.done = Math.min(st.done, n - 1); if (st.fin && st.done < n - 1) st.fin = false; }
+    }, get n() { return n; },
+    gap(v) {
+      const old = gap; gap = Math.max(0, +v || 0);
+      if (gt) { // in a pause right now
+        if (gap <= 0) { clearTimeout(gt); resume(); return; }
+        const done = gLen - Math.max(0, gEnd - performance.now()), want = gap * 1000 / (audio.playbackRate || 1);
+        wait(Math.max(0, want - done));
+      } else if (old <= 0 && gap > 0 && st) st.fin = false;
+    }, get g() { return gap; },
     inGap: () => !!gt, cancel, reset() { cancel(); st = null; },
   };
 }
