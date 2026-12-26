@@ -140,6 +140,7 @@ export function Player() {
             <div className="lofisc capst" id="capSt" role="group" aria-label="Caption style" />
           </div>
           <div className="lofisc" id="lofiSc" data-ff="lofi" hidden role="group" aria-label="Lofi scene" />
+          <div className="lofic" id="lofiCards" data-ff="lofi" hidden tabIndex={0} role="group" aria-label="Lines: swipe or use the arrow keys" />
           <div className="lofinudge" id="lofiNudge" data-ff="lofi" hidden>
             <span className="lnt"><b>🌧 Try Lofi</b> Calm rain scenes while you listen</span>
             <button type="button" id="lnTry">Try it</button>

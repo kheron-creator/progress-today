@@ -15,6 +15,7 @@ import { parseScript, alignToAsr, spreadOverVoice, scriptChapters } from './scri
 import { displayStarts } from './sync';
 import { LOFI_DRAW } from './lofi';
 import { pushDays, otherDays } from './listentime';
+import { posOf, setPos, loadPositions, flushPositions } from './positions';
 import { initBeatLayer } from './beatlayer';
 import { initTips } from './tips';
 import { openPadIntro, introDone, tutPaint, initPadIntroSettings, nudgePaint } from './padintro';
@@ -132,6 +133,7 @@ async function start(u) {
   requestAnimationFrame(loop);
   await refresh();
   syncListens(); syncTime(true);
+  if (!u.guest) loadPositions(u.id).then(() => { try { if (cur && audio.paused && audio.currentTime < 1) resumeAt(cur); } catch {} });
   importSharedPlaylist();
   if (sessionStorage.getItem('mp.deep') && !openDeep()) { sessionStorage.removeItem('mp.deep'); toast('That memo is not shared with you, or it was removed.', true); }
   refreshStorage();
@@ -463,7 +465,7 @@ function prepAudio(t) {
 // a dropped-down memo that isn't playing yet: the same player as usual; the current memo keeps playing until you press Play
 function peekBox(t) {
   const x = document.createElement('div'); x.className = 'vexp vpk';
-  const D = t.duration || 0, saved = +localStorage.getItem('mp.pos.' + t.id) || 0;
+  const D = t.duration || 0, saved = posOf(t.id);
   let st = saved >= 5 && saved < D - 10 ? saved : 0;
   x.innerHTML = `<div class="vbar"><i></i><b></b></div><div class="vtimes"><span class="vnow"></span><span class="vrem"></span></div>
     <div class="vctl"><button type="button" class="vb vwave" title="Open in the full player" aria-label="Open in the full player">${IC.wave}</button><span class="vmid"><button type="button" class="vb" data-a="back" aria-label="Back 15 seconds">${IC.back}</button><button type="button" class="vb vplay" data-a="play" aria-label="Play ${esc(t.title)}">${IC.play}</button><button type="button" class="vb" data-a="fwd" aria-label="Forward 15 seconds">${IC.fwd}</button></span>${isOwn(t) ? `<button type="button" class="vb vbin" title="Delete" aria-label="Delete ${esc(t.title)}">${IC.bin}</button>` : '<span class="vb"></span>'}</div>`;
@@ -579,21 +581,24 @@ async function loadAudio(t) {
 let skipResume = false;
 function resumeAt(t) {
   if (skipResume) { skipResume = false; return; }
-  if (pl) return;
-  const p = +localStorage.getItem('mp.pos.' + t.id) || 0; if (p < 5 || p > (t.duration || 1e9) - 10) return;
+  if (pl) { const it = pl.p.items[pl.i]; if (it && it.m === t.id && !wholeItem(it, t)) return; } // a clip of a track starts where the clip starts
+  const p = resumePos(t); if (!p) return;
   const go = () => { if (cur === t && pendingSeek == null && audio.currentTime < 1) { audio.currentTime = p; toast('Carrying on from ' + short(p) + '.', false, 2500); } };
   audio.readyState >= 1 ? go() : audio.addEventListener('loadedmetadata', go, { once: true });
 }
+// a playlist item that is the whole track (not a chapter clip)
+const wholeItem = (it, t) => !!it && it.m === t.id && !it.t0 && it.t1 == null;
+const resumePos = t => { const p = posOf(t.id); return p < 5 || p > (t.duration || 1e9) - 10 ? 0 : p; };
 let posSaved = 0;
 function savePos(force) {
   if (!cur || !audio.src || !audio.duration) return; const now = performance.now(); if (!force && now - posSaved < 4000) return; posSaved = now;
-  const t = audio.currentTime; if (t > audio.duration - 10) localStorage.removeItem('mp.pos.' + cur.id); else localStorage.setItem('mp.pos.' + cur.id, t.toFixed(1));
+  const t = audio.currentTime; if (t < 1) return; setPos(cur.id, t > audio.duration - 10 ? null : t, force);
 }
 audio.addEventListener('timeupdate', () => savePos(false));
 audio.addEventListener('pause', () => savePos(true));
 audio.addEventListener('ended', () => {
   if (cur) track('Memo Pad: Finished Memo', { memo_id: cur.id, duration_s: Math.round(cur.duration || 0) });
-  if (cur) localStorage.removeItem('mp.pos.' + cur.id);
+  if (cur) setPos(cur.id, null, true);
   if (pl) { nextInPlaylist(); return; }
   if (sleep.chapter) return; // the sleep timer said stop here
   // carry on with the next memo down your list
@@ -601,6 +606,7 @@ audio.addEventListener('ended', () => {
   if (n) { toast('Up next: ' + n.title, false, 2500); select(n).then(() => audio.play().catch(() => {})); }
 });
 addEventListener('pagehide', () => savePos(true));
+document.addEventListener('visibilitychange', () => { if (document.hidden) { savePos(true); flushPositions(); } });
 
 // sleep timer: fades out gently, then pauses
 const sleep = { end: 0, chapter: false, timer: 0 };
@@ -739,7 +745,7 @@ async function finishDelete(t) {
   const st = await supabase.storage.from(BUCKET).remove([t.audio_path]);
   const del = await supabase.from(TABLE).delete().eq('id', t.id);
   if (del.error || st.error) { tracks.push(t); renderCats(); renderLib(); toast('Could not delete: ' + (del.error || st.error).message, true); return; }
-  cacheDel(t.id); localStorage.removeItem('mp.pos.' + t.id); refreshStorage();
+  cacheDel(t.id); setPos(t.id, null, true); refreshStorage();
 }
 // leaving the page before the 10 seconds are up keeps the memo (nothing is lost by accident)
 $('delBtn').onclick = () => deleteTrack(cur);
@@ -768,7 +774,7 @@ let relinking = false;
 async function relink(play) {
   const t = cur; if (!t || relinking || !srcUrl || (srcUrl.startsWith('blob:') && !t.audio_path)) return false;
   if (srcUrl.startsWith('blob:')) t.blob = null; // the copy saved on this device won't play: use the online one
-  relinking = true; const at = audio.currentTime || +localStorage.getItem('mp.pos.' + t.id) || 0;
+  relinking = true; const at = audio.currentTime || posOf(t.id);
   try {
     const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(t.audio_path, SIGN_SECS);
     if (error || cur !== t) return false;
@@ -1006,19 +1012,48 @@ function drawListenTime(cv, wx, d, band, e, now) {
 const LOFI_SCENES = { glass: { name: 'Rain on glass', e: '🌧' }, neon: { name: 'Neon message', e: '🌃' }, path: { name: 'The forward path', e: '🌄' }, boat: { name: 'Paper boat', e: '⛵' }, breathe: { name: 'Breathe', e: '🫧' }, anime: { name: 'Anime night', e: '🌙' }, water: { name: 'Watercolour', e: '🎨' }, minimal: { name: 'Calm gradient', e: '🌌' }, paper: { name: 'Paper city', e: '🏙' }, candle: { name: 'Candle', e: '🕯' } };
 // the Lofi tab wears the scene's emoji; pressing it again moves to the next scene, so the emoji changes each press
 function lofiTab() { const e = LOFI_SCENES[lofiScene].e; document.querySelectorAll('#vizSw [data-v="lofi"], #vfSw [data-v="lofi"]').forEach(b => { if ((b as El).dataset.e === e) return; const first = !(b as El).dataset.e; (b as El).dataset.e = e; b.textContent = e + ' Lofi'; (b as El).title = vizStyle === 'lofi' ? 'Next scene' : LOFI_SCENES[lofiScene].name; if (!first) { b.classList.remove('lofipop'); void (b as El).offsetWidth; b.classList.add('lofipop'); } }); }
-let lofiScene = LOFI_SCENES[localStorage.getItem('mp.lofi')] ? localStorage.getItem('mp.lofi') : 'glass';
-function nextLofiScene() { const k = Object.keys(LOFI_SCENES); setLofiScene(k[(k.indexOf(lofiScene) + 1) % k.length]); }
+// 7c: the breathing circle is hidden (captions instead of circles); its code stays in lofi.ts
+const LOFI_HIDE = ['breathe'], lofiKeys = () => Object.keys(LOFI_SCENES).filter(k => !LOFI_HIDE.includes(k));
+let lofiScene = lofiKeys().includes(localStorage.getItem('mp.lofi')) ? localStorage.getItem('mp.lofi') : 'glass';
+function nextLofiScene() { const k = lofiKeys(); setLofiScene(k[(k.indexOf(lofiScene) + 1) % k.length]); }
 function setLofiScene(k) { lofiScene = k; localStorage.setItem('mp.lofi', k); lofiMark(); lofiUi(); lofiTab(); }
 lofiTab();
 // Lofi is easy to find: scene names show along the bottom while it is on, and a calm one-line nudge
 // appears (at most once a day, never again once tried or after 3 "not now"s) when you have listened a while.
 function lofiUi() {
-  const on = vizStyle === 'lofi', sc = $('lofiSc'); if (!sc) return; sc.hidden = !on;
-  if (on) { localStorage.setItem('mp.lofiTried', '1'); $('lofiNudge').hidden = true; sc.innerHTML = Object.entries(LOFI_SCENES).map(([k, x]) => `<button type="button" data-k="${k}" class="${k === lofiScene ? 'on' : ''}">${x.name}</button>`).join(''); }
+  const on = vizStyle === 'lofi', sc = $('lofiSc'); if (!sc) return; sc.hidden = !on; lofiCards();
+  if (on) { localStorage.setItem('mp.lofiTried', '1'); $('lofiNudge').hidden = true; sc.innerHTML = Object.entries(LOFI_SCENES).filter(([k]) => !LOFI_HIDE.includes(k)).map(([k, x]) => `<button type="button" data-k="${k}" class="${k === lofiScene ? 'on' : ''}">${x.name}</button>`).join(''); }
 }
 $('lofiSc').addEventListener('click', e => { e.stopPropagation(); const b = (e.target as El).closest('button[data-k]'); if (b) setLofiScene((b as El).dataset.k); });
 ['pointerdown', 'pointerup'].forEach(t => { $('lofiSc').addEventListener(t, e => e.stopPropagation()); $('lofiNudge').addEventListener(t, e => e.stopPropagation()); });
 let lofiNudged = false;
+// ---------- 7c: a strip of caption cards along the bottom of Lofi: flick through the lines (swipe, drag, arrow keys); tap one to hear it ----------
+let lcFor = null, lcSent = [], lcAct = -1, lcHold = 0;
+function lofiCards() {
+  const L = $('lofiCards'); if (!L) return;
+  const on = vizStyle === 'lofi' && shown('lofi') && !!cur?.words?.length; L.hidden = !on; if (!on) return;
+  if (lcFor === cur) return; lcFor = cur; lcAct = -1; lcSent = [];
+  for (let i = 0; i < cur.words.length;) { const [j, k] = sentenceAt(i); lcSent.push([j, k]); i = Math.max(k + 1, i + 1); }
+  L.innerHTML = lcSent.map(([j, k], n) => `<button type="button" class="lcard" data-n="${n}">${esc(cur.words.slice(j, k + 1).map(w => w.text).join(' '))}</button>`).join('');
+}
+function lofiCardsTick() {
+  if (vizStyle !== 'lofi' || !cur?.words?.length) return; if (lcFor !== cur) lofiCards();
+  const L = $('lofiCards'); if (!L || L.hidden) return;
+  const a = Math.max(0, activeWord(audio.currentTime || 0)), n = lcSent.findIndex(([j, k]) => a >= j && a <= k);
+  if (n < 0 || n === lcAct) return; lcAct = n;
+  L.querySelectorAll('.lcard.on').forEach(b => b.classList.remove('on'));
+  const b = L.children[n] as El; if (!b) return; b.classList.add('on');
+  if (Date.now() > lcHold) L.scrollTo({ left: b.offsetLeft - (L.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' });
+}
+{
+  const L = $('lofiCards'); let drag = null;
+  ['pointerdown', 'pointerup', 'click', 'wheel', 'touchstart'].forEach(t => L.addEventListener(t, e => { e.stopPropagation(); lcHold = Date.now() + 5000; }, { passive: true }));
+  L.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') return; drag = { x: e.clientX, s: L.scrollLeft, moved: false }; });
+  addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x; if (Math.abs(dx) > 4) drag.moved = true; L.scrollLeft = drag.s - dx; });
+  addEventListener('pointerup', () => { if (drag) setTimeout(() => (drag = null), 0); });
+  L.addEventListener('click', e => { if (drag?.moved) return; const b = (e.target as El).closest('.lcard'); if (!b || !cur) return; const [j] = lcSent[+(b as El).dataset.n] || []; if (j == null) return; audio.currentTime = sentStart(j); lcHold = 0; });
+  L.addEventListener('keydown', e => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); e.stopPropagation(); lcHold = Date.now() + 5000; const w = (L.querySelector('.lcard') as El)?.offsetWidth || 200; L.scrollBy({ left: (e.key === 'ArrowLeft' ? -1 : 1) * (w + 8), behavior: 'smooth' }); });
+}
 lofiUi();
 setInterval(() => {
   if (!shown('lofi') || lofiNudged || audio.paused || audio.currentTime < 30 || ['lofi', 'pad'].includes(vizStyle) || localStorage.getItem('mp.lofiTried')) return;
@@ -1034,7 +1069,7 @@ lofiMark();
 function drawLofi(cv, wx, d, band, e, now) {
   const W = cv.width, H = cv.height, M = Math.min(W, H);
   wx.save(); (LOFI_DRAW[lofiScene] || LOFI_DRAW.glass)(wx, W, H, M, e, now); wx.restore();
-  if (lofiScene === 'breathe' && cv.id !== 'vfCanvas') lofiCaption(wx, W, H, M);
+  if (cv.id !== 'vfCanvas') lofiCaption(wx, W, H, M); // the live caption for the line being said, on every scene
 }
 // Breathe keeps the captions going: the line being said sits inside the circle, the word now in white
 function lofiCaption(x, W, H, M) {
@@ -1481,6 +1516,7 @@ function loop() {
   try { frame(); } catch (err) { reportErr(err); }
 }
 function frame() {
+  try { lofiCardsTick(); } catch {}
   if (cur) {
     const t = audio.currentTime; $('clock').textContent = clockFmt(t);
     const k = chapterAt(t); if (k !== lastChap) { lastChap = k; $('chapnow').textContent = k >= 0 && cur.chapters.length > 1 ? `Chapter ${k + 1} · ${cur.chapters[k].title}` : ''; $('clist').querySelectorAll('.chap').forEach(el => el.classList.toggle('on', +(el as El).dataset.k === k)); updateMediaSession(); }
@@ -1741,7 +1777,8 @@ async function playItem() {
   if (cur !== t) await select(t);
   plJump = Date.now();
   if (!pl || pl.p !== p || pl.i !== i) return;
-  const go = () => { plJump = Date.now(); audio.currentTime = it.t0 || 0; audio.play().catch(() => {}); };
+  const from = wholeItem(it, t) ? resumePos(t) : 0;
+  const go = () => { plJump = Date.now(); audio.currentTime = from || it.t0 || 0; if (from) toast('Carrying on from ' + short(from) + '.', false, 2500); audio.play().catch(() => {}); };
   audio.readyState >= 1 ? go() : audio.addEventListener('loadedmetadata', go, { once: true });
 }
 function nextInPlaylist() {
