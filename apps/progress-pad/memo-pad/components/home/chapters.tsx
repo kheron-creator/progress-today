@@ -5,6 +5,7 @@ export function Chapters() {
       <div className="rz" id="rzR" title="Drag to resize" />
       <div className="sidetabs" id="sideTabs" role="tablist" aria-label="Side panel">
         <button type="button" role="tab" data-st="ch" className="on">Chapters</button>
+        <button type="button" role="tab" data-st="mix" id="mixTab">Mix</button>
         <button type="button" role="tab" data-st="notes" data-ff="side_notes">Notes</button>
         <button type="button" role="tab" data-st="pad" className="stpad" data-ff="side_pad">Pad</button>
       </div>
@@ -28,6 +29,7 @@ export function Chapters() {
         <div className="sidedock" id="sideDock" />
       </div>
       <div className="sidepad" id="sidePad" data-ff="side_pad" hidden />
+      <div className="sidemix" id="sideMix" hidden />
     </aside>
   );
 }

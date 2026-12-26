@@ -7,8 +7,8 @@ const MOODS = [
   ['Afro sunrise', 'upbeat, guitar and piano', 'm-bright', 'afro-sunrise', 'Afro'],
   ['Afro bounce', 'upbeat, highlife piano', 'm-bright', 'afro-bounce', 'Afro'],
   ['Afro chill', 'smooth guitar, laid back', 'm-chill', 'afro-chill', 'Afro'],
-  ['Amapiano', 'log drum, piano groove', 'm-bright', 'amapiano', 'Afro'],
-  ['Amapiano soul', 'jazzy keys, mellow', 'm-lofi', 'amapiano-soul', 'Afro'],
+  ['Amapiano', 'log drum, piano groove', 'm-bright', 'amapiano', 'Amapiano'],
+  ['Amapiano soul', 'jazzy keys, mellow', 'm-lofi', 'amapiano-soul', 'Amapiano'],
   ['Afro pop', 'bright piano hook, pop', 'm-bright', 'afro-pop', 'Pop & dancehall'],
   ['Dancehall keys', 'riddim drums, warm piano', 'm-bright', 'dancehall-keys', 'Pop & dancehall'],
   ['Piano hip-hop', 'boom bap, soulful piano', 'm-lofi', 'piano-hiphop', 'Hip-hop & lofi'],
@@ -22,7 +22,7 @@ const MOODS = [
   ['Deep focus', 'minimal, steady pulse', 'm-synth', 'deep-focus', 'Focus & ambient'],
   ['Atmospheric', 'airy, ambient', 'm-synth', 'atmospheric', 'Focus & ambient'],
 ];
-export const GENRES = ['Afro', 'Pop & dancehall', 'Hip-hop & lofi', 'Keys & soul', 'Focus & ambient'];
+export const GENRES = ['Afro', 'Amapiano', 'Pop & dancehall', 'Hip-hop & lofi', 'Keys & soul', 'Focus & ambient'];
 // Suno made two takes of each mood (amapiano, afro chill, gospel keys and deep focus added 18 Dec 2026;
 // afro sunrise, afro bounce, afro pop, dancehall keys, piano hip-hop and afro lofi added 19 Dec 2026).
 export const MP_BEATS = MOODS.flatMap(([name, sub, cls, f, genre]) => [1, 2].map(n => ({ name: `${name} ${n}`, sub, cls, genre, art: f, url: `${BASE}${f}${n === 2 ? '-2' : ''}.mp3` })));

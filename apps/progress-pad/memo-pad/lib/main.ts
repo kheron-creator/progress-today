@@ -15,7 +15,8 @@ import { parseScript, alignToAsr, spreadOverVoice, scriptChapters } from './scri
 import { displayStarts } from './sync';
 import { LOFI_DRAW } from './lofi';
 import { pushDays, otherDays } from './listentime';
-import { initBeatLayer } from './beatlayer';
+import { posOf, setPos, loadPositions, flushPositions } from './positions';
+import { initBeatLayer, MIX_NAME } from './beatlayer';
 import { initTips } from './tips';
 import { openPadIntro, introDone, tutPaint, initPadIntroSettings, nudgePaint } from './padintro';
 import { dayClock, clockLook } from './dayclock';
@@ -132,6 +133,7 @@ async function start(u) {
   requestAnimationFrame(loop);
   await refresh();
   syncListens(); syncTime(true);
+  if (!u.guest) loadPositions(u.id).then(() => { try { if (cur && audio.paused && audio.currentTime < 1) resumeAt(cur); } catch {} });
   importSharedPlaylist();
   if (sessionStorage.getItem('mp.deep') && !openDeep()) { sessionStorage.removeItem('mp.deep'); toast('That memo is not shared with you, or it was removed.', true); }
   refreshStorage();
@@ -150,6 +152,7 @@ const firstListed = () => launchOnly() ? [...tracks].sort(launchOrder)[0] : trac
 function launchPl() { const items = tracks.filter(inLaunch).sort(launchOrder).map(t => ({ m: t.id, label: t.title })); return items.length ? { id: 'launch', name: LAUNCH_PLAYLIST_NAME, tags: [], items, builtin: true } : null; }
 // what the switches change outside the page's own markup
 function launchUi() {
+  if ($('mixTab')) $('mixTab').textContent = MIX_NAME;
   if (adminTools()) { $('shareWrap').removeAttribute('data-ff'); if (!$('ffLink')) $('signOut2').insertAdjacentHTML('beforebegin', `<a id="ffLink" href="${HOME}/flags">Switches</a> `); }
   if (LAUNCH) $('emptycard').querySelector('p:last-of-type').textContent = 'Your playlist is loading. If nothing shows, check your connection and refresh.';
   try { setViz(vizStyle); } catch {}
@@ -463,7 +466,7 @@ function prepAudio(t) {
 // a dropped-down memo that isn't playing yet: the same player as usual; the current memo keeps playing until you press Play
 function peekBox(t) {
   const x = document.createElement('div'); x.className = 'vexp vpk';
-  const D = t.duration || 0, saved = +localStorage.getItem('mp.pos.' + t.id) || 0;
+  const D = t.duration || 0, saved = posOf(t.id);
   let st = saved >= 5 && saved < D - 10 ? saved : 0;
   x.innerHTML = `<div class="vbar"><i></i><b></b></div><div class="vtimes"><span class="vnow"></span><span class="vrem"></span></div>
     <div class="vctl"><button type="button" class="vb vwave" title="Open in the full player" aria-label="Open in the full player">${IC.wave}</button><span class="vmid"><button type="button" class="vb" data-a="back" aria-label="Back 15 seconds">${IC.back}</button><button type="button" class="vb vplay" data-a="play" aria-label="Play ${esc(t.title)}">${IC.play}</button><button type="button" class="vb" data-a="fwd" aria-label="Forward 15 seconds">${IC.fwd}</button></span>${isOwn(t) ? `<button type="button" class="vb vbin" title="Delete" aria-label="Delete ${esc(t.title)}">${IC.bin}</button>` : '<span class="vb"></span>'}</div>`;
@@ -579,21 +582,24 @@ async function loadAudio(t) {
 let skipResume = false;
 function resumeAt(t) {
   if (skipResume) { skipResume = false; return; }
-  if (pl) return;
-  const p = +localStorage.getItem('mp.pos.' + t.id) || 0; if (p < 5 || p > (t.duration || 1e9) - 10) return;
+  if (pl) { const it = pl.p.items[pl.i]; if (it && it.m === t.id && !wholeItem(it, t)) return; } // a clip of a track starts where the clip starts
+  const p = resumePos(t); if (!p) return;
   const go = () => { if (cur === t && pendingSeek == null && audio.currentTime < 1) { audio.currentTime = p; toast('Carrying on from ' + short(p) + '.', false, 2500); } };
   audio.readyState >= 1 ? go() : audio.addEventListener('loadedmetadata', go, { once: true });
 }
+// a playlist item that is the whole track (not a chapter clip)
+const wholeItem = (it, t) => !!it && it.m === t.id && !it.t0 && it.t1 == null;
+const resumePos = t => { const p = posOf(t.id); return p < 5 || p > (t.duration || 1e9) - 10 ? 0 : p; };
 let posSaved = 0;
 function savePos(force) {
   if (!cur || !audio.src || !audio.duration) return; const now = performance.now(); if (!force && now - posSaved < 4000) return; posSaved = now;
-  const t = audio.currentTime; if (t > audio.duration - 10) localStorage.removeItem('mp.pos.' + cur.id); else localStorage.setItem('mp.pos.' + cur.id, t.toFixed(1));
+  const t = audio.currentTime; if (t < 1) return; setPos(cur.id, t > audio.duration - 10 ? null : t, force);
 }
 audio.addEventListener('timeupdate', () => savePos(false));
 audio.addEventListener('pause', () => savePos(true));
 audio.addEventListener('ended', () => {
   if (cur) track('Memo Pad: Finished Memo', { memo_id: cur.id, duration_s: Math.round(cur.duration || 0) });
-  if (cur) localStorage.removeItem('mp.pos.' + cur.id);
+  if (cur) setPos(cur.id, null, true);
   if (pl) { nextInPlaylist(); return; }
   if (sleep.chapter) return; // the sleep timer said stop here
   // carry on with the next memo down your list
@@ -601,6 +607,7 @@ audio.addEventListener('ended', () => {
   if (n) { toast('Up next: ' + n.title, false, 2500); select(n).then(() => audio.play().catch(() => {})); }
 });
 addEventListener('pagehide', () => savePos(true));
+document.addEventListener('visibilitychange', () => { if (document.hidden) { savePos(true); flushPositions(); } });
 
 // sleep timer: fades out gently, then pauses
 const sleep = { end: 0, chapter: false, timer: 0 };
@@ -739,7 +746,7 @@ async function finishDelete(t) {
   const st = await supabase.storage.from(BUCKET).remove([t.audio_path]);
   const del = await supabase.from(TABLE).delete().eq('id', t.id);
   if (del.error || st.error) { tracks.push(t); renderCats(); renderLib(); toast('Could not delete: ' + (del.error || st.error).message, true); return; }
-  cacheDel(t.id); localStorage.removeItem('mp.pos.' + t.id); refreshStorage();
+  cacheDel(t.id); setPos(t.id, null, true); refreshStorage();
 }
 // leaving the page before the 10 seconds are up keeps the memo (nothing is lost by accident)
 $('delBtn').onclick = () => deleteTrack(cur);
@@ -768,7 +775,7 @@ let relinking = false;
 async function relink(play) {
   const t = cur; if (!t || relinking || !srcUrl || (srcUrl.startsWith('blob:') && !t.audio_path)) return false;
   if (srcUrl.startsWith('blob:')) t.blob = null; // the copy saved on this device won't play: use the online one
-  relinking = true; const at = audio.currentTime || +localStorage.getItem('mp.pos.' + t.id) || 0;
+  relinking = true; const at = audio.currentTime || posOf(t.id);
   try {
     const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(t.audio_path, SIGN_SECS);
     if (error || cur !== t) return false;
@@ -1006,19 +1013,48 @@ function drawListenTime(cv, wx, d, band, e, now) {
 const LOFI_SCENES = { glass: { name: 'Rain on glass', e: '🌧' }, neon: { name: 'Neon message', e: '🌃' }, path: { name: 'The forward path', e: '🌄' }, boat: { name: 'Paper boat', e: '⛵' }, breathe: { name: 'Breathe', e: '🫧' }, anime: { name: 'Anime night', e: '🌙' }, water: { name: 'Watercolour', e: '🎨' }, minimal: { name: 'Calm gradient', e: '🌌' }, paper: { name: 'Paper city', e: '🏙' }, candle: { name: 'Candle', e: '🕯' } };
 // the Lofi tab wears the scene's emoji; pressing it again moves to the next scene, so the emoji changes each press
 function lofiTab() { const e = LOFI_SCENES[lofiScene].e; document.querySelectorAll('#vizSw [data-v="lofi"], #vfSw [data-v="lofi"]').forEach(b => { if ((b as El).dataset.e === e) return; const first = !(b as El).dataset.e; (b as El).dataset.e = e; b.textContent = e + ' Lofi'; (b as El).title = vizStyle === 'lofi' ? 'Next scene' : LOFI_SCENES[lofiScene].name; if (!first) { b.classList.remove('lofipop'); void (b as El).offsetWidth; b.classList.add('lofipop'); } }); }
-let lofiScene = LOFI_SCENES[localStorage.getItem('mp.lofi')] ? localStorage.getItem('mp.lofi') : 'glass';
-function nextLofiScene() { const k = Object.keys(LOFI_SCENES); setLofiScene(k[(k.indexOf(lofiScene) + 1) % k.length]); }
+// 7c: the breathing circle is hidden (captions instead of circles); its code stays in lofi.ts
+const LOFI_HIDE = ['breathe'], lofiKeys = () => Object.keys(LOFI_SCENES).filter(k => !LOFI_HIDE.includes(k));
+let lofiScene = lofiKeys().includes(localStorage.getItem('mp.lofi')) ? localStorage.getItem('mp.lofi') : 'glass';
+function nextLofiScene() { const k = lofiKeys(); setLofiScene(k[(k.indexOf(lofiScene) + 1) % k.length]); }
 function setLofiScene(k) { lofiScene = k; localStorage.setItem('mp.lofi', k); lofiMark(); lofiUi(); lofiTab(); }
 lofiTab();
 // Lofi is easy to find: scene names show along the bottom while it is on, and a calm one-line nudge
 // appears (at most once a day, never again once tried or after 3 "not now"s) when you have listened a while.
 function lofiUi() {
-  const on = vizStyle === 'lofi', sc = $('lofiSc'); if (!sc) return; sc.hidden = !on;
-  if (on) { localStorage.setItem('mp.lofiTried', '1'); $('lofiNudge').hidden = true; sc.innerHTML = Object.entries(LOFI_SCENES).map(([k, x]) => `<button type="button" data-k="${k}" class="${k === lofiScene ? 'on' : ''}">${x.name}</button>`).join(''); }
+  const on = vizStyle === 'lofi', sc = $('lofiSc'); if (!sc) return; sc.hidden = !on; lofiCards();
+  if (on) { localStorage.setItem('mp.lofiTried', '1'); $('lofiNudge').hidden = true; sc.innerHTML = Object.entries(LOFI_SCENES).filter(([k]) => !LOFI_HIDE.includes(k)).map(([k, x]) => `<button type="button" data-k="${k}" class="${k === lofiScene ? 'on' : ''}">${x.name}</button>`).join(''); }
 }
 $('lofiSc').addEventListener('click', e => { e.stopPropagation(); const b = (e.target as El).closest('button[data-k]'); if (b) setLofiScene((b as El).dataset.k); });
 ['pointerdown', 'pointerup'].forEach(t => { $('lofiSc').addEventListener(t, e => e.stopPropagation()); $('lofiNudge').addEventListener(t, e => e.stopPropagation()); });
 let lofiNudged = false;
+// ---------- 7c: a strip of caption cards along the bottom of Lofi: flick through the lines (swipe, drag, arrow keys); tap one to hear it ----------
+let lcFor = null, lcSent = [], lcAct = -1, lcHold = 0;
+function lofiCards() {
+  const L = $('lofiCards'); if (!L) return;
+  const on = vizStyle === 'lofi' && shown('lofi') && !!cur?.words?.length; L.hidden = !on; if (!on) return;
+  if (lcFor === cur) return; lcFor = cur; lcAct = -1; lcSent = [];
+  for (let i = 0; i < cur.words.length;) { const [j, k] = sentenceAt(i); lcSent.push([j, k]); i = Math.max(k + 1, i + 1); }
+  L.innerHTML = lcSent.map(([j, k], n) => `<button type="button" class="lcard" data-n="${n}">${esc(cur.words.slice(j, k + 1).map(w => w.text).join(' '))}</button>`).join('');
+}
+function lofiCardsTick() {
+  if (vizStyle !== 'lofi' || !cur?.words?.length) return; if (lcFor !== cur) lofiCards();
+  const L = $('lofiCards'); if (!L || L.hidden) return;
+  const a = Math.max(0, activeWord(audio.currentTime || 0)), n = lcSent.findIndex(([j, k]) => a >= j && a <= k);
+  if (n < 0 || n === lcAct) return; lcAct = n;
+  L.querySelectorAll('.lcard.on').forEach(b => b.classList.remove('on'));
+  const b = L.children[n] as El; if (!b) return; b.classList.add('on');
+  if (Date.now() > lcHold) L.scrollTo({ left: b.offsetLeft - (L.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' });
+}
+{
+  const L = $('lofiCards'); let drag = null;
+  ['pointerdown', 'pointerup', 'click', 'wheel', 'touchstart'].forEach(t => L.addEventListener(t, e => { e.stopPropagation(); lcHold = Date.now() + 5000; }, { passive: true }));
+  L.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') return; drag = { x: e.clientX, s: L.scrollLeft, moved: false }; });
+  addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x; if (Math.abs(dx) > 4) drag.moved = true; L.scrollLeft = drag.s - dx; });
+  addEventListener('pointerup', () => { if (drag) setTimeout(() => (drag = null), 0); });
+  L.addEventListener('click', e => { if (drag?.moved) return; const b = (e.target as El).closest('.lcard'); if (!b || !cur) return; const [j] = lcSent[+(b as El).dataset.n] || []; if (j == null) return; audio.currentTime = sentStart(j); lcHold = 0; });
+  L.addEventListener('keydown', e => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); e.stopPropagation(); lcHold = Date.now() + 5000; const w = (L.querySelector('.lcard') as El)?.offsetWidth || 200; L.scrollBy({ left: (e.key === 'ArrowLeft' ? -1 : 1) * (w + 8), behavior: 'smooth' }); });
+}
 lofiUi();
 setInterval(() => {
   if (!shown('lofi') || lofiNudged || audio.paused || audio.currentTime < 30 || ['lofi', 'pad'].includes(vizStyle) || localStorage.getItem('mp.lofiTried')) return;
@@ -1034,7 +1070,7 @@ lofiMark();
 function drawLofi(cv, wx, d, band, e, now) {
   const W = cv.width, H = cv.height, M = Math.min(W, H);
   wx.save(); (LOFI_DRAW[lofiScene] || LOFI_DRAW.glass)(wx, W, H, M, e, now); wx.restore();
-  if (lofiScene === 'breathe' && cv.id !== 'vfCanvas') lofiCaption(wx, W, H, M);
+  if (cv.id !== 'vfCanvas') lofiCaption(wx, W, H, M); // the live caption for the line being said, on every scene
 }
 // Breathe keeps the captions going: the line being said sits inside the circle, the word now in white
 function lofiCaption(x, W, H, M) {
@@ -1227,6 +1263,47 @@ function renderChapters() {
     L.appendChild(d);
   });
   lastChap = -2;
+}
+// ---------- 1a: beat, voice and speed under the chapter you are on (the same controls as the Mix, kept in step both ways) ----------
+function pickVoice(id) {
+  const t = tracks.find(x => x.id === id); if (!t || t === cur) return;
+  const i = pl ? pl.p.items.findIndex(it => it.m === t.id && !it.t0 && it.t1 == null) : -1;
+  if (i >= 0) { pl.i = i; playItem(); return; }
+  stopPlaylist(); select(t).then(() => { if (cur === t) audio.play().catch(() => {}); });
+}
+let chOpen = localStorage.getItem('mp.chMix') !== '0', BL: any = null;
+const CH_MIX = false; // 1a's panel under the chapter, replaced by the Mix tab beside Chapters
+function chPanel() {
+  const L = $('clist'); if (!CH_MIX || !L || !cur || !BL) return; let P: any = $('chMix');
+  const on = L.querySelector('.chap.on') as El;
+  if (!on) { if (P) P.remove(); return; }
+  if (!P) { P = document.createElement('div'); P.id = 'chMix'; P.className = 'chmix'; chWire(P); }
+  if (on.nextSibling !== P) on.after(P);
+  const G = BL.groups(), bid = BL.beatId(), g = G.find(x => x.beats.some(b => b.id === bid));
+  const v: any = $('vVol'), rate = +(audio.playbackRate || 1).toFixed(2), best = bestRate(cur);
+  const voices = tracks.filter(t => listed(t) && t.category !== BEAT_CAT);
+  const beatName = bid ? (g?.beats.find(b => b.id === bid)?.title || 'Beat') : 'No beat';
+  const key = [chOpen, bid, rate, v?.value, cur.id, voices.length, G.length].join('|'); if (P.dataset.key === key) return; P.dataset.key = key;
+  const opt = (val, txt, sel) => `<option value="${esc(String(val))}"${sel ? ' selected' : ''}>${esc(txt)}</option>`;
+  const rates = [...new Set([0.8, 0.9, 1, 1.1, 1.25, 1.5, rate])].sort((a, b) => a - b);
+  P.innerHTML = `<button type="button" class="chmh" aria-expanded="${chOpen}"><b>${MIX_NAME}</b><small>♪ ${esc(beatName)} · ${rate}×</small><span>${chOpen ? '▴' : '▾'}</span></button>` + (!chOpen ? '' : `<div class="chmb">
+    ${shown('beat_chip') ? `<label>Beat <select data-x="genre" aria-label="Beat type">${opt('', 'No beat (voice only)', !g)}${G.map((x, i) => opt(i, x.name, x === g)).join('')}</select></label>
+    ${g ? `<label class="sub"><select data-x="beat" aria-label="Beat">${g.beats.map(b => opt(b.id, b.title, b.id === bid)).join('')}</select></label>` : ''}` : ''}
+    ${v && !$('vVolRow').hidden ? `<label>Voice <input type="range" min="0" max="100" value="${v.value}" data-x="vol" aria-label="Voice volume"></label>` : ''}
+    ${voices.length > 1 ? `<label class="sub"><select data-x="voice" aria-label="Voice track">${voices.map(t => opt(t.id, t.title, t === cur)).join('')}</select></label>` : ''}
+    <label>Speed <select data-x="speed" aria-label="Speed">${rates.map(r => opt(r, r + '×' + (best && Math.abs(best - r) < 0.001 ? ' (best)' : ''), Math.abs(r - rate) < 0.001)).join('')}</select></label>
+  </div>`);
+}
+function chWire(P) {
+  ['click', 'pointerdown', 'pointerup'].forEach(t => P.addEventListener(t, e => e.stopPropagation()));
+  P.addEventListener('click', e => { if ((e.target as El).closest('.chmh')) { chOpen = !chOpen; localStorage.setItem('mp.chMix', chOpen ? '1' : '0'); chPanel(); } });
+  P.addEventListener('input', e => { const x = e.target as any; if (x.dataset.x === 'vol') { const v: any = $('vVol'); v.value = x.value; v.dispatchEvent(new Event('input')); } });
+  P.addEventListener('change', e => { const x = e.target as any, k = x.dataset.x;
+    if (k === 'genre') { const g = BL.groups()[+x.value]; BL.pick(x.value === '' || !g ? null : g.beats[0].id); }
+    else if (k === 'beat') BL.pick(x.value);
+    else if (k === 'voice') pickVoice(x.value);
+    else if (k === 'speed') { setRate(+x.value); }
+    if (k === 'vol') return; P.dataset.key = ''; setTimeout(chPanel, 50); });
 }
 function addChapter() {
   if (!cur || !isOwn(cur)) return; const t = audio.currentTime; if (cur.chapters.some(c => Math.abs(c.t - t) < 1)) return;
@@ -1481,9 +1558,10 @@ function loop() {
   try { frame(); } catch (err) { reportErr(err); }
 }
 function frame() {
+  try { lofiCardsTick(); } catch {}
   if (cur) {
     const t = audio.currentTime; $('clock').textContent = clockFmt(t);
-    const k = chapterAt(t); if (k !== lastChap) { lastChap = k; $('chapnow').textContent = k >= 0 && cur.chapters.length > 1 ? `Chapter ${k + 1} · ${cur.chapters[k].title}` : ''; $('clist').querySelectorAll('.chap').forEach(el => el.classList.toggle('on', +(el as El).dataset.k === k)); updateMediaSession(); }
+    const k = chapterAt(t); if (k !== lastChap) { lastChap = k; $('chapnow').textContent = k >= 0 && cur.chapters.length > 1 ? `Chapter ${k + 1} · ${cur.chapters[k].title}` : ''; $('clist').querySelectorAll('.chap').forEach(el => el.classList.toggle('on', +(el as El).dataset.k === k)); updateMediaSession(); try { chPanel(); } catch {} }
     if (repeatMode === 'ch' && !pl && !rep && !audio.paused && k >= 0) { const end = cur.chapters[k + 1]?.t ?? cur.duration; if (t >= end - 0.05) audio.currentTime = cur.chapters[k].t; }
     if (++favTick % 15 === 0) updateMain();
     tickStats(t); tickPlaylist(t); tickRep(t); if (!$('reader').hidden) tickReader(t);
@@ -1741,7 +1819,8 @@ async function playItem() {
   if (cur !== t) await select(t);
   plJump = Date.now();
   if (!pl || pl.p !== p || pl.i !== i) return;
-  const go = () => { plJump = Date.now(); audio.currentTime = it.t0 || 0; audio.play().catch(() => {}); };
+  const from = wholeItem(it, t) ? resumePos(t) : 0;
+  const go = () => { plJump = Date.now(); audio.currentTime = from || it.t0 || 0; if (from) toast('Carrying on from ' + short(from) + '.', false, 2500); audio.play().catch(() => {}); };
   audio.readyState >= 1 ? go() : audio.addEventListener('loadedmetadata', go, { once: true });
 }
 function nextInPlaylist() {
@@ -1825,7 +1904,7 @@ function showOpts() {
   $('lineOpts').hidden = !cur?.words?.length; $('loopTrack').checked = audio.loop;
   const extra = cur?.words?.length ? [each.n > 1 ? `${each.n}×` : '', each.g ? 'pauses' : ''].filter(Boolean) : [];
   if (LAUNCH) { $('setBtn').innerHTML = `<b class="spd">${+v.toFixed(2)}×</b>`; $('setBtn').setAttribute('aria-label', `Speed ${+v.toFixed(2)}×, beat and voice`); }
-  bestPaint();
+  bestPaint(); try { chPanel(); } catch {}
   $('setBtn').classList.toggle('on', v !== (bestRate(cur) || 1) || extra.length > 0 || audio.loop); $('setBtn').title = ['Speed ' + +v.toFixed(2) + '×', ...extra].join(' · ') + (audio.loop ? ' · loop' : '');
 }
 document.addEventListener('click', e => { if ((e.target as El).closest?.('.besthint') && cur) { const b = bestRate(cur); if (b) { setRate(b); toast(`Speed set to ${b}×`, false, 1500); } } });
@@ -3083,11 +3162,22 @@ async function noteOpenEd(id, side = false) {
 }
 // ---------- side panel: Chapters or Notes (Kheron: read a note beside the to-do list instead of full screen) ----------
 let sideQ = '';
+// the Mix tab beside Chapters holds the same voice, beat and speed controls as the Mix button (the very same panel, moved in)
+let mixHome = null;
+function mixDock(on) {
+  const D = $('beatDlg'), S = $('sideMix'); if (!D || !S) return; S.hidden = !on;
+  if (on && D.parentElement !== S) { mixHome = mixHome || { p: D.parentElement, n: D.nextSibling }; S.appendChild(D); }
+  if (!on && D.parentElement === S && mixHome) mixHome.p.insertBefore(D, mixHome.n);
+  D.classList.toggle('docked', on); D.classList.toggle('open', on);
+  if (on) { try { BL?.render(); } catch {} }
+}
+// wide screens: the Mix button opens the Mix tab; phones keep the sheet
+document.addEventListener('click', e => { const b = (e.target as El).closest?.('#beatBtn'); if (!b || innerWidth <= 820 || EMBED || !$('sideTabs')?.offsetParent) return; e.stopPropagation(); e.preventDefault(); sideTab('mix'); }, true);
 function sideTab(t) {
   if ((t === 'notes' && !shown('side_notes')) || (t === 'pad' && !shown('side_pad'))) t = 'ch';
-  t = t === 'notes' ? 'notes' : t === 'pad' && !EMBED && innerWidth > 820 ? 'pad' : 'ch'; localStorage.setItem('mp.side', t);
+  t = t === 'notes' ? 'notes' : t === 'mix' ? 'mix' : t === 'pad' && !EMBED && innerWidth > 820 ? 'pad' : 'ch'; localStorage.setItem('mp.side', t);
   $('sideTabs').querySelectorAll('[data-st]').forEach(b => { const on = (b as El).dataset.st === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
-  $('sideCh').hidden = t !== 'ch'; $('sideNotes').hidden = t !== 'notes'; $('sidePad').hidden = t !== 'pad';
+  $('sideCh').hidden = t !== 'ch'; $('sideNotes').hidden = t !== 'notes'; $('sidePad').hidden = t !== 'pad'; mixDock(t === 'mix');
   if (t === 'ch') requestAnimationFrame(drawOverview); else if (t === 'notes') sideNotesPaint(); else sidePadOpen();
 }
 // the side window: a second MemoPad showing just the Pad, so any Pad tab (To-do list, Done list, Journal…) opens beside the main view.
@@ -4457,7 +4547,7 @@ setReaderLight(!!localStorage.getItem('mp.readerLight'));
 })();
 
 /* ---------- beat under the voice (see beatlayer.js) ---------- */
-initBeatLayer({ audio, getTracks: () => tracks, getCur: () => cur, toast, esc, onSaved: () => refresh(), onDelete: t => deleteTrack(t), onToLibrary: async t => toLibrary(t), playVoice: () => { if (cur && audio.src && audio.paused) audio.play().catch(() => {}); },
+BL = initBeatLayer({ audio, getTracks: () => launchOnly() ? tracks.filter(listed).sort(launchOrder) : tracks.filter(listed), getCur: () => cur, toast, esc, pickVoice: id => pickVoice(id), onChange: () => chPanel(), onSaved: () => refresh(), onDelete: t => deleteTrack(t), onToLibrary: async t => toLibrary(t), playVoice: () => { if (cur && audio.src && audio.paused) audio.play().catch(() => {}); },
   signedUrl: async t => { const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(t.audio_path, SIGN_SECS); if (error) throw error; return data.signedUrl; } });
 
 // ---------- pop out the Progress Pad Mind Sweep as a small floating window ----------
