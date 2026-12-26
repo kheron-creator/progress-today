@@ -2448,3 +2448,18 @@ html.ffno-transcript_btn .bdock{display:none}
 .tlbar em{position:absolute;top:-2px;width:2px;height:8px;margin-left:-1px;border-radius:1px;background:rgba(255,255,255,.35)}
 .tlt{display:flex;justify-content:space-between;margin-top:6px;font:600 11px/1 var(--body,inherit);color:rgba(255,255,255,.55);font-variant-numeric:tabular-nums}
 .tline:focus-visible{outline:2px solid #25DD5F;outline-offset:4px;border-radius:6px}
+
+/* problem alerts for admins (Kheron 26 Dec) */
+#probBell{position:fixed;top:calc(10px + env(safe-area-inset-top));left:10px;z-index:60;width:36px;height:36px;border-radius:50%;border:0;background:rgba(30,30,30,.85);font-size:16px;opacity:.55;cursor:pointer}
+#probBell.has{opacity:1;box-shadow:0 0 0 2px #ff4d6d}
+#probBell em{position:absolute;top:-4px;right:-6px;min-width:18px;padding:2px 4px;border-radius:9px;background:#ff4d6d;color:#fff;font:700 10px/14px var(--body,inherit);font-style:normal}
+#probBell em:empty{display:none}
+#probSheet{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.55);display:none;align-items:flex-end;justify-content:center}
+#probSheet.on{display:flex}
+#probSheet .pbox{width:min(560px,100%);max-height:80vh;overflow:auto;background:#181818;color:#fff;border-radius:20px 20px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom))}
+#probSheet h3{margin:0 0 12px;font-size:18px}#probSheet h3 small{display:block;font-size:12px;font-weight:500;opacity:.55}
+#probSheet .prow{padding:10px 12px;margin-bottom:8px;border-radius:12px;background:#232323;display:flex;flex-direction:column;gap:3px}
+#probSheet .prow span{font-size:14px}#probSheet .prow small{font-size:11px;opacity:.55}
+#probSheet .pbtns{display:flex;gap:8px;margin-top:10px}#probSheet .pbtns button{flex:1;padding:10px;border-radius:12px;border:0;background:#2c2c2c;color:#fff;font-weight:600}
+#probSheet #probSeen{background:#25DD5F;color:#000}
+#probSheet .pnone{opacity:.8}#probSheet .phint{font-size:11px;opacity:.45;margin:10px 0 0}
