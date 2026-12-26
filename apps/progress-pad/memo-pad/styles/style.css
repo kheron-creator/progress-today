@@ -2409,3 +2409,18 @@ html.launch .capst button{font-size:12px}
 .ordg>button.bmuted{opacity:.45}
 .ordg>button.bmuted .bmute{opacity:1}
 .ordg>button b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Play tab, tidier (Kheron 26 Dec): one row — round ☆ Favourite · Mix · round speed — all the same height */
+.bottom{justify-content:center;gap:18px}
+.bottom .beatrow{padding:0;flex:0 1 auto}
+#mainBtn.favstar{width:44px;height:44px;min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;font-size:22px;line-height:1;letter-spacing:0;color:#fff;border:0;
+  background:linear-gradient(135deg,#E10195,#EB7100);box-shadow:0 4px 18px #E1019540;transition:transform .15s,box-shadow .2s}
+#mainBtn.favstar:active{transform:scale(.92)}
+#mainBtn.favstar.faved{color:#fff;box-shadow:0 0 0 3px #E1019555,0 0 24px #E1019588}
+#setBtn{width:44px;height:44px}
+.bottom .beatchip.mixchip{min-height:44px}
+/* the speed button lands on Speed in the Mix: highlighted for a moment */
+#beatDlg label.flash{border-radius:10px;animation:spdflash 1.6s ease}
+@keyframes spdflash{0%,60%{background:#25DD5F33;box-shadow:0 0 0 2px #25DD5F}100%{background:none;box-shadow:none}}
+#setBtn.on{background:#161618;box-shadow:0 0 0 2px #25DD5F}
+html.ffno-beat_mute .ordg>button{padding-right:40px}

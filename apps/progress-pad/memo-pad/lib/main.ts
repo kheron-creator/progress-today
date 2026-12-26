@@ -116,6 +116,8 @@ $('signOut').onclick = async () => {
   audio.pause(); await supabase.auth.signOut(); await cacheClear(); location.reload();
 };
 
+// Kheron 26 Dec: Favourite is a round star button like the speed button
+function favFace(b, on) { b.textContent = on ? '★' : '☆'; b.classList.toggle('faved', !!on); b.setAttribute('aria-label', on ? 'Favourited' : 'Favourite this line'); b.title = on ? 'Favourited' : 'Favourite the line you hear'; }
 // ---------- start ----------
 async function start(u) {
   if (user && user.id === u.id) return;
@@ -862,7 +864,13 @@ addEventListener('keydown', e => {
 document.querySelectorAll('#theme button').forEach(b => { b.classList.toggle('on', (b as El).dataset.v === theme); (b as El).onclick = () => { theme = (b as El).dataset.v; localStorage.setItem('vma.theme', theme); document.querySelectorAll('#theme button').forEach(x => x.classList.toggle('on', x === b)); drawOverview(); }; });
 document.querySelectorAll('#model button').forEach(b => { b.classList.toggle('on', (b as El).dataset.v === model); (b as El).onclick = () => { model = (b as El).dataset.v; localStorage.setItem('vma.model', model); document.querySelectorAll('#model button').forEach(x => x.classList.toggle('on', x === b)); }; });
 // the filter-knobs button opens Voice, beat and speed; "More settings" in there opens the old menu
-$('setBtn').onclick = e => { e.stopPropagation(); $('pop').classList.remove('open'); $('beatBtn').click(); };
+$('setBtn').onclick = e => { e.stopPropagation(); $('pop').classList.remove('open'); $('beatBtn').click(); goToSpeed(); };
+// the speed button takes you straight to Speed (Kheron 26 Dec): scrolled into view, highlighted, ready to change
+function goToSpeed() {
+  setTimeout(() => { const s = $('speed') as any, row = s?.closest('label'); if (!s || !row) return;
+    row.scrollIntoView({ block: 'center', behavior: 'smooth' }); row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash');
+    try { s.focus({ preventScroll: true }); } catch {} }, 260);
+}
 // the same two buttons sit at the bottom of the beat sheet: transcript closes the sheet and shows the words; the blue knobs close it
 $('bdTx').onclick = e => { e.stopPropagation(); $('beatClose').click(); setMode('tx'); };
 $('bdSet').onclick = e => { e.stopPropagation(); $('beatClose').click(); };
@@ -1432,11 +1440,11 @@ const busyFor = t => !!t && txing === t;
 function updateMain() {
   // the big button is always ☆ FAVOURITE: the line you're hearing, or (no transcript yet) the chapter you're in
   const b = $('mainBtn'); b.disabled = !cur; b.classList.add('fav');
-  if (!cur) { b.textContent = '☆ FAVOURITE'; return; }
+  if (!cur) { favFace(b, false); return; }
   let on = false;
   if (cur.words.length) { const sn = justHeard(); on = !!sn && favIndex(sn[0], sn[1]) >= 0; }
   else { const mo = curMoment(); on = !!mo && favIndex(mo.j, mo.k) >= 0; }
-  b.textContent = on ? '★ FAVOURITED' : '☆ FAVOURITE';
+  favFace(b, on);
 }
 // no transcript: favourite the chapter you're in, or the half minute around now
 function curMoment() {
@@ -1919,7 +1927,9 @@ function bestPaint() {
   el.hidden = !b; el.classList.toggle('now', off); el.innerHTML = b ? (off ? `Best at ${b}× ✓` : `Best at ${b}× · <u>set it</u>`) : '';
 }
 const segOn = (id, v) => { const s: any = $(id); if (![...s.options].some(o => +o.value === +v)) s.add(new Option(String(+(+v).toFixed(2)), v)); s.value = [...s.options].find(o => +o.value === +v).value; };
-const each = lineRepeater(audio, () => cur?.words, () => !!rep || !!pl);
+// Kheron 26 Dec: Say each twice and the pauses must work in the playlist too (the live site always plays the playlist).
+// Only a playlist CLIP (part of a track) keeps playing straight through, so its start and end stay right.
+const each = lineRepeater(audio, () => cur?.words, () => !!rep || (!!pl && !!cur && !wholeItem(pl.p.items[pl.i], cur)));
 each.set(localStorage.getItem('mp.each') || 1); each.gap(localStorage.getItem('mp.gap') || 0);
 audio.loop = localStorage.getItem('mp.loop') === '1';
 function showOpts() {
