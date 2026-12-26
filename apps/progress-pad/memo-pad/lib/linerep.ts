@@ -3,7 +3,7 @@
 // a line ends at . ! ? or where the track marks the end of an affirmation (p), so a repeat never runs into the next one
 const isEnd = w => !!w && (!!w.p || (/[.!?…]["'”’)]*$/.test(w.text) && !/^\d+[.)]$/.test(w.text)));
 export const RATES = [0.8, 0.9, 1, 1.1, 1.25, 1.5];
-export function lineRepeater(audio, getWords, skip = () => false) {
+export function lineRepeater(audio, getWords, skip = () => false, lineOk: (j: number) => boolean = () => true) {
   let n = 1, gap = 0, st = null, gt = 0;
   function line(t) {
     const W = getWords(); if (!W?.length) return null;
@@ -11,7 +11,7 @@ export function lineRepeater(audio, getWords, skip = () => false) {
     let j = i, k = i; while (j > 0 && !isEnd(W[j - 1])) j--; while (k < W.length - 1 && !isEnd(W[k])) k++;
     // stop just after the last word, and never later than just before the next line starts
     const e = k + 1 < W.length ? Math.min(W[k].end + 0.05, Math.max(W[k].end, W[k + 1].start - 0.12)) : W[k].end + 0.05;
-    return { j, s: W[j].start, e, done: 0 };
+    return { j, s: W[j].start, e, done: 0, na: !lineOk(j) }; // na: not an affirmation (intro, talk): plays straight through
   }
   function next() { // after a pause (or none): say the line again, or move on to the next one
     if (!st) return; st.wait = false;
@@ -23,6 +23,7 @@ export function lineRepeater(audio, getWords, skip = () => false) {
     if (audio.paused) return;
     const t = audio.currentTime;
     if (!st || t < st.s - 0.6 || t > st.e + 1.5) { st = line(t); return; } // started, or you moved somewhere else
+    if (st.na) { if (t >= st.e) st = null; return; }
     if (t < st.e || st.wait || st.fin) return;
     if (gap > 0) {
       st.wait = true; audio._gap = true; audio.pause();
