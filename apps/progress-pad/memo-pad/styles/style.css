@@ -2427,3 +2427,8 @@ html.ffno-beat_mute .ordg>button{padding-right:40px}
 
 /* six pillars: small pillar line under the song title (Kheron 26 Dec) */
 html.launch .nowt small{display:block;font:600 12px/1.4 var(--body,inherit);color:rgba(255,255,255,.6);letter-spacing:.02em;margin-top:1px}
+
+/* Mix tab: no round sliders button at the bottom (Kheron 26 Dec "remove the icon at the bottom of the mix tab").
+   "Done" at the top still closes the sheet on a phone. */
+#bdSet{display:none !important}
+html.ffno-transcript_btn .bdock{display:none}
