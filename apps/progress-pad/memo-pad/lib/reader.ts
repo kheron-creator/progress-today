@@ -626,7 +626,7 @@ function elChunks() {
     const said = Array.from({ length: reps }, () => it.text).join(` <break time="${gap.toFixed(1)}s" /> `);
     const piece = said + (k < spoken.length - 1 ? ` <break time="${gap.toFixed(1)}s" />` : '');
     if (!cur || (cur.text + ' ' + piece).length > EL_MAX) { close(); cur = { text: '', lines: [], head }; }
-    cur.text += (cur.text ? ' ' : '') + piece; cur.lines.push({ text: it.text, reps });
+    cur.text += (cur.text ? ' ' : '') + piece; cur.lines.push({ text: it.text, reps, gap, tail: k < spoken.length - 1 });
   });
   close(); return out;
 }
@@ -686,10 +686,17 @@ async function sendEl(title) {
       const c = chunks[n], dur = blob.size * 8 / (EL_KBPS * 1000), a = part.t;
       if (c.head && (!part.chapters.length || part.chapters.at(-1).title !== c.head)) part.chapters.push({ t: a, title: c.head.slice(0, 80) });
       else if (!part.chapters.length) part.chapters.push({ t: 0, title: saved.length ? `Part ${saved.length + 1}` : 'Start' });
-      // spread the words over this piece, by length (good enough for read-along)
-      const toks = c.lines.flatMap(l => Array.from({ length: l.reps }, () => l.text.split(/\s+/).filter(Boolean).map((w, i, arr) => ({ w, end: i === arr.length - 1 })))).flat();
-      const tot = toks.reduce((s, x) => s + x.w.length + 1, 0) * 1.15; let acc = 0;
-      toks.forEach(x => { const st = a + acc / tot * dur; acc += x.w.length + 1; part.words.push({ text: x.w, start: st, end: a + acc / tot * dur, ...(x.end ? { p: 1 } : {}) }); });
+      // spread the words over this piece by length, leaving out the pauses (<break>s) between lines.
+      // Before 26 Dec the pauses were spread into the words too, so captions ran ahead of the voice
+      // and drifted up to ~10 s by the end of each chapter (Kheron: "captions not on time").
+      const gapS = c.lines.reduce((s, l) => s + (l.reps - 1) * l.gap + (l.tail ? l.gap : 0), 0), talk = Math.max(dur * 0.5, dur - gapS);
+      const tot = c.lines.reduce((s, l) => s + l.reps * l.text.split(/\s+/).filter(Boolean).reduce((x, w) => x + w.length + 1, 0), 0) || 1;
+      let t = a;
+      c.lines.forEach(l => { const ws = l.text.split(/\s+/).filter(Boolean);
+        for (let r = 0; r < l.reps; r++) {
+          ws.forEach((w, i) => { const st = t; t += (w.length + 1) / tot * talk; part.words.push({ text: w, start: st, end: t, ...(i === ws.length - 1 ? { p: 1 } : {}) }); });
+          if (r < l.reps - 1 || l.tail) t += l.gap;
+        } });
       part.blobs.push(blob); part.bytes += blob.size; part.t += dur;
     }
     await flush(chunks.length, true);
