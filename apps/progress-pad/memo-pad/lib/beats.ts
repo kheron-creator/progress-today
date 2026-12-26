@@ -69,6 +69,13 @@ export const SIMPLE_GENRES = [
     B('launch/jazz-hop', 'Jazz hop Sunday'), B('launch/soul-guitar-boombap', 'Soul guitar boom bap'), B('launch/late-night-keys', 'Late night keys'), B('launch/morning-choir-flip', 'Morning choir flip'),
     B('launch/jazz-hop-2', 'Jazz hop Sunday 2'), B('launch/soul-guitar-boombap-2', 'Soul guitar boom bap 2'), B('launch/late-night-keys-2', 'Late night keys 2'), B('launch/morning-choir-flip-2', 'Morning choir flip 2'),
   ] },
+  { id: 'afro', name: 'Afro', sub: 'upbeat, warm groove', art: 'afro-sunrise', beats: [ // Kheron 26 Dec: "I want the afro"
+    // Kheron's hearted 6-minute Afro beats (26 Dec), first, with the two takes of a track kept apart
+    B('launch/afro-palm-wine', 'Palm wine morning'), B('launch/afro-soul-porch', 'Afro soul porch'), B('launch/afro-rnb-glow', 'Afro R&B glow'), B('launch/afro-marimba', 'Marimba market day'),
+    B('launch/afro-soul-porch-2', 'Afro soul porch 2'), B('launch/afro-rnb-glow-2', 'Afro R&B glow 2'), B('launch/afro-marimba-2', 'Marimba market day 2'),
+    B('afro-sunrise', 'Afro sunrise'), B('amapiano', 'Amapiano'), B('afro-bounce', 'Afro bounce'), B('afro-chill', 'Afro chill'), B('afro-pop', 'Afro pop'), B('amapiano-soul', 'Amapiano soul'), B('dancehall-keys', 'Dancehall keys'),
+    B('afro-sunrise-2', 'Afro sunrise 2'), B('amapiano-2', 'Amapiano 2'), B('afro-bounce-2', 'Afro bounce 2'), B('afro-chill-2', 'Afro chill 2'), B('afro-pop-2', 'Afro pop 2'), B('amapiano-soul-2', 'Amapiano soul 2'), B('dancehall-keys-2', 'Dancehall keys 2'),
+  ] },
   { id: 'gentle', name: 'Gentle', sub: 'soft and warm', art: 'calm-piano', beats: [
     B('launch/gentle-guitar', 'Morning guitar'), B('launch/gentle-piano', 'Piano brushes'), B('launch/gentle-rhodes', 'Rhodes soul'),
     B('launch/gentle-kalimba', 'Kalimba garden'), B('launch/gentle-harp', 'Harp and strings'), B('launch/gentle-lofi', 'Lofi keys'),

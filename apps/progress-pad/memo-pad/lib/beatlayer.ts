@@ -19,7 +19,8 @@ const store = s => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch
 export const MIX_NAME = 'Mix';
 export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc, onSaved = async () => {}, onDelete = (_t?: any) => {}, onToLibrary = null, playVoice = () => {}, pickVoice = (_id: string) => {}, onChange = () => {} }) {
   const $ = id => document.getElementById(id);
-  let st = { vol: 0.35, last: null, per: {}, mode: 'genre', list: null, pls: [], hidden: [], ...load() };
+  let st = { vol: 0.35, last: null, per: {}, mode: 'genre', list: null, pls: [], hidden: [], ord: {} as Record<string, string[]>, ...load() };
+  st.ord ||= {};
   let moving = false; // move mode: tapping one of your own beats moves it to your library as a song (it has singing, so it is not a beat)
   let tidying = false; // remove mode: tapping a beat hides a MemoPad beat or deletes one of yours (both with Undo)
   let editing = null; // id of your playlist being edited: tapping beats then adds or removes them
@@ -98,6 +99,9 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   const simple = () => !shown('all_genres');
   const SIMPLE = SIMPLE_GENRES.map(g => ({ ...g, beats: g.beats.map((x, i) => { const u = g.urls[i], b = ALL_BUILT.find(y => y.url === u); return { id: 'mp:' + u, title: x.name, url: u, sub: b?.sub || g.sub, genre: g.name, art: b ? x.file.replace(/-2$/, '') : g.art }; }) }));
   const simpleOf = id => SIMPLE.find(g => g.beats.some(b => b.id === id));
+  // Kheron 26 Dec: drag the beats into the order they play. Saved per genre on this device; new beats go at the end.
+  const ordered = g => { const o = st.ord[g.id]; if (!o?.length) return g.beats; const pos = new Map(o.map((id, i) => [id, i]));
+    return [...g.beats].sort((a, b) => (pos.has(a.id) ? pos.get(a.id) : 1e6 + g.beats.indexOf(a)) - (pos.has(b.id) ? pos.get(b.id) : 1e6 + g.beats.indexOf(b))); };
   let simpleGenre = SIMPLE.find(g => g.id === st.sg) || null;
   const unhid = () => { BUILT = ALL_BUILT.filter(b => !st.hidden.includes(b.id)); }; 
   const SOUNDS = MP_SOUNDS.map(b => ({ id: 'mp:' + b.url, title: b.name, url: b.url, sub: b.sub }));
@@ -159,19 +163,19 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   function row(t) { const inPl = editing && myPl(editing)?.ids.includes(t.id); return `<button type="button" class="${editing ? (inPl ? 'on inpl' : '') : on(t) ? 'on' : ''}" data-beat="${esc(t.id)}" data-art="${esc(art(t))}"><i class="bart"></i><b>${esc(t.title)}</b><small>${inPl ? '✓ in this playlist' : esc(t.sub || len(t.duration))}</small></button>`; }
   const grid = (h, list) => `${h ? `<h6>${h}</h6>` : ''}<div class="moods">${list.join('')}</div>`;
   // 7e: a row you swipe, drag or move with the arrow keys; voice tracks and beats use the same cards
-  const hgrid = (h, list) => `${h ? `<h6>${h}</h6>` : ''}<div class="moods hrow" tabindex="0">${list.join('')}</div>`;
+  const hgrid = (h, list, cls = '') => `${h ? `<h6>${h}</h6>` : ''}<div class="moods mixg ${cls}">${list.join('')}</div>`; // Kheron 26 Dec: no sideways sliding; everything fits the width
   const voiceRow = (head = true) => { const V = getTracks().filter(t => !isBeat(t)), c = getCur(); if (!V.length || isBeat(c)) return '';
     const off = `<button type="button" class="${voiceOff ? 'on' : ''}" data-voice="" data-art="none"><i class="bart"></i><b>No voice</b><small>beat only</small></button>`;
-    return (head ? `<h5 class="vh">Voice</h5>` : '') + hgrid('', [off, ...V.map(t => `<button type="button" class="${t === c && !voiceOff ? 'on' : ''}" data-voice="${esc(t.id)}" data-art="voice"><i class="bart"></i><b>${esc(t.title)}</b><small>${t === c ? (voiceOff ? 'silent' : 'playing now') : len(t.duration) || 'voice'}</small></button>`)]) + `<h5 class="bh">Beat</h5>`; };
+    return (head ? `<h5 class="vh">Voice</h5>` : '') + hgrid('', [off, ...V.map(t => `<button type="button" class="${t === c && !voiceOff ? 'on' : ''}" data-voice="${esc(t.id)}" data-art="voice"><i class="bart"></i><b>${esc(t.title)}</b><small>${t === c ? (voiceOff ? 'silent' : 'playing now') : len(t.duration) || 'voice'}</small></button>`)], 'mixv') + `<h5 class="bh">Beat</h5>`; };
   function setVoiceOn(on) { voiceOff = !on; audio.muted = voiceOff; if (vg) vg.gain.value = voiceOff ? 0 : 1; label(); }
   function renderSimple() {
     const vr = voiceRow(false);
     $('beatTitle').textContent = vr ? 'Voice' : 'Beat';
-    $('beatLead').textContent = vr ? 'Swipe to pick a voice track. The beat keeps playing.' : 'Pick a genre, then a beat. It plays straight away, and the next beat in the genre follows on.';
+    $('beatLead').textContent = vr ? 'Pick a voice track, or No voice. The beat keeps playing.' : 'Pick a genre, then a beat. It plays straight away, and the next beat in the genre follows on.';
     if (!simpleGenre && curBeat) simpleGenre = simpleOf(curBeat.id) || null;
     const none = `<button type="button" class="${!curBeat ? 'on' : ''}" data-beat="" data-art="none"><i class="bart"></i><b>No beat</b><small>voice only</small></button>`;
     const genres = SIMPLE.map(g => `<button type="button" class="${simpleGenre === g ? 'on' : ''}" data-sg="${g.id}" data-art="${g.art}"><i class="bart"></i><b>${esc(g.name)}</b><small>${esc(g.sub)} · ${g.beats.length} beats</small></button>`).join('');
-    const list = simpleGenre ? hgrid(`2. Pick a beat · ${esc(simpleGenre.name)}`, simpleGenre.beats.map(row)) : '';
+    const list = simpleGenre ? hgrid(`2. Pick a beat · ${esc(simpleGenre.name)}<small class="ordhint">Drag ⠿ to set the order they play${st.ord[simpleGenre.id]?.length ? ` · <button type="button" class="lnkbtn" data-ordreset="${simpleGenre.id}">Reset order</button>` : ''}</small>`, ordered(simpleGenre).map((b, i) => row(b).replace('<i class="bart"></i>', `<span class="bdrag" role="button" tabindex="0" aria-label="Move ${esc(b.title)}: arrow keys up or down" data-drag="${esc(b.id)}">⠿</span><i class="bart"></i><em class="bnum">${i + 1}</em>`)), 'ordg') : '';
     const modes = [['one', '↻ Repeat beat'], ['on', '→ Play on']].map(([m, l]) => `<button type="button" data-mode="${m}" class="${(m === 'one') === loopOne() ? 'on' : ''}">${l}</button>`).join('');
     $('beatList').innerHTML = vr + (vr ? '<p class="lead">Pick a genre, then a beat. It plays straight away, and the next beat in the genre follows on.</p>' : '') + grid('1. Pick a genre', [none, genres]) + list + `<h6>When a beat ends</h6><div class="bmodes">${modes}</div>`;
     $('beatVolLbl').textContent = 'Beat';
@@ -201,7 +205,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   const loopOne = () => st.mode === 'one';
   const allBeats = () => [...getTracks().filter(isBeat).map(t => ({ ...t, genre: 'Your beats' })), ...BUILT];
   function pool() {
-    if (simple()) { const g = simpleOf(curBeat?.id) || simpleGenre; return g ? g.beats : []; }
+    if (simple()) { const g = simpleOf(curBeat?.id) || simpleGenre; return g ? ordered(g) : []; }
     if (st.list) return (listIds(st.list) || []).filter(id => !st.hidden.includes(id)).map(byId).filter(t => t && !isYt(t));
     const A = allBeats();
     if (st.mode === 'genre') { const g = A.find(b => b.id === curBeat?.id)?.genre; return g ? A.filter(b => b.genre === g) : A; }
@@ -265,6 +269,11 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
     $('bcSeek').addEventListener('change', () => { dragging = false; });
     ['timeupdate', 'durationchange', 'play', 'pause', 'loadedmetadata'].forEach(ev => el.addEventListener(ev, ev === 'timeupdate' ? vbTime : vbPaint));
   }
+  // soften the join between beats (tempos differ): fade out over the last few seconds, the next one fades in
+  let joining = false;
+  el.addEventListener('timeupdate', () => { const d = el.duration; if (joining || loopOne() || held || !d || !isFinite(d) || d < 30) return; const left = d - el.currentTime; if (left < 3.5) { joining = true; fade(0, Math.max(0.3, left)); } });
+  el.addEventListener('seeked', () => { if (joining && el.duration - el.currentTime > 3.5) { joining = false; fade(st.vol, 0.3); } });
+  el.addEventListener('playing', () => { if (joining) { joining = false; fade(st.vol, 2.5); } });
   el.addEventListener('ended', advance);
   function playList(id) {
     const ids = (listIds(id) || []).filter(x => byId(x) && !st.hidden.includes(x)); if (!ids.length) { toast('This playlist is empty. Tap Edit to add beats.'); return; }
@@ -368,6 +377,34 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   $('beatDlg').addEventListener('click', e => { if ((e.target as El).id === 'beatDlg') { $('beatDlg').classList.remove('open'); tidying = moving = false; if (editing) { editing = null; store(st); } } if (onSheetClick(e)) return; const b = (e.target as El).closest('[data-beat]'); if (b) { if ((b as El).dataset.name) { st.ytNames = { ...(st.ytNames || {}), [(b as El).dataset.beat.slice(3)]: (b as El).dataset.name.slice(0, 60) }; store(st); } if (tidying) return removeBeat((b as El).dataset.beat); if (moving) return moveBeat((b as El).dataset.beat); if (editing && !(b as El).dataset.beat.startsWith('yt:')) return togglePl((b as El).dataset.beat); choose((b as El).dataset.beat || null); logBeat((b as El).dataset.beat); if (simple() && (b as El).dataset.beat && audio.paused) playVoice(); } });
   $('beatVol').oninput = e => { setVol(+(e.target as El).value / 100); $('beatVolTxt').textContent = (e.target as El).value + '%'; };
   unhid(); el.loop = loopOne(); label();
+  // ---------- drag ⠿ to reorder the beats in a genre (mouse, touch and pen; arrow keys too). Only the handle grabs, so the list still scrolls. ----------
+  { let dg = null;
+    const saveOrder = G => { const g = SIMPLE.find(x => x.id === simpleGenre?.id); if (!g) return; st.ord[g.id] = [...G.querySelectorAll('[data-drag]')].map(x => (x as El).dataset.drag); store(st); };
+    const renum = G => G.querySelectorAll('.bnum').forEach((n, i) => { n.textContent = String(i + 1); });
+    $('beatDlg').addEventListener('pointerdown', e => {
+      const h = (e.target as any).closest?.('.bdrag'); if (!h) return;
+      e.preventDefault(); e.stopPropagation();
+      const tile = h.closest('button'), G = tile.parentElement; tile.classList.add('dragging'); G.classList.add('sorting');
+      let sc = G.parentElement; while (sc && sc !== document.body && !(/(auto|scroll)/.test(getComputedStyle(sc).overflowY) && sc.scrollHeight > sc.clientHeight)) sc = sc.parentElement;
+      dg = { tile, G, id: e.pointerId, sc: sc && sc !== document.body ? sc : document.scrollingElement }; try { h.setPointerCapture(e.pointerId); } catch {}
+    }, true);
+    addEventListener('pointermove', e => {
+      if (!dg || e.pointerId !== dg.id) return; e.preventDefault();
+      { const r = dg.sc === document.scrollingElement ? { top: 0, bottom: innerHeight } : dg.sc.getBoundingClientRect(); // near an edge: scroll the list along
+        if (e.clientY < r.top + 48) dg.sc.scrollTop -= 12; else if (e.clientY > r.bottom - 48) dg.sc.scrollTop += 12; }
+      const over = (document.elementFromPoint(e.clientX, e.clientY) as any)?.closest?.('.ordg > button');
+      if (!over || over === dg.tile || over.parentElement !== dg.G) return;
+      const r = over.getBoundingClientRect(), after = dg.G.firstElementChild && getComputedStyle(dg.G).gridTemplateColumns.split(' ').length > 1 ? e.clientX > r.left + r.width / 2 || e.clientY > r.bottom - 4 : e.clientY > r.top + r.height / 2;
+      over.insertAdjacentElement(after ? 'afterend' : 'beforebegin', dg.tile); renum(dg.G);
+    }, { passive: false });
+    const end = () => { if (!dg) return; dg.tile.classList.remove('dragging'); dg.G.classList.remove('sorting'); saveOrder(dg.G); const d = dg; dg = null; d.tile.dataset.justDragged = '1'; setTimeout(() => delete d.tile.dataset.justDragged, 0); };
+    addEventListener('pointerup', end); addEventListener('pointercancel', end);
+    $('beatDlg').addEventListener('click', e => { const t = e.target as any; if (t.closest?.('.bdrag') || t.closest?.('[data-just-dragged]')) { e.stopPropagation(); e.preventDefault(); return; }
+      const r = t.closest?.('[data-ordreset]'); if (r) { e.stopPropagation(); delete st.ord[r.dataset.ordreset]; store(st); render(); } }, true);
+    $('beatDlg').addEventListener('keydown', e => { const h = (e.target as any).closest?.('.bdrag'); if (!h || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown' && e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+      e.preventDefault(); e.stopPropagation(); const tile = h.closest('button'), G = tile.parentElement, up = e.key === 'ArrowUp' || e.key === 'ArrowLeft';
+      const sib = up ? tile.previousElementSibling : tile.nextElementSibling; if (!sib) return; sib.insertAdjacentElement(up ? 'beforebegin' : 'afterend', tile); renum(G); saveOrder(G); h.focus(); }, true);
+  }
   // 7e: rows of cards move with a mouse drag and the arrow keys too (touch and trackpads scroll them already)
   { let drag = null;
     $('beatDlg').addEventListener('pointerdown', e => { const r = (e.target as any).closest?.('.hrow'); if (!r || e.pointerType !== 'mouse') return; drag = { r, x: e.clientX, s: r.scrollLeft, moved: false }; });

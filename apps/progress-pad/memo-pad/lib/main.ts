@@ -3172,7 +3172,7 @@ function mixDock(on) {
   if (on) { try { BL?.render(); } catch {} }
 }
 // wide screens: the Mix button opens the Mix tab; phones keep the sheet
-document.addEventListener('click', e => { const b = (e.target as El).closest?.('#beatBtn'); if (!b || innerWidth <= 820 || EMBED || !$('sideTabs')?.offsetParent) return; e.stopPropagation(); e.preventDefault(); sideTab('mix'); }, true);
+document.addEventListener('click', e => { const b = (e.target as El).closest?.('#beatBtn'); if (!b) return; if (innerWidth <= 820 || EMBED || !$('sideTabs')?.offsetParent) { if ($('beatDlg').classList.contains('docked')) sideTab('ch'); return; } e.stopPropagation(); e.preventDefault(); sideTab('mix'); }, true);
 function sideTab(t) {
   if ((t === 'notes' && !shown('side_notes')) || (t === 'pad' && !shown('side_pad'))) t = 'ch';
   t = t === 'notes' ? 'notes' : t === 'mix' ? 'mix' : t === 'pad' && !EMBED && innerWidth > 820 ? 'pad' : 'ch'; localStorage.setItem('mp.side', t);
