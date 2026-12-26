@@ -153,7 +153,7 @@ function launchPl() { const items = tracks.filter(inLaunch).sort(launchOrder).ma
 // what the switches change outside the page's own markup
 function launchUi() {
   if ($('mixTab')) $('mixTab').textContent = MIX_NAME;
-  try { if (LAUNCH) { const p = capPicked(); if (CAP_STYLES[p]) capSt = p; capStUi(); } } catch {}
+  try { const p = capPicked(); if (CAP_STYLES[p]) capSt = p; capStUi(); } catch {}
   if (adminTools()) { $('shareWrap').removeAttribute('data-ff'); if (!$('ffLink')) $('signOut2').insertAdjacentHTML('beforebegin', `<a id="ffLink" href="${HOME}/flags">Switches</a> `); }
   if (LAUNCH) $('emptycard').querySelector('p:last-of-type').textContent = 'Your playlist is loading. If nothing shows, check your connection and refresh.';
   try { setViz(vizStyle); } catch {}
@@ -1145,17 +1145,17 @@ var capShown = null; // var: setViz runs before this line
 // The playlist version (Kheron's picks from the 10 play-tab looks, 26 Dec): D Lyric drift first, J Card and counter, A Glow ring.
 // With the "cap_looks" switch off, listeners get no buttons and everyone sees the look set on the Switches page.
 const CAP_ALL = { plain: 'Plain', sweep: 'Sweep', lyric: 'Lyric', marker: 'Highlight', drift: 'Lyric drift', card: 'Card', glow: 'Glow' };
-const CAP_STYLES = LAUNCH ? { drift: 'Lyric drift', card: 'Card', glow: 'Glow' } : { plain: 'Plain', sweep: 'Sweep', lyric: 'Lyric', marker: 'Highlight' };
-const capPicked = () => LAUNCH && flag('cap_looks') === 'off' ? String(setting('cap_look', 'drift')) : LAUNCH ? localStorage.getItem('mp.caplook') || String(setting('cap_look', 'drift')) : localStorage.getItem('mp.capst');
+const CAP_STYLES = { drift: 'Lyric drift', card: 'Card', glow: 'Glow' }; // Kheron: these on staging and live too, the older four are gone
+const capPicked = () => flag('cap_looks') === 'off' ? String(setting('cap_look', 'drift')) : localStorage.getItem('mp.caplook') || String(setting('cap_look', 'drift'));
 let capSt = CAP_STYLES[capPicked()] ? capPicked() : Object.keys(CAP_STYLES)[0], capCount = localStorage.getItem('mp.capcount') === '1', capAct = -1, capCntKey = '';
-const capCounting = () => capSt === 'card' || (!LAUNCH && capCount);
+const capCounting = () => capSt === 'card';
 function capStUi() {
-  $('capSt').hidden = LAUNCH && flag('cap_looks') === 'off';
-  $('capSt').innerHTML = Object.entries(CAP_STYLES).map(([k, n]) => `<button type="button" data-k="${k}" class="${k === capSt ? 'on' : ''}">${n}</button>`).join('') + (LAUNCH ? '' : `<button type="button" data-k="count" class="${capCount ? 'on' : ''}" title="Show which affirmation you are on"># Count</button>`);
+  $('capSt').hidden = flag('cap_looks') === 'off';
+  $('capSt').innerHTML = Object.entries(CAP_STYLES).map(([k, n]) => `<button type="button" data-k="${k}" class="${k === capSt ? 'on' : ''}">${n}</button>`).join('') ;
   const v = $('capView'); Object.keys(CAP_ALL).forEach(k => v.classList.toggle('cs-' + k, k === capSt)); $('capCnt').hidden = !capCounting(); capShown = null; capCntKey = '';
 }
 $('capSt').addEventListener('click', e => { e.stopPropagation(); const b = (e.target as El).closest('button[data-k]'); if (!b) return;
-  if ((b as El).dataset.k === 'count') { capCount = !capCount; localStorage.setItem('mp.capcount', capCount ? '1' : '0'); } else { capSt = (b as El).dataset.k; localStorage.setItem(LAUNCH ? 'mp.caplook' : 'mp.capst', capSt); track('Memo Pad: Changed Caption Look', { look: capSt }); } capStUi(); });
+  if ((b as El).dataset.k === 'count') { capCount = !capCount; localStorage.setItem('mp.capcount', capCount ? '1' : '0'); } else { capSt = (b as El).dataset.k; localStorage.setItem('mp.caplook', capSt); track('Memo Pad: Changed Caption Look', { look: capSt }); } capStUi(); });
 ['pointerdown', 'pointerup', 'dblclick'].forEach(t => $('capSt').addEventListener(t, e => e.stopPropagation()));
 capStUi();
 const capEsc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
