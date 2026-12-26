@@ -209,6 +209,7 @@ export function Player() {
       </div>
       <div className="status" id="status" />
       <div className="prog" id="prog"><i /></div>
+      <div className="nowt" id="nowT" />
       <div className="clock" id="clock">00:00.00</div>
       <div className="chapnow" id="chapnow" />
       <div className="plnow" id="plnow" hidden />
