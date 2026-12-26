@@ -931,7 +931,7 @@ addEventListener('keydown', e => {
 document.querySelectorAll('#theme button').forEach(b => { b.classList.toggle('on', (b as El).dataset.v === theme); (b as El).onclick = () => { theme = (b as El).dataset.v; localStorage.setItem('vma.theme', theme); document.querySelectorAll('#theme button').forEach(x => x.classList.toggle('on', x === b)); drawOverview(); }; });
 document.querySelectorAll('#model button').forEach(b => { b.classList.toggle('on', (b as El).dataset.v === model); (b as El).onclick = () => { model = (b as El).dataset.v; localStorage.setItem('vma.model', model); document.querySelectorAll('#model button').forEach(x => x.classList.toggle('on', x === b)); }; });
 // the filter-knobs button opens Voice, beat and speed; "More settings" in there opens the old menu
-$('setBtn').onclick = e => { e.stopPropagation(); $('pop').classList.remove('open'); $('beatBtn').click(); goToSpeed(); };
+$('setBtn').onclick = e => { e.stopPropagation(); $('pop').classList.remove('open'); if (BL?.openSheet && BL.beatMode && !shown('all_genres')) BL.openSheet(); else $('beatBtn').click(); goToSpeed(); };
 // the speed button takes you straight to Speed (Kheron 26 Dec): scrolled into view, highlighted, ready to change
 function goToSpeed() {
   setTimeout(() => { const s = $('speed') as any, row = s?.closest('label'); if (!s || !row) return;
@@ -3311,7 +3311,8 @@ function mixDock(on) {
   if (on) { try { BL?.render(); } catch {} }
 }
 // wide screens: the Mix button opens the Mix tab; phones keep the sheet
-document.addEventListener('click', e => { const b = (e.target as El).closest?.('#beatBtn'); if (!b) return; if (innerWidth <= 820 || EMBED || !$('sideTabs')?.offsetParent) { if ($('beatDlg').classList.contains('docked')) sideTab('ch'); return; } e.stopPropagation(); e.preventDefault(); sideTab('mix'); }, true);
+document.addEventListener('click', e => { const b = (e.target as El).closest?.('#beatBtn'); if (!b) return; if (!shown('all_genres')) return; // simple mode: the Mix button switches the player to the beat player (beatlayer)
+  if (innerWidth <= 820 || EMBED || !$('sideTabs')?.offsetParent) { if ($('beatDlg').classList.contains('docked')) sideTab('ch'); return; } e.stopPropagation(); e.preventDefault(); sideTab('mix'); }, true);
 function sideTab(t) {
   if ((t === 'notes' && !shown('side_notes')) || (t === 'pad' && !shown('side_pad'))) t = 'ch';
   t = t === 'notes' ? 'notes' : t === 'mix' ? 'mix' : t === 'pad' && !EMBED && innerWidth > 820 ? 'pad' : 'ch'; localStorage.setItem('mp.side', t);
