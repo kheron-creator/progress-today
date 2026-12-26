@@ -94,7 +94,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   let BUILT = [];
   // ---------- the launch panel: genre, then beat (switch "all_genres" off) ----------
   const simple = () => !shown('all_genres');
-  const SIMPLE = SIMPLE_GENRES.map(g => ({ ...g, beats: g.urls.map((u, i) => { const b = ALL_BUILT.find(x => x.url === u); return { id: 'mp:' + u, title: `${g.name} ${i + 1}`, url: u, sub: b?.sub || g.sub, genre: g.name, art: g.files[i].replace(/-2$/, '') }; }) }));
+  const SIMPLE = SIMPLE_GENRES.map(g => ({ ...g, beats: g.beats.map((x, i) => { const u = g.urls[i], b = ALL_BUILT.find(y => y.url === u); return { id: 'mp:' + u, title: x.name, url: u, sub: b?.sub || g.sub, genre: g.name, art: b ? x.file.replace(/-2$/, '') : g.art }; }) }));
   const simpleOf = id => SIMPLE.find(g => g.beats.some(b => b.id === id));
   let simpleGenre = SIMPLE.find(g => g.id === st.sg) || null;
   const unhid = () => { BUILT = ALL_BUILT.filter(b => !st.hidden.includes(b.id)); }; 
