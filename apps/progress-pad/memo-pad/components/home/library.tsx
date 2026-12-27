@@ -84,8 +84,9 @@ export function Library() {
         </button>
         <div className="libsearch" id="libSearch" hidden>
           <input id="libq" type="search" placeholder="Search titles and transcripts" autoComplete="off" />
+          <button type="button" className="libx" id="libSearchX" title="Close search" aria-label="Clear and close search">✕</button>
         </div>
-        <h2 className="libtitle">Your affirmations</h2>
+        <h2 className="libtitle">My Affirmations</h2>
         <div className="cats" id="cats" />
         <div className="selbar" id="selBar" hidden>
           <span id="selN">0 selected</span>

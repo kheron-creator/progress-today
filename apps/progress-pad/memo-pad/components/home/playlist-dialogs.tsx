@@ -3,14 +3,15 @@ export function PlaylistDialogs() {
   return (
     <>
       <div className="cv" id="plDlg">
-        <div className="box small">
+        <div className="box small" role="dialog" aria-labelledby="plHead">
+          <button type="button" className="dlgx" id="plClose" title="Close" aria-label="Close">✕</button>
+          <small className="plstep" id="plStep" hidden>Step 1 of 3</small>
           <h3 id="plHead">Add to a playlist</h3>
           <div className="pllist" id="plList" />
           <div className="newcat">
             <input id="plNew" placeholder="New playlist name" maxLength={40} />
-            <button id="plNewGo" type="button">Create</button>
+            <button className="go" id="plNewGo" type="button">Create</button>
           </div>
-          <div className="acts"><button id="plClose" type="button">CLOSE</button></div>
         </div>
       </div>
       <div className="cv" id="trgDlg">
@@ -173,7 +174,9 @@ export function PlaylistDialogs() {
         </div>
       </div>
       <div className="cv" id="plEdit">
-        <div className="box small">
+        <div className="box small" role="dialog" aria-label="Playlist">
+          <button type="button" className="dlgx" id="peClose" title="Close" aria-label="Close">✕</button>
+          <small className="plstep" id="peStep" hidden />
           <input
             id="peName"
             className="pename"
@@ -182,19 +185,21 @@ export function PlaylistDialogs() {
             placeholder="Playlist name"
             title="Tap to rename"
           />
-          <div className="petags" id="peTags" />
           <div className="pllist" id="peList" />
           <div className="peadd" id="peAdd">
             <button type="button" className="go" id="peUp" data-ff="create">⬆ Upload files into it</button>
-            <button type="button" id="pePick">＋ Add my memos</button>
+            <button type="button" id="pePick">＋ Add my affirmations</button>
           </div>
           <input type="file" id="plFile" accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.mov,.mp4" multiple hidden />
-          <div className="acts">
-            <button id="peDel" type="button">DELETE</button>
-            <button id="peShare" type="button">SHARE</button>
+          <div className="acts" id="peActs">
+            <button className="danger" id="peDel" type="button">DELETE</button>
+            <button className="solid" id="peShare" type="button">SHARE</button>
             <button className="go" id="pePlay" type="button">PLAY</button>
           </div>
-          <div className="acts" style={{ marginTop: "8px" }}><button id="peClose" type="button">CLOSE</button></div>
+          <div className="acts" id="peNav" hidden>
+            <button className="solid" id="peBack" type="button">BACK</button>
+            <button className="go" id="peNext" type="button">NEXT</button>
+          </div>
         </div>
       </div>
     </>
