@@ -88,6 +88,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   // the beat: it starts silently inside the tap and then waits, so it is allowed to play when the voice does.
   let primed = '';
   function unlock(e) {
+    if (voiceRouted && ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); // the voice runs through Web Audio (volume below 100%): wake it on any tap after a lock or app switch
     if (!curBeat) return;
     if (isYt(curBeat)) { routeVoice(); if (audio.paused && e?.type !== 'keydown' && e?.target?.closest?.('#play')) ytPlay(); return; }
     graph(); if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
