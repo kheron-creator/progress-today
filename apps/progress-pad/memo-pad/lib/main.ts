@@ -259,20 +259,20 @@ async function refreshInner() {
   // WORDS_V: bumped when the launch tracks' caption timings are corrected on the server. Guests can't see updated_at,
   // so without it their saved copy kept the old timings for ever (Kheron 26 Dec: captions out of sync).
   const need = data.filter(r => { const p = prev.get(r.id); return !p || p.updated_at !== r.updated_at || (inLaunch(r) && p.wv !== WORDS_V); }).map(r => r.id);
-  const heavy = new Map();
+  const heavy = new Map(), capMiss = new Set(); // capMiss: launch tracks whose in-line timings didn't load this time, so they are tried again next time
   if (need.length) {
     const h: any = await supabase.from(TABLE).select((user?.guest ? 'id,words,peaks' : 'id,words,peaks,description') as string).in('id', need);
     if (h.error) { if (!tracks.length) status('Could not load your memos. Check your connection.', true); return; }
     h.data.forEach(r => heavy.set(r.id, r));
     // launch tracks: word timings inside each line, matched to the voice's own pauses, ship with the site (small files)
-    await Promise.all(h.data.filter(r => inLaunch(r)).map(capFile));
+    await Promise.all(h.data.filter(r => inLaunch(r)).map(async r => { if (!(await capFile(r))) capMiss.add(r.id); }));
   }
   const changed = new Set(need);
   const fresh = data.filter(r => listed(r)).map(r => {
     const p = prev.get(r.id);
     const newFile = p && p.audio_path && r.audio_path && p.audio_path !== r.audio_path; if (newFile) audioDel(r.id).catch(() => {}); // the file was replaced (27 Dec iPhone audio fix): forget the old copy
     if (!changed.has(r.id)) { const t: any = rowToTrack({ ...r, words: p.words, peaks: null, description: p.description }); t.peaks = p.peaks; t.blob = newFile ? null : p.blob; t.wv = p.wv; return t; }
-    const t: any = rowToTrack({ ...r, ...heavy.get(r.id) }); t.wv = WORDS_V; if (p) { t.blob = newFile ? null : p.blob; if (!t.peaks && p.peaks) t.peaks = p.peaks; } return t;
+    const t: any = rowToTrack({ ...r, ...heavy.get(r.id) }); t.wv = capMiss.has(r.id) ? 0 : WORDS_V; if (p) { t.blob = newFile ? null : p.blob; if (!t.peaks && p.peaks) t.peaks = p.peaks; } return t;
   });
   // keep the selected object if it still exists, so playback isn't interrupted
   const curId = cur && cur.id;
@@ -1446,14 +1446,15 @@ function renderTranscript() {
 }
 let lastW = -2, lastChap = -2, dispSt = [];
 // a word lights up just as it is heard (the small lead covers the screen's own delay)
-async function capFile(r, fresh = false) {
-  if (!Array.isArray(r?.words) || !r.words.length) return;
+async function capFile(r, fresh = false): Promise<boolean> {
+  if (!Array.isArray(r?.words) || !r.words.length) return false;
   try {
     const f = await (await fetch(`${HOME}/captions/${r.id}.json?v=${WORDS_V}`, fresh ? { cache: 'reload' } : undefined)).json();
-    if (f.n !== r.words.length || f.first !== r.words[0].text || f.last !== r.words[r.words.length - 1].text) return; // only if it matches the saved words exactly
+    if (f.n !== r.words.length || f.first !== r.words[0].text || f.last !== r.words[r.words.length - 1].text) return false; // only if it matches the saved words exactly
     let c = 0; const S = f.s.map(d => (c += d) / 100);
     r.words = r.words.map((w, i) => ({ ...w, start: S[i], end: w.p || i === S.length - 1 ? Math.max(w.end, S[i] + 0.05) : Math.max(S[i + 1], S[i] + 0.05) }));
-  } catch {}
+    return true;
+  } catch { return false; }
 }
 function activeWord(t) { const W = dispSt; t += 0.06 - capOff(); let lo = 0, hi = W.length - 1, a = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (W[m] <= t) { a = m; lo = m + 1; } else hi = m - 1; } return a; }
 function updateTranscript() {
