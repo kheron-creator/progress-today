@@ -7,30 +7,23 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
 
-// Every example comes from the Progress Pad's own trigger library, grouped so people can tick freely.
+// A neutral starter list for everyone. Never copy these from a real person's library: only general habits, nothing personal.
+// Nothing is added to an account unless that person ticks it.
 // Each group also carries the MemoPad prompts it suggests (what you might want to hear).
 export const TRIGGER_GROUPS = [
-  { k: 'morning', t: '🌅 Morning and mindset', items: [['🛏️', 'Make my bed'], ['🥤', 'Drink water'], ['🧘', 'Take 5 minutes of stillness'], ['🍃', 'Do a 2-minute breathing exercise'], ['❤️', 'Reflect on one thing I\'m grateful for'], ['👂', 'Listen to affirmations'], ['☀️', 'Get 10 minutes of sunlight or fresh air'], ['🍳', 'Cook breakfast'], ['🌤️', 'The Alignment Hour'], ['🤏', 'Keep it minimal today']],
+  { k: 'morning', t: '🌅 Morning and mindset', items: [['🛏️', 'Make my bed'], ['💧', 'Drink enough water'], ['☀️', 'Get a few minutes of daylight'], ['🌬️', 'Take five slow breaths'], ['⏰', 'Get up without snoozing']],
     hear: ['Affirmations for a calm, steady morning: I start slowly, I am grateful, I choose my pace', 'Affirmations for being grounded and present before the day gets busy'] },
-  { k: 'faith', t: '🙏 Faith', items: [['🙏', 'Have a prayerful moment'], ['📖', 'Bible study'], ['🎶', 'Listen to gospel'], ['🙏', 'Learn the Lord\'s Prayer'], ['👨‍👦', 'Pray: Relationship (Our Father)'], ['✨', 'Pray: Worship (Hallowed be your name)'], ['🕊️', 'Pray: Surrender (Your will be done)'], ['🍞', 'Pray: Provision (Daily bread)'], ['🤲', 'Pray: Forgiveness (Forgive as I forgive)'], ['🛡️', 'Pray: Protection (Deliver us from evil)'], ['🙌', 'Pray: Praise (Yours is the glory)']],
-    hear: ['Faith affirmations: I am loved, guided and provided for', 'Affirmations on surrender and trust: I let go of what I cannot carry'] },
-  { k: 'body', t: '💪 Body and energy', items: [['💪', '10 push-ups'], ['💪', '25 push-ups x 4'], ['🤸', 'Stretch for 5 minutes'], ['🚶', 'Go for a walk'], ['🌳', 'Solo nature walk'], ['💪', 'Exercise'], ['🏋️', 'Gym weights'], ['🎾', 'Squash'], ['🪜', 'Take the stairs'], ['🥗', 'Cook a healthy meal'], ['🍽️', 'Take a proper lunch break away from my desk'], ['💈', 'Get a trim']],
-    hear: ['Affirmations for energy and looking after my body: I move, I rest, I fuel myself well', 'Affirmations for showing up to train even when I don\'t feel like it'] },
-  { k: 'focus', t: '🎯 Focus and planning', items: [['🧠', 'Mind Sweep: brain dump everything on my mind'], ['📋', 'Sort tasks with the Eisenhower Matrix'], ['🍅', 'Start a 25-minute Pomodoro focus block'], ['☕', 'Take a 5-minute Pomodoro break'], ['🥇', 'Lock in 1 win'], ['🎯', 'Review my top 3 goals for the week'], ['🗓️', 'Plan tomorrow'], ['📋', 'Review what\'s unfinished'], ['⏱️', 'Check time blocks'], ['📆', 'Check diary and events'], ['🕑', 'Schedule my mind sweep tasks'], ['⚡', 'Tackle tasks on my active Mind Sweep'], ['🗂️', 'Close unnecessary tabs'], ['🌙', 'After dinner: one main task']],
+  { k: 'body', t: '💪 Body and energy', items: [['🚶', 'Go for a walk'], ['🧘', 'Stretch for 5 minutes'], ['🧍', 'Stand up and move'], ['🍎', 'Eat healthy'], ['🍳', 'Cook a simple meal'], ['☕️', 'Take a proper break']],
+    hear: ['Affirmations for energy and looking after my body: I move, I rest, I fuel myself well'] },
+  { k: 'focus', t: '🎯 Focus and planning', items: [['🎯', 'Do my one priority'], ['⏱️', 'Do 25 minutes of focused work'], ['📅', 'Check my calendar'], ['🗓️', 'Plan tomorrow'], ['📋', 'Review what\'s unfinished'], ['📥', 'Clear my inbox']],
     hear: ['Affirmations for focus: one thing at a time, I finish what I start', 'Affirmations for a clear head: I don\'t have to hold it all, I write it down and choose'] },
-  { k: 'work', t: '💼 Work and pipeline', items: [['📄', 'Get a pipeline update'], ['📈', 'Review my high-level pipeline'], ['📨', 'Follow up one lead'], ['📞', 'Phone a client'], ['💻', 'Review recent meeting action points'], ['👷', 'Prepare client slides'], ['🤝', 'Sync with my assistant'], ['📤', 'Clear my inbox to zero'], ['🚆', 'Admin in transit']],
-    hear: ['Affirmations for confidence at work: I speak up, I follow up, I deliver', 'Affirmations for a full pipeline: opportunities find me and I act on them'] },
-  { k: 'content', t: '🎥 Content and creating', items: [['🎥', 'Create some content'], ['🎥', 'Record, edit, filter, caption, schedule, save'], ['✂️', 'Edit content'], ['🚰', 'Filtering'], ['🔤', 'Captioning'], ['📆', 'Scheduling'], ['🎤', 'Record a rap or a voice note'], ['📣', 'Post about my work']],
-    hear: ['Affirmations for creating boldly: my voice matters, done is better than perfect', 'Affirmations for showing up online consistently and without fear'] },
-  { k: 'money', t: '💶 Money and admin', items: [['💶', 'Money management'], ['🧮', 'Sync with my accountant'], ['🧾', 'Sort my expenses'], ['🔄', 'Update my diary changes']],
-    hear: ['Affirmations for calm with money: I look at my numbers and I make good choices'] },
-  { k: 'home', t: '🏠 Home and tidy', items: [['🧹', 'Tidy my workspace'], ['🧹', 'Tidy up'], ['🧺', 'Declutter my room for 10 minutes'], ['🧺', 'Laundry'], ['🚙', 'Tidy up the car'], ['🚗', 'Clean the car'], ['🔋', 'Charge the door camera battery']],
+  { k: 'home', t: '🏠 Home and tidy', items: [['🧹', 'Tidy my workspace'], ['👕', 'Put laundry away'], ['🔄', 'Do a 2-minute reset'], ['🪴', 'Water the plants']],
     hear: ['Affirmations for an organised home: a clear space gives me a clear mind'] },
-  { k: 'people', t: '❤️ People and kindness', items: [['👨‍👩‍👧', 'Family time'], ['📱', 'Check in with a family member or friend'], ['📆', 'Schedule time with a friend this week'], ['💬', 'Give someone a genuine compliment'], ['🎁', 'Do one random act of kindness'], ['🧑‍🍳', 'Act of service'], ['🏚️', 'Set a boundary between work and home time']],
-    hear: ['Affirmations for loving relationships: I am present, patient and kind', 'Affirmations for healthy boundaries: I protect my time and my people'] },
-  { k: 'learn', t: '📚 Learning and play', items: [['📖', 'Read for 10 minutes'], ['🎓', 'Learn something new for 10 minutes'], ['🤖', 'Learn Claude Code'], ['🔤', 'Scrabble'], ['♟️', 'Chess']],
+  { k: 'people', t: '❤️ People and kindness', items: [['🤍', 'Check in on someone'], ['🫶', 'Plan time with someone'], ['🙏', 'Send one thank-you']],
+    hear: ['Affirmations for loving relationships: I am present, patient and kind'] },
+  { k: 'learn', t: '📚 Learning and play', items: [['📖', 'Read for 10 minutes'], ['🎹', 'Practice a skill for 15 minutes'], ['🎧', 'Listen to a song I like']],
     hear: ['Affirmations for growth: I learn fast, I enjoy getting better'] },
-  { k: 'evening', t: '🌙 Evening and reflecting', items: [['📝', 'Write down 3 wins from today'], ['📔', 'Journal my thoughts for 5 minutes'], ['📵', 'Close Instagram and choose to journal'], ['🎚️', 'Rate my six pillars'], ['🌙', 'Wind down screens 30 minutes before bed']],
+  { k: 'evening', t: '🌙 Evening and reflecting', items: [['💡', 'Reflect on today'], ['📓', 'Write a few lines'], ['📵', 'Put my phone away for 20 minutes'], ['🌙', 'Unplug 30 minutes before bed']],
     hear: ['Affirmations for a peaceful evening: today was enough, I rest well', 'Sleep affirmations: I let the day go and wake up refreshed'] },
 ];
 
@@ -66,7 +59,7 @@ function prompts() {
   const s = said.trim().replace(/[.!?]+$/, '');
   if (s) out.push(`Affirmations for: ${s}`);
   pickedGroups().forEach(g => g.hear.forEach(h => out.push(h)));
-  if (!out.length) out.push(TRIGGER_GROUPS[0].hear[0], TRIGGER_GROUPS[3].hear[0], TRIGGER_GROUPS[10].hear[0]);
+  if (!out.length) ['morning', 'focus', 'evening'].forEach(k => out.push(TRIGGER_GROUPS.find(g => g.k === k).hear[0]));
   return [...new Set(out)].slice(0, 10);
 }
 function paintPrompts() { const box = dlg?.querySelector('.ppinpr'); if (box) box.innerHTML = prompts().map((p, i) => `<div class="ppinp"><span>${esc(p)}</span></div>`).join(''); }
@@ -81,7 +74,7 @@ function paint() {
     acts.innerHTML = '<button type="button" class="ppingh" data-a="skip">Skip for now</button><button type="button" class="pill" data-a="next">Let\'s start</button>';
   } else if (step === 1) {
     body.innerHTML = `<h3>Pick your triggers</h3>
-      <p class="lead">These are real triggers from the Pad. Tick any that sound like you. There's no right number.</p>
+      <p class="lead">Here are some ideas to start with. Tick any that sound like you. There's no right number.</p>
       ${TRIGGER_GROUPS.map(g => { const all = open.has(g.k) || g.items.length <= SHOW + 1, items = all ? g.items : g.items.filter(([, n], i) => i < SHOW || picks.has(n)); return `<h5>${esc(g.t)}</h5><div class="ppinch">${items.map(([e, n]) => `<button type="button" data-n="${esc(n)}" aria-pressed="${picks.has(n)}" class="${picks.has(n) ? 'on' : ''}"><span>${e}</span>${esc(n)}</button>`).join('')}${all ? '' : `<button type="button" class="ppinmore" data-more="${g.k}">＋ ${g.items.length - items.length} more</button>`}</div>`; }).join('')}
       <p class="ppinsm">They all go into your trigger library, ready to plan any day. If today is empty, we'll put up to 12 on today so you can see how it looks. Keep or remove them, and plan tomorrow from your library.</p>`;
     acts.innerHTML = `<button type="button" class="ppingh" data-a="back">Back</button><span class="ppinn">${picks.size} picked</span><button type="button" class="pill" data-a="next">Next</button>`;

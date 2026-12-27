@@ -29,7 +29,7 @@ function hook(r) {
     const now = Date.now(), w = where();
     // a recogniser restarted straight after the last one (iPhone stops every so often) carries on the same take
     if (last && !last.live && now - last.t1 < JOIN_MS && last.src === w) { take = last; base = take.text; take.live = true; }
-    else { take = { id: now.toString(36) + Math.random().toString(36).slice(2, 6), t0: now, t1: now, text: '', src: w, live: true, synced: false }; base = ''; takes.push(take); }
+    else { take = { id: now.toString(36) + Math.random().toString(36).slice(2, 6), t0: now, t1: now, text: '', src: w, live: true, synced: false, uid: uidCache }; base = ''; takes.push(take); }
     last = take;
   };
   r.addEventListener('start', () => { if (!take) begin(); });
@@ -73,6 +73,8 @@ function syncTake(take) { busy = busy.then(() => push(take)).catch(() => {}); re
 async function push(take) {
   if (take.synced || words(take.text) < MIN_WORDS) return;
   const u = await uid(); if (!u) return;
+  if (take.uid && take.uid !== u) return; // someone else's words: they wait here until that person signs in again
+  take.uid = u;
   const text = take.text, title = `🎙 ${when(take.t0)} · ${take.src}`, body = text, now = new Date().toISOString();
   const meta = noMeta ? {} : { folder: FOLDER, tags: ['recording'] };
   let r;
@@ -106,4 +108,4 @@ export function rescueInit({ toast, saved }: { toast?: (msg: string, bad?: boole
   if (crashed.length && toast) toast(`Your last recording was kept. Find it in Notes › ${FOLDER}.`, false, 6000);
 }
 // the newest takes on this device (newest first), for showing or copying back
-export const recentTakes = (n = 10) => takes.slice(-n).reverse();
+export const recentTakes = (n = 10) => takes.filter(t => !t.uid || t.uid === uidCache).slice(-n).reverse();
