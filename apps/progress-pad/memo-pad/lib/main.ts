@@ -25,6 +25,7 @@ import { initTips } from './tips';
 import { realign } from './autosync';
 import { affirmMap, type AffMap } from './affirm';
 import { reportProblem, problemsSignedIn, newProblems, markSeen, type Problem } from './problems';
+import { switchOwner } from './owner';
 import { openPadIntro, introDone, tutPaint, initPadIntroSettings, nudgePaint } from './padintro';
 import { dayClock, clockLook } from './dayclock';
 import { ptInit, ptPart, ptMount, ptPlan, stopPt, ringPart, ringMount, ptAsk, ptMiniOpen, ptMiniOn, ptMiniFold, ptFit, PP_PLAY, PP_PAUSE } from './ptchat';
@@ -128,6 +129,8 @@ function favFace(b, on) { b.textContent = on ? '★' : '☆'; b.classList.toggle
 // ---------- start ----------
 async function start(u) {
   if (user && user.id === u.id) return;
+  // a different account on this browser: start from a clean page, so nothing of the last person's reaches this one
+  if (!u.guest && (switchOwner(u.id) || user)) { location.reload(); return; }
   if (!u.guest) {
     carryGuestData(u.id); // favourites, playlists, loves and plays made as a guest on this device move into the account
     if (localStorage.getItem('mp.fromTrial')) { localStorage.removeItem('mp.fromTrial'); track('signup_from_trial'); }
