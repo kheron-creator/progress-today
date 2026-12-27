@@ -702,17 +702,9 @@ body.padmode .ctrls{margin-top:4px}
 /* playlists: name, tags, quick upload */
 .placts{display:flex;gap:6px;align-items:center}
 .item .iup{opacity:1;font-size:14px;width:34px;height:34px;border-radius:50%;padding:0;background:#ffffff0a}
-.pltag{display:inline-flex;align-items:center;gap:4px;color:#25DD5F;background:#25DD5F14;border-radius:999px;padding:1px 8px;font-size:12px;font-weight:600}
-.mt .pltag{margin-left:4px}
-.pltagrow{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}
-.pltagrow button{flex:0 0 auto;border:1px solid #333;background:#1b1b20;color:#ccc;border-radius:999px;padding:4px 12px;font-size:13px;font-weight:600}
-.pltagrow button.on{background:#25DD5F;color:#111;border-color:#25DD5F}
 .pename{width:100%;box-sizing:border-box;font-size:20px;font-weight:800;background:transparent;border:1px dashed #3a3a42;border-radius:10px;padding:6px 8px;margin:0 0 6px;color:inherit}
 .pename:hover,.pename:focus{border-color:#333;background:#1b1b20;outline:none}
-.petags{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px;padding:0 4px}
-.petags .pltag{font-size:13px;padding:3px 6px 3px 10px}
-.petags .pltag button{border:0;background:none;color:inherit;font-size:11px;padding:0 2px;opacity:.7}
-.petags input{flex:1;min-width:80px;background:#1b1b20;border:1px solid #333;border-radius:999px;padding:4px 10px;font-size:13px;color:inherit}
+
 /* feature tips: one calm card, a glow on the feature it points at */
 .tipcard{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);width:min(360px,calc(100% - 32px));background:#18181c;border:1px solid #2f2f36;border-radius:20px;padding:14px 16px 10px;z-index:25;box-shadow:0 12px 40px #000a;animation:tipin .35s ease}
 .tipcard[hidden]{display:none}
@@ -2602,3 +2594,47 @@ body.capfull #capView .cappv,body.capfull #capView .capnx{font-size:clamp(16px,2
 body.capfull #vizFs{top:calc(10px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));width:40px;height:40px}
 body.capfull #vizFs svg{display:none}
 body.capfull #vizFs::after{content:'✕';font-size:17px;line-height:1}
+
+/* ---------- MemoPad prompt sheet (27 Dec 2026) ---------- */
+/* dialogs: a × at the top right in place of a CLOSE button, and buttons that look active */
+.cv .box:has(>.dlgx){position:relative}
+.dlgx{position:absolute;top:12px;right:12px;width:36px;height:36px;border:0;border-radius:50%;background:#ffffff12;color:#fff;font-size:16px;display:grid;place-items:center;cursor:pointer;z-index:1}
+.dlgx:hover{background:#ffffff24}
+.dlgx~h3{padding-right:44px}
+.dlgx~.pename{width:calc(100% - 44px)}
+.newcat button.go{background:linear-gradient(135deg,var(--mag),var(--orange));color:#fff}
+.cv .acts .solid{background:#fff;color:#111}
+.cv .acts .danger{background:#c42b3f;color:#fff}
+.cv .acts[hidden]{display:none}
+.plstep{display:block;color:var(--green);font-size:12px;font-weight:700;margin:0 0 6px}
+.plstep[hidden]{display:none}
+/* library search: × inside the bar */
+.libsearch{position:relative}
+.libsearch input{padding-right:42px}
+.libsearch input::-webkit-search-cancel-button{display:none}
+.libx{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:32px;height:32px;border:0;border-radius:50%;background:none;color:#bbb;font-size:14px;cursor:pointer}
+.libx:hover{background:#ffffff12;color:#fff}
+/* chapters: the track's name, then the time */
+.chap .tm{display:flex;gap:6px;min-width:0}
+.chap .tmt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chap .tms{flex:none}
+.chap .tms::before{content:'· '}
+/* dropdowns that open where there is room (lib/dropdown.ts) */
+select.ddsel{display:none!important}
+.ddbtn{display:inline-flex;align-items:center;justify-content:space-between;gap:8px;min-width:76px;background:#1b1b20;color:#fff;border:1px solid #2b2b31;border-radius:10px;padding:7px 12px;font:600 14px/1.2 var(--body,inherit);cursor:pointer}
+.ddbtn svg{flex:none}
+.ddbtn:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.ddmenu{position:fixed;z-index:10000;overflow-y:auto;background:#1b1b20;border:1px solid #3a3a42;border-radius:12px;padding:4px;box-shadow:0 12px 32px #000a}
+.ddmenu button{display:block;width:100%;text-align:left;border:0;border-radius:8px;background:none;color:#fff;padding:8px 12px;font:600 14px/1.2 var(--body,inherit);cursor:pointer;white-space:nowrap}
+.ddmenu button:hover,.ddmenu button:focus-visible{background:#ffffff14;outline:none}
+.ddmenu button[aria-selected=true]{color:var(--green)}
+/* Mix: a beat's picture, number, name and drag handle on one line */
+#beatDlg .ordg>button{display:grid;grid-template-columns:26px auto minmax(0,1fr);align-items:center;column-gap:8px;min-height:44px}
+#beatDlg .ordg>button>.bart,#beatDlg .ordg>button>.bnum,#beatDlg .ordg>button>b{grid-row:1;align-self:center;margin:0;line-height:1.2}
+#beatDlg .ordg>button>.bnum{text-align:right}
+#beatDlg .ordg>button>small{display:none}
+#beatDlg .moods.mixg.ordg,#beatDlg.docked .moods.mixg.ordg:not(.mixv){grid-template-columns:1fr} /* one beat a line, so the whole name fits */
+#beatDlg .ordg>button{padding-right:72px}
+html.ffno-beat_mute #beatDlg .ordg>button{padding-right:42px}
+/* the empty transcript has its own Transcribe button */
+.txgo{margin:14px 0 6px;height:44px;padding:0 24px;border:0;border-radius:22px;background:linear-gradient(135deg,var(--mag),var(--orange));color:#fff;font:800 14px var(--head)}
