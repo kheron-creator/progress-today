@@ -1344,7 +1344,12 @@ function seekTo(t) {
 }
 // mute the voice (27 Dec): playback, captions and speed carry on. muted works on iPhones (volume set by code doesn't)
 function muteVoicePaint() { const b = $('muteV'); if (!b) return; const m = audio.muted; b.setAttribute('aria-pressed', String(m)); const t = m ? 'Unmute the voice' : 'Mute the voice'; b.title = t; b.setAttribute('aria-label', t); }
-$('muteV')?.addEventListener('click', e => { e.stopPropagation(); audio.muted = !audio.muted; muteVoicePaint(); track(audio.muted ? 'Memo Pad: Voice Muted' : 'Memo Pad: Voice Unmuted'); });
+// tapping the speaker mutes, and slides out a volume bar for a few seconds (Kheron 27 Dec); the bar drives #vVol, the same setting as Mix
+let muteHideT: any = 0;
+function muteVolShow() { const r = $('muteRow'), mv: any = $('muteVol'), v: any = $('vVol'); if (!r || !mv) return; if (v) mv.value = v.value; r.classList.add('open'); clearTimeout(muteHideT); muteHideT = setTimeout(() => r.classList.remove('open'), 4000); }
+$('muteV')?.addEventListener('click', e => { e.stopPropagation(); audio.muted = !audio.muted; muteVoicePaint(); muteVolShow(); track(audio.muted ? 'Memo Pad: Voice Muted' : 'Memo Pad: Voice Unmuted'); });
+$('muteVol')?.addEventListener('input', e => { e.stopPropagation(); const x = e.target as any, v: any = $('vVol'); if (v) { v.value = x.value; v.dispatchEvent(new Event('input')); } if (audio.muted && +x.value > 0) { audio.muted = false; muteVoicePaint(); } muteVolShow(); });
+$('muteVol')?.addEventListener('click', e => e.stopPropagation());
 // a chapter is part of the voice: tapping one in the beat player brings the voice player back (the beat keeps playing underneath)
 function voiceFront() { if (document.body.classList.contains('beatmode')) $('beatBtn').click(); }
 function playFrom(t) {
