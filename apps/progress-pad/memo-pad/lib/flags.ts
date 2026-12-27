@@ -48,6 +48,8 @@ export const FLAGS: FlagDef[] = [
   { key: 'guest_play', name: 'Play without an account (sign-up prompt with Skip)', where: 'Sign-up', launch: 'on' },
   { key: 'beat_mute', name: 'Mute a beat so the playlist skips it (🔊 on each beat in Mix)', where: 'Beat panel', launch: 'off' },
   { key: 'cap_looks', name: 'Listeners can switch the captions look (off: everyone sees the look picked below)', where: 'Player', launch: 'on' },
+  { key: 'guest_trial', name: 'Free trial: guests get everything for a set time, then the sign-up prompt', where: 'Sign-up', launch: 'off', staging: 'off' },
+  { key: 'trial_skip', name: '"Skip" on the sign-up prompt after the free trial (off: carrying on needs an account)', where: 'Sign-up', launch: 'off' },
 ];
 
 // The launch playlist: Kheron's six voice-only Staff Wellbeing tracks, Pillar 1 to 6 (production ids).
