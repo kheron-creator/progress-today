@@ -304,9 +304,9 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
     $('bm_nextCh').onclick = () => go(nextBeat());
     $('bm_back').onclick = () => { el.currentTime = Math.max(0, el.currentTime - 15); bmTime(); };
     $('bm_fwd').onclick = () => { const d = el.duration || 0; el.currentTime = d ? Math.min(d - 0.5, el.currentTime + 15) : el.currentTime + 15; bmTime(); };
-    { const b = $('bm_muteV'); if (b) { b.onclick = e => { e.stopPropagation(); bMuted = !bMuted; el.muted = bMuted; if (gain && ctx) { gain.gain.cancelScheduledValues(ctx.currentTime); gain.gain.value = bMuted ? 0 : (!el.paused && !held ? st.vol : gain.gain.value); } bmMutePaint(); bmVolShow(); track(bMuted ? 'Memo Pad: Beat Muted' : 'Memo Pad: Beat Unmuted'); }; bmMutePaint(); }
+    { const b = $('bm_muteV'); if (b) { b.onclick = e => { e.stopPropagation(); bMuted = !bMuted; el.muted = bMuted; if (gain && ctx) { gain.gain.cancelScheduledValues(ctx.currentTime); gain.gain.value = bMuted ? 0 : (!el.paused && !held ? st.vol : gain.gain.value); } bmMutePaint(); if (matchMedia('(hover: none)').matches) bmVolShow(); track(bMuted ? 'Memo Pad: Beat Muted' : 'Memo Pad: Beat Unmuted'); }; bmMutePaint(); }
       // the beat's volume bar: same setting as the Beat slider in Mix (st.vol)
-      const mv = $('bm_muteVol') as any; if (mv) { mv.setAttribute('aria-label', 'Beat volume'); mv.addEventListener('click', e => e.stopPropagation());
+      const mv = $('bm_muteVol') as any; if (mv) { mv.setAttribute('aria-label', 'Beat volume'); mv.addEventListener('click', e => e.stopPropagation()); mv.closest('.mwrap')?.addEventListener('pointerenter', () => { mv.value = String(Math.round(st.vol * 100)); });
         mv.addEventListener('input', e => { e.stopPropagation(); if (bMuted && +mv.value > 0) { bMuted = false; el.muted = false; bmMutePaint(); } setVol(+mv.value / 100); const bv = $('beatVol') as any; if (bv && $('beatVolLbl')?.textContent !== 'Voice') { bv.value = mv.value; $('beatVolTxt').textContent = mv.value + '%'; } bmVolShow(); }); } }
     $('bm_play').onclick = () => { if (!curBeat) { openSheet(); return; } if (el.paused || held) playAlone(); else { held = true; fade(0, 0.4); setTimeout(() => el.pause(), 420); } setTimeout(bmPaint, 450); };
     const L = $('bm_tline'); if (L) { L.querySelectorAll('.tlbar em').forEach(e => e.remove());

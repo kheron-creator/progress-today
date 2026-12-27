@@ -223,6 +223,7 @@ export function Player() {
       <div className="plnow" id="plnow" hidden />
       <button type="button" className="besthint" id="bestHint" hidden />
       <div className="muterow" id="muteRow">
+          <span className="mwrap">
           <button type="button" className="mute" id="muteV" title="Mute the voice" aria-label="Mute the voice" aria-pressed="false">
             <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M4 9h4l5-4v14l-5-4H4z" fill="#fff" />
@@ -230,7 +231,8 @@ export function Player() {
               <path className="off" d="M16 9l6 6M22 9l-6 6" />
             </svg>
           </button>
-          <input type="range" className="mvol" id="muteVol" min="0" max="100" defaultValue="100" aria-label="Voice volume" />
+          <span className="mvolw"><input type="range" className="mvol" id="muteVol" min="0" max="100" defaultValue="100" aria-label="Voice volume" /></span>
+          </span>
       </div>
       <div className="vbsw" id="vbSwitch" hidden role="tablist" aria-label="Buttons move">
         <button type="button" id="vbVoice" className="on" role="tab">🎙 Voice</button>
