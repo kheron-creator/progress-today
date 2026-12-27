@@ -66,25 +66,31 @@ export const soundTiles = () => `<h6 class="mpsh">Sounds · no beat</h6>` + MP_S
 const B = (f: string, name: string) => ({ file: f, name });
 export const SIMPLE_GENRES = [
   { id: 'hiphop', name: 'Hip hop', sub: 'head-nod, confident', art: 'piano-hiphop', beats: [
-    B('piano-hiphop', 'Piano hip hop'), B('lofi-hiphop', 'Lofi hip hop'), B('afro-lofi', 'Afro lofi'), B('rainy-lofi', 'Rainy lofi'),
-    B('piano-hiphop-2', 'Piano hip hop 2'), B('lofi-hiphop-2', 'Lofi hip hop 2'), B('afro-lofi-2', 'Afro lofi 2'), B('rainy-lofi-2', 'Rainy lofi 2'),
+    B('piano-hiphop', 'Piano hip hop'), B('lofi-hiphop', 'Lofi hip hop'), B('rainy-lofi', 'Rainy lofi'),
+    B('piano-hiphop-2', 'Piano hip hop 2'), B('lofi-hiphop-2', 'Lofi hip hop 2'), B('rainy-lofi-2', 'Rainy lofi 2'),
     B('launch/jazz-hop', 'Jazz hop Sunday'), B('launch/soul-guitar-boombap', 'Soul guitar boom bap'), B('launch/late-night-keys', 'Late night keys'), B('launch/morning-choir-flip', 'Morning choir flip'),
     B('launch/jazz-hop-2', 'Jazz hop Sunday 2'), B('launch/soul-guitar-boombap-2', 'Soul guitar boom bap 2'), B('launch/late-night-keys-2', 'Late night keys 2'), B('launch/morning-choir-flip-2', 'Morning choir flip 2'),
+    B('launch/gentle-lofi', 'Lofi keys'),
   ] },
   { id: 'afro', name: 'Afro', sub: 'upbeat, warm groove', art: 'afro-sunrise', beats: [ // Kheron 26 Dec: "I want the afro"
     // Kheron's hearted 6-minute Afro beats (26 Dec), first, with the two takes of a track kept apart
     B('launch/afro-palm-wine', 'Palm wine morning'), B('launch/afro-soul-porch', 'Afro soul porch'), B('launch/afro-rnb-glow', 'Afro R&B glow'), B('launch/afro-marimba', 'Marimba market day'),
     B('launch/afro-soul-porch-2', 'Afro soul porch 2'), B('launch/afro-rnb-glow-2', 'Afro R&B glow 2'), B('launch/afro-marimba-2', 'Marimba market day 2'),
-    B('afro-sunrise', 'Afro sunrise'), B('amapiano', 'Amapiano'), B('afro-bounce', 'Afro bounce'), B('afro-chill', 'Afro chill'), B('afro-pop', 'Afro pop'), B('amapiano-soul', 'Amapiano soul'), B('dancehall-keys', 'Dancehall keys'),
-    B('afro-sunrise-2', 'Afro sunrise 2'), B('amapiano-2', 'Amapiano 2'), B('afro-bounce-2', 'Afro bounce 2'), B('afro-chill-2', 'Afro chill 2'), B('afro-pop-2', 'Afro pop 2'), B('amapiano-soul-2', 'Amapiano soul 2'), B('dancehall-keys-2', 'Dancehall keys 2'),
+    B('afro-sunrise', 'Afro sunrise'), B('afro-bounce', 'Afro bounce'), B('afro-chill', 'Afro chill'), B('afro-pop', 'Afro pop'), B('afro-lofi', 'Afro lofi'), B('dancehall-keys', 'Dancehall keys'),
+    B('afro-sunrise-2', 'Afro sunrise 2'), B('afro-bounce-2', 'Afro bounce 2'), B('afro-chill-2', 'Afro chill 2'), B('afro-pop-2', 'Afro pop 2'), B('afro-lofi-2', 'Afro lofi 2'), B('dancehall-keys-2', 'Dancehall keys 2'),
+    // amapiano comes after the Afrobeats
+    B('amapiano', 'Amapiano'), B('amapiano-soul', 'Amapiano soul'), B('amapiano-2', 'Amapiano 2'), B('amapiano-soul-2', 'Amapiano soul 2'),
   ] },
   { id: 'gentle', name: 'Gentle', sub: 'soft and warm', art: 'calm-piano', beats: [
     B('launch/gentle-guitar', 'Morning guitar'), B('launch/gentle-piano', 'Piano brushes'), B('launch/gentle-rhodes', 'Rhodes soul'),
-    B('launch/gentle-kalimba', 'Kalimba garden'), B('launch/gentle-harp', 'Harp and strings'), B('launch/gentle-lofi', 'Lofi keys'),
+    B('launch/gentle-kalimba', 'Kalimba garden'), B('launch/gentle-harp', 'Harp and strings'),
+    B('calm-piano', 'Calm piano'), B('soulful', 'Soulful'), B('gospel-keys', 'Gospel keys'), B('emotional', 'Strings and piano'),
+    B('calm-piano-2', 'Calm piano 2'), B('soulful-2', 'Soulful 2'), B('gospel-keys-2', 'Gospel keys 2'), B('emotional-2', 'Strings and piano 2'),
   ] },
   { id: 'calm', name: 'Calm', sub: 'still and spacious', art: 'atmospheric', beats: [
     B('launch/calm-water', 'Still water'), B('launch/calm-piano', 'Felt piano'), B('launch/calm-kora', 'Kora glow'), B('launch/calm-cello', 'Cello light'),
     B('launch/calm-handpan', 'Handpan breath'), B('launch/calm-water-lofi', 'Still water lofi'), B('launch/calm-flute', 'Flute horizon'), B('launch/calm-evening', 'Evening glow'),
+    B('atmospheric', 'Atmospheric'), B('deep-focus', 'Deep focus'), B('atmospheric-2', 'Atmospheric 2'), B('deep-focus-2', 'Deep focus 2'),
   ] },
   // Kheron 26 Dec: an atmosphere tab in Mix with space, office, fireplace and the rest as one playlist.
   // These are the 30-second sound loops in /sounds/; each one plays for AMBIENCE_LOOPS rounds (about 5 minutes) before the next.

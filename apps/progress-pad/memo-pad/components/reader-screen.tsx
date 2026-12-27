@@ -12,7 +12,6 @@ export function ReaderScreen() {
             <a href="/memo-pad">Home</a>
             <a href="/memo-pad/reader" className="on">Reader</a>
             <a href="/memo-pad/mix">Play</a>
-            <a href="/memo-pad?fav=1" className="favtab">★ Favourites</a>
           </nav>
         </header>
         <h1>Reader</h1>

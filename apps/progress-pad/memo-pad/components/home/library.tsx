@@ -28,19 +28,6 @@ export function Library() {
                 <path d="M16 16l4.5 4.5" />
               </svg>
             </button>{" "}
-            <button className="ib" id="favBtn" type="button" title="Your favourites" aria-label="Your favourites">
-              <svg
-                viewBox="0 0 24 24"
-                width="19"
-                height="19"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinejoin="round"
-              >
-                <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" />
-              </svg>
-            </button>{" "}
             <button className="ib add" id="chooseBtn" data-ff="create" type="button" title="Add audio" aria-label="Add audio">
               <svg
                 viewBox="0 0 24 24"
@@ -84,8 +71,9 @@ export function Library() {
         </button>
         <div className="libsearch" id="libSearch" hidden>
           <input id="libq" type="search" placeholder="Search titles and transcripts" autoComplete="off" />
+          <button type="button" className="libx" id="libSearchX" title="Close search" aria-label="Clear and close search">✕</button>
         </div>
-        <h2 className="libtitle">Your affirmations</h2>
+        <h2 className="libtitle">My Affirmations</h2>
         <div className="cats" id="cats" />
         <div className="selbar" id="selBar" hidden>
           <span id="selN">0 selected</span>

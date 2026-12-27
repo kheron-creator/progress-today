@@ -1,16 +1,17 @@
-/** Dialogs for playlists, trigger links, beats and favourites. */
+/** Dialogs for playlists, trigger links, and beats. */
 export function PlaylistDialogs() {
   return (
     <>
       <div className="cv" id="plDlg">
-        <div className="box small">
+        <div className="box small" role="dialog" aria-labelledby="plHead">
+          <button type="button" className="dlgx" id="plClose" title="Close" aria-label="Close">✕</button>
+          <small className="plstep" id="plStep" hidden>Step 1 of 3</small>
           <h3 id="plHead">Add to a playlist</h3>
           <div className="pllist" id="plList" />
           <div className="newcat">
             <input id="plNew" placeholder="New playlist name" maxLength={40} />
-            <button id="plNewGo" type="button">Create</button>
+            <button className="go" id="plNewGo" type="button">Create</button>
           </div>
-          <div className="acts"><button id="plClose" type="button">CLOSE</button></div>
         </div>
       </div>
       <div className="cv" id="trgDlg">
@@ -132,48 +133,10 @@ export function PlaylistDialogs() {
           </div>
         </div>
       </div>
-      <div className="cv" id="favDlg">
-        <div className="box fvbox">
-          <div className="fvhd">
-            <h3>Favourites</h3>
-            <button id="favClose" type="button" className="fvx" aria-label="Close">✕</button>
-          </div>
-          <div className="fvring"><b id="favN">0</b><span id="favNw">favourites</span></div>
-          <div className="fvpl">
-            <div className="fvart">★</div>
-            <div className="fvplt"><small>PLAYLIST</small><b>My favourites</b><span id="favPlMeta" /></div>
-            <button type="button" id="favPlay" className="fvbig" aria-label="Play my favourites">
-              <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
-                <path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" />
-              </svg>
-            </button>
-          </div>
-          <div className="fvopts">
-            <button type="button" id="favShuf">⤨ Shuffle</button>
-            <button type="button" id="favLoop">↻ Loop</button>
-            <button type="button" id="favSleep">☾ Sleep</button>
-            <button type="button" id="favCopyAll" hidden>Copy all</button>
-          </div>
-          <div className="fvseg" role="tablist">
-            <button type="button" data-ft="ch" role="tab" />
-            <button type="button" data-ft="ln" role="tab" />
-          </div>
-          <p className="fvempty" id="favEmpty" hidden />
-          <div className="fvlist" id="favList" />
-          <div className="fvsheet" id="favSheet" hidden>
-            <div className="fvsbg" data-fs="close" />
-            <div className="fvsbox" role="dialog">
-              <div className="fvgrab" />
-              <b id="fsTitle" />
-              <span id="fsSub" />
-              <div id="fsActs" />
-              <div className="fvsmall" id="fsMore" />
-            </div>
-          </div>
-        </div>
-      </div>
       <div className="cv" id="plEdit">
-        <div className="box small">
+        <div className="box small" role="dialog" aria-label="Playlist">
+          <button type="button" className="dlgx" id="peClose" title="Close" aria-label="Close">✕</button>
+          <small className="plstep" id="peStep" hidden />
           <input
             id="peName"
             className="pename"
@@ -182,19 +145,21 @@ export function PlaylistDialogs() {
             placeholder="Playlist name"
             title="Tap to rename"
           />
-          <div className="petags" id="peTags" />
           <div className="pllist" id="peList" />
           <div className="peadd" id="peAdd">
             <button type="button" className="go" id="peUp" data-ff="create">⬆ Upload files into it</button>
-            <button type="button" id="pePick">＋ Add my memos</button>
+            <button type="button" id="pePick">＋ Add my affirmations</button>
           </div>
           <input type="file" id="plFile" accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.mov,.mp4" multiple hidden />
-          <div className="acts">
-            <button id="peDel" type="button">DELETE</button>
-            <button id="peShare" type="button">SHARE</button>
+          <div className="acts" id="peActs">
+            <button className="danger" id="peDel" type="button">DELETE</button>
+            <button className="solid" id="peShare" type="button">SHARE</button>
             <button className="go" id="pePlay" type="button">PLAY</button>
           </div>
-          <div className="acts" style={{ marginTop: "8px" }}><button id="peClose" type="button">CLOSE</button></div>
+          <div className="acts" id="peNav" hidden>
+            <button className="solid" id="peBack" type="button">BACK</button>
+            <button className="go" id="peNext" type="button">NEXT</button>
+          </div>
         </div>
       </div>
     </>

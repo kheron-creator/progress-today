@@ -105,7 +105,6 @@ export function Player() {
         <div className="sub" id="sub" />
         <div className="meta" id="meta">
           <button className="chip" id="catBtn" type="button" data-ff="add_category">Add category</button>{" "}
-          <button className="chip love" id="loveBtn" type="button" aria-pressed="false">Love</button>{" "}
           <span className="plays" id="playsTag" hidden />{" "}
           <label
             className="share"
@@ -212,7 +211,10 @@ export function Player() {
       </div>
       <div className="status" id="status" />
       <div className="prog" id="prog"><i /></div>
-      <div className="nowt" id="nowT" />
+      <div className="nowrow">
+        <div className="nowt" id="nowT" />
+        <button className="love" id="loveBtn" type="button" aria-pressed="false">Love</button>
+      </div>
       <div className="clock" id="clock">00:00.00</div>
       {/* how far along the track is (Kheron 26 Dec): tap or drag to jump; small marks show where chapters start */}
       <div className="tline" id="tline" role="slider" aria-label="How far along the track is" aria-valuemin={0} aria-valuemax={100} aria-valuenow={0} tabIndex={0}>
@@ -222,18 +224,6 @@ export function Player() {
       <div className="chapnow" id="chapnow" />
       <div className="plnow" id="plnow" hidden />
       <button type="button" className="besthint" id="bestHint" hidden />
-      <div className="muterow" id="muteRow">
-          <span className="mwrap">
-          <button type="button" className="mute" id="muteV" title="Mute the voice" aria-label="Mute the voice" aria-pressed="false">
-            <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M4 9h4l5-4v14l-5-4H4z" fill="#fff" />
-              <path className="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" />
-              <path className="off" d="M16 9l6 6M22 9l-6 6" />
-            </svg>
-          </button>
-          <span className="mvolw"><input type="range" className="mvol" id="muteVol" min="0" max="100" defaultValue="100" aria-label="Voice volume" /></span>
-          </span>
-      </div>
       <div className="vbsw" id="vbSwitch" hidden role="tablist" aria-label="Buttons move">
         <button type="button" id="vbVoice" className="on" role="tab">🎙 Voice</button>
         <button type="button" id="vbBeat" role="tab">♪ Beat · <span id="vbBeatName" /></button>
@@ -353,15 +343,25 @@ export function Player() {
             <path d="M10 11.5h2.5v2.5c0 1.4-.8 2.3-2 2.6M15.5 11.5H18v2.5c0 1.4-.8 2.3-2 2.6" strokeWidth="2" />
           </svg>
         </button>{" "}
-        <button className="round favstar" id="mainBtn" aria-label="Favourite this line">☆</button>{" "}
-        <div className="beatrow" data-ff="beat_chip"><button type="button" className="beatchip" id="beatBtn">♪ Add a beat</button></div>{" "}
         <button className="round" id="setBtn" title="Voice, beat and speed" aria-label="Voice, beat and speed">
           <svg viewBox="0 0 24 24" className="slid">
             <path d="M4 7h10v2H4zM17 6h3v4h-3zM4 15h3v2H4zM10 14h10v4H10z" />
           </svg>
-        </button>
+        </button>{" "}
+        <div className="beatrow" data-ff="beat_chip"><button type="button" className="beatchip" id="beatBtn">♪ Add a beat</button></div>{" "}
+      <div className="muterow" id="muteRow">
+          <span className="mwrap">
+          <button type="button" className="mute" id="muteV" title="Mute the voice" aria-label="Mute the voice" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 9h4l5-4v14l-5-4H4z" fill="#fff" />
+              <path className="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" />
+              <path className="off" d="M16 9l6 6M22 9l-6 6" />
+            </svg>
+          </button>
+          <span className="mvolw"><input type="range" className="mvol" id="muteVol" min="0" max="100" defaultValue="100" aria-label="Voice volume" /></span>
+          </span>
       </div>
-      <div className="favgo"><button type="button" id="favGo">★ My favourites <span id="favGoN" /> ›</button></div>
+      </div>
       <SettingsMenu />
     </section>
   );

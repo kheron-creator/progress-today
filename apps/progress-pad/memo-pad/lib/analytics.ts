@@ -33,7 +33,7 @@ export function trackWriting(kind: string, on_date: string, via: PadVia) {
 const CLICKS: Record<string, string> = {
   // ---------- home: library ----------
   libSearchBtn: 'Search Library Button',
-  favBtn: 'Favourites Button',
+  libSearchX: 'Close Library Search Button',
   chooseBtn: 'Add Audio Button',
   browse: 'Choose Audio Button',
   closeSide: 'Close Library Button',
@@ -57,8 +57,6 @@ const CLICKS: Record<string, string> = {
   beatBtn: 'Add a Beat Button',
   ybStop: 'Stop YouTube Beat Button',
   txBtn: 'Transcript Button',
-  mainBtn: 'Favourite Button',
-  favGo: 'My Favourites Button',
   addch: 'Add Chapter Button',
   // ---------- home: settings ----------
   moreSet: 'More Settings',
@@ -77,7 +75,6 @@ const CLICKS: Record<string, string> = {
   scriptGo: 'Use This Script',
   plNewGo: 'Create Playlist',
   trgNewGo: 'Create Trigger Link',
-  favCopyAll: 'Copy All Favourites',
   peUp: 'Upload Into Playlist',
   pePick: 'Add Memos to Playlist',
   peDel: 'Delete Playlist',
@@ -111,7 +108,6 @@ const NAV: Record<string, string> = {
   '/memo-pad/reader': 'Reader in Nav Bar',
   '/memo-pad/mix': 'Play in Nav Bar',
   '/memo-pad/create': 'Create in Nav Bar',
-  '/memo-pad?fav=1': 'Favourites in Nav Bar',
 };
 
 function clickName(target: Element, page: MemoPadPage): string | null {

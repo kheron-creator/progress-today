@@ -10,7 +10,6 @@ const view = v => (document.querySelector(`#vizSw [data-v="${v}"]`) as El)?.clic
 export const TIPS = [
   { id: 'add', t: 'Add your own audio', d: 'Tap ＋ at the top to upload voice memos or songs. You can pick several files at once.', el: '#chooseBtn' },
   { id: 'love', t: 'Love a track', d: 'Tap ♡ Love on a track you keep coming back to. The ♥ Loved chip shows them all together.', el: '#loveBtn' },
-  { id: 'fav', t: 'Save a favourite line', d: 'While a line plays, tap ☆ FAVOURITE to keep it. The star at the top opens all your favourite lines, and you can play them as one playlist.', el: '#mainBtn' },
   { id: 'playlists', t: 'Playlists', d: 'The ▶ Playlists chip above your tracks holds your playlists. Name them, tag them (#morning, #sleep), and upload a batch of files straight into one.', el: '.cats .plcat', go: lib },
   { id: 'speed', t: 'Speed, repeats and pauses', d: 'The sliders button opens Voice, beat and speed: slow it down, say each line 2 or 3 times, add a pause between lines, or loop.', el: '#setBtn', go: () => $('setBtn')?.click() },
   { id: 'sleep', t: 'Sleep timer', d: 'In the same Voice, beat and speed box, set a sleep timer so MemoPad stops on its own after 15, 30 or 60 minutes, or at the end of a chapter.', el: '#sleep', go: () => $('setBtn')?.click() },
@@ -20,7 +19,7 @@ export const TIPS = [
   { id: 'pad', t: 'Your Pad', d: 'The Pad tab is a quick Mind Sweep: jot a task, tick it off, or tap the calendar icon to move it to a later day.', el: '#vizSw [data-v="pad"]', go: () => view('pad') },
   { id: 'full', t: 'Full-screen read-along', d: 'The corner button makes the words full screen, great for reading along on a laptop or TV.', el: '#vizFs' },
   { id: 'chapters', t: 'Chapters', d: 'Chapters let you jump around long tracks. Use ＋ Add chapter here, and double tap a name to rename it.', el: '#addch' },
-  { id: 'search', t: 'Find anything fast', d: 'The magnifying glass searches your tracks, playlists and tags.', el: '#libSearchBtn', go: lib },
+  { id: 'search', t: 'Find anything fast', d: 'The magnifying glass searches your tracks and playlists.', el: '#libSearchBtn', go: lib },
   { id: 'reader', t: 'Reader: paste words, hear them', d: 'Reader reads any text aloud. Paste your own affirmations or tap Write for me, then 💾 Save as MP3 to keep it.', el: '#readerLink', go: lib },
   { id: 'play', t: 'Play over YouTube', d: 'Play mixes your affirmations with a MemoPad beat or a YouTube video, each with its own volume. You can also save it as a video.', el: '#playLink', go: lib },
   { id: 'share', t: 'Share a track', d: 'The share button sends a link to a track or a chapter. Switch on Public link if the person has no MemoPad account.', el: '#shareBtn' },
@@ -158,7 +157,6 @@ function startHints() {
   audio?.addEventListener('timeupdate', () => {
     if (audio.paused) { lastT = null; return; }
     const now = performance.now(); if (lastT != null) heard += Math.min(1, (now - lastT) / 1000); lastT = now;
-    if (heard > 25) hint('fav', 'Love this line? Tap ☆ FAVOURITE to keep it.', '#mainBtn', 'fav');
     if (heard > 120) hint('speed', 'Want it slower, or each line twice? It\'s all in here.', '#setBtn', 'speed');
     if (heard > 300) hint('sleep', 'Listening in bed? Set a sleep timer in here.', '#setBtn', 'sleep');
     if (heard > 200) hint('beat', 'Add a calm beat under the voice, whenever you like.', '#beatBtn', 'beat');
@@ -169,7 +167,7 @@ function startHints() {
   let libs = 0;
   new MutationObserver(() => {
     if (!document.body.classList.contains('libopen')) return; libs++;
-    setTimeout(() => { if (!hint('playlists', 'Group tracks into playlists here. Name, tag and upload into them.', '.cats .plcat', 'playlists') && libs > 1) hint('search', 'Search your tracks, playlists and tags.', '#libSearchBtn', 'search'); }, 700);
+    setTimeout(() => { if (!hint('playlists', 'Group tracks into playlists here. Name them and fill them.', '.cats .plcat', 'playlists') && libs > 1) hint('search', 'Search your tracks and playlists.', '#libSearchBtn', 'search'); }, 700);
   }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   // view tabs
   $('vizSw')?.addEventListener('click', e => {
