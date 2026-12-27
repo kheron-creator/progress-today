@@ -132,6 +132,10 @@ export type EventCatalog = {
   "Memo Pad: Played Beat Playlist": { own: boolean };
   "Memo Pad: Beat Player Opened": Record<string, never>;
   "Memo Pad: Beat Player Closed": Record<string, never>;
+  "Memo Pad: Voice Muted": Record<string, never>;
+  "Memo Pad: Voice Unmuted": Record<string, never>;
+  "Memo Pad: Beat Muted": Record<string, never>;
+  "Memo Pad: Beat Unmuted": Record<string, never>;
   "Memo Pad: Created Beat Playlist": None;
   "Memo Pad: Edited Beat Playlist": { beat_count: number };
   "Memo Pad: Deleted Beat Playlist": None;

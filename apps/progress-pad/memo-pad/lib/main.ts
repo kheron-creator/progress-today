@@ -1342,6 +1342,9 @@ function seekTo(t) {
   const land = () => { if (pendingSeek == null) return; const want = pendingSeek; pendingSeek = null; audio.currentTime = want; };
   audio.addEventListener('loadedmetadata', land, { once: true }); audio.addEventListener('canplay', land, { once: true });
 }
+// mute the voice (27 Dec): playback, captions and speed carry on. muted works on iPhones (volume set by code doesn't)
+function muteVoicePaint() { const b = $('muteV'); if (!b) return; const m = audio.muted; b.setAttribute('aria-pressed', String(m)); const t = m ? 'Unmute the voice' : 'Mute the voice'; b.title = t; b.setAttribute('aria-label', t); }
+$('muteV')?.addEventListener('click', e => { e.stopPropagation(); audio.muted = !audio.muted; muteVoicePaint(); track(audio.muted ? 'Memo Pad: Voice Muted' : 'Memo Pad: Voice Unmuted'); });
 // a chapter is part of the voice: tapping one in the beat player brings the voice player back (the beat keeps playing underneath)
 function voiceFront() { if (document.body.classList.contains('beatmode')) $('beatBtn').click(); }
 function playFrom(t) {

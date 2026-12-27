@@ -77,9 +77,10 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
       ctx.addEventListener?.('statechange', () => revive());
     } catch { ctx = null; gain = null; }
   }
-  const setVol = v => { st.vol = v; store(st); try { yp && yp.setVolume(Math.round(v * 100)); } catch {} if (gain) { if (ctx) gain.gain.cancelScheduledValues(ctx.currentTime); gain.gain.value = v; } else el.volume = v; };
+  const setVol = v => { st.vol = v; store(st); try { yp && yp.setVolume(Math.round(v * 100)); } catch {} if (gain) { if (ctx) gain.gain.cancelScheduledValues(ctx.currentTime); gain.gain.value = bMuted ? 0 : v; } else el.volume = v; };
   // soft start and stop: the beat fades in when the voice starts and fades out when it pauses or ends
-  const fade = (to, sec) => { if (!gain || !ctx) return; const g = gain.gain, t = ctx.currentTime; try { g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(to, t + sec); } catch { g.value = to; } };
+  let bMuted = false; // the beat player's mute button: the beat keeps playing silently
+  const fade = (to, sec) => { if (bMuted) to = 0; if (!gain || !ctx) return; const g = gain.gain, t = ctx.currentTime; try { g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(to, t + sec); } catch { g.value = to; } };
   let stopT = 0;
   function stop(sec = 0.6) { if (isYt(curBeat)) { ytPause(); return; } clearTimeout(stopT); if (el.paused) return; fade(0, sec); stopT = window.setTimeout(() => { if (audio.paused || audio.ended) el.pause(); }, sec * 1000 + 50); }
 
@@ -288,6 +289,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   var bm = false, bmBuilt = false;
   const PLAY_D = 'M18 10 L54 32 L18 54 Z', PAUSE_D = 'M16 10 h10 v44 h-10 Z M38 10 h10 v44 h-10 Z';
   const twin = (id: string) => { const o = $(id); if (!o) return null; const c = o.cloneNode(true) as HTMLElement; c.id = 'bm_' + id; c.querySelectorAll('[id]').forEach(x => { x.id = 'bm_' + x.id; }); c.classList.add('bmtwin'); c.removeAttribute('hidden'); o.after(c); return c; };
+  function bmMutePaint() { const b = $('bm_muteV'); if (!b) return; b.setAttribute('aria-pressed', String(bMuted)); const t = bMuted ? 'Unmute the beat' : 'Mute the beat'; b.title = t; b.setAttribute('aria-label', t); }
   function bmBuild() {
     if (bmBuilt) return; bmBuilt = true;
     ['nowT', 'clock', 'tline'].forEach(twin);
@@ -299,6 +301,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
     $('bm_nextCh').onclick = () => go(nextBeat());
     $('bm_back').onclick = () => { el.currentTime = Math.max(0, el.currentTime - 15); bmTime(); };
     $('bm_fwd').onclick = () => { const d = el.duration || 0; el.currentTime = d ? Math.min(d - 0.5, el.currentTime + 15) : el.currentTime + 15; bmTime(); };
+    { const b = $('bm_muteV'); if (b) { b.onclick = e => { e.stopPropagation(); bMuted = !bMuted; el.muted = bMuted; if (gain && ctx) { gain.gain.cancelScheduledValues(ctx.currentTime); gain.gain.value = bMuted ? 0 : (!el.paused && !held ? st.vol : gain.gain.value); } bmMutePaint(); track(bMuted ? 'Memo Pad: Beat Muted' : 'Memo Pad: Beat Unmuted'); }; bmMutePaint(); } }
     $('bm_play').onclick = () => { if (!curBeat) { openSheet(); return; } if (el.paused || held) playAlone(); else { held = true; fade(0, 0.4); setTimeout(() => el.pause(), 420); } setTimeout(bmPaint, 450); };
     const L = $('bm_tline'); if (L) { L.querySelectorAll('.tlbar em').forEach(e => e.remove());
       const seek = (x: number) => { const r = L.querySelector('.tlbar').getBoundingClientRect(), d = el.duration || 0; if (!d || !isFinite(d)) return; el.currentTime = Math.min(d - 0.3, Math.max(0, (x - r.left) / r.width * d)); bmTime(); };

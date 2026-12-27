@@ -326,6 +326,13 @@ export function Player() {
             <path d="M6 7.5v17a1 1 0 0 0 1.5.9L21 16.9a1 1 0 0 0 0-1.8L7.5 6.6A1 1 0 0 0 6 7.5z" />
           </svg>
         </button>
+        <button type="button" className="mute" id="muteV" title="Mute the voice" aria-label="Mute the voice" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M4 9h4l5-4v14l-5-4H4z" fill="#fff" />
+            <path className="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" />
+            <path className="off" d="M16 9l6 6M22 9l-6 6" />
+          </svg>
+        </button>
       </div>
       <div className="ytcard" id="ybBox" data-ff="youtube" hidden>
         <div className="ythd">
