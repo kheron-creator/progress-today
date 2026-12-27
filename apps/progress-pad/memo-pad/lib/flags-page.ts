@@ -41,6 +41,9 @@ function render() {
     }).join('')}</section>`).join('')}
     <section><h2>Captions look</h2><p class="ffnote">The look people see first. With "Listeners can switch the captions look" off, everyone sees this one.</p>
       <label class="ffspd">Look <select id="ffCapLook">${[['drift', 'Lyric drift'], ['card', 'Card and counter'], ['glow', 'Glow ring']].map(([v, l]) => `<option value="${v}" ${String(setting('cap_look', 'drift')) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></section>
+    <section><h2>Free trial</h2><p class="ffnote">How many minutes of active listening a guest gets before the sign-up prompt. They finish the chapter they're on first.</p>
+      <label class="ffspd">Minutes <input type="number" id="ffTrialMin" min="1" max="120" value="${esc(String(setting<number>('trial_minutes', 10)))}"></label>
+      <button type="button" class="ffsave" id="ffTrialSave">Save the trial length</button></section>
     <section><h2>Launch playlist</h2><p class="ffnote">The tracks people see when "All shared tracks" is off, in this order. They must be shared (and public, for guests). Best speed is used each time the track starts.</p>
       ${launchTracks().map((id, i) => `<div class="ffrow"><div class="ffname"><b>${i + 1}. ${esc(titles[id] || 'Unknown track')}</b><small>${esc(id)}</small></div>
         <label class="ffspd">Best speed <select data-speed="${id}">${['', '0.8', '0.85', '0.9', '0.95', '1', '1.1'].map(v => `<option value="${v}" ${String(speeds[id] ?? '') === v ? 'selected' : ''}>${v ? v + '×' : 'auto'}</option>`).join('')}</select></label></div>`).join('')}
@@ -56,6 +59,11 @@ app.addEventListener('click', async e => {
   try {
     if (b.dataset.k) { busy = b.dataset.k; render(); await saveFlag(b.dataset.k, b.dataset.v as FlagState); busy = ''; render(); said('Saved. People see it on their next refresh.'); }
     else if (b.dataset.reset) { await resetFlag(b.dataset.reset); render(); said('Back to the default.'); }
+    else if (b.id === 'ffTrialSave') {
+      const m = Math.round(+(document.getElementById('ffTrialMin') as HTMLInputElement).value);
+      if (!(m >= 1 && m <= 120)) return said('Pick between 1 and 120 minutes.', true);
+      await saveFlag('trial_minutes', 'on', m); said(`Free trial is now ${m} minutes.`);
+    }
     else if (b.id === 'ffTracksSave') {
       const ids = (document.getElementById('ffTracks') as HTMLTextAreaElement).value.split(/\s+/).map(x => x.trim()).filter(x => /^[0-9a-f-]{36}$/i.test(x));
       if (!ids.length) return said('Add at least one track id.', true);

@@ -44,4 +44,14 @@ export async function loadPositions(userId: string | null) {
   if (error || !Array.isArray(data)) { ok = false; return; }
   data.forEach(r => { srv[r.memo_id] = { t: +r.pos || 0, at: Date.parse(r.updated_at) || 0 }; });
 }
+// after sign-in: spots saved on this device (e.g. while listening as a guest) that are newer than the account's go up
+export function adoptLocal() {
+  if (!uid || !ok) return;
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i); if (!k || !k.startsWith('mp.pos.')) continue;
+    const id = k.slice(7), a = local(id), b = srv[id];
+    if (a && (!b || a.at > b.at)) dirty.set(id, a);
+  }
+  if (dirty.size) { clearTimeout(pushT); pushT = setTimeout(push, 0); }
+}
 export const flushPositions = () => { clearTimeout(pushT); push(); };
