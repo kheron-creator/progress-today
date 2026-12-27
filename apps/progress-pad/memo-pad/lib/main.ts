@@ -2223,7 +2223,8 @@ $('favSleep').onclick = () => { const order = ['off', '15', '30', '60'], now = s
 var chFavs = [];
 const chFavKey = () => 'mp.favch.' + (user ? user.id : 'x');
 function loadChFavs() { try { chFavs = JSON.parse(localStorage.getItem(chFavKey())) || []; } catch { chFavs = []; } }
-function chFavIdx(m, t0) { return (chFavs || []).findIndex(f => f.m === m && Math.abs(f.t0 - t0) < 0.5); }
+// 1 s: chapter starts were nudged up to 0.7 s earlier on 27 Dec (clean sentence starts), and starred chapters should keep their star
+function chFavIdx(m, t0) { return (chFavs || []).findIndex(f => f.m === m && Math.abs(f.t0 - t0) < 1); }
 function toggleChFav(f) {
   const x = chFavIdx(f.m, f.t0);
   if (x >= 0) { chFavs.splice(x, 1); toast('Chapter removed from favourites.', false, 2000); }
