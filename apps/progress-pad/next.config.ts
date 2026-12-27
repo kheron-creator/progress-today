@@ -36,9 +36,16 @@ const nextConfig: NextConfig = {
       { source: `${BASE_PATH}/:page(signup|forgot-password|reset-password)`, destination: `${MEMO_PAD_PATH}/:page`, permanent: false },
       { source: `${BASE_PATH}/auth/callback`, destination: `${MEMO_PAD_PATH}/auth/callback`, permanent: false },
       { source: BASE_PATH, destination: MEMO_PAD_PATH, permanent: false },
-      // (brand images stay: emails already sent may show them)
-      { source: `${BASE_PATH}/:path((?!brand/).*)`, destination: MEMO_PAD_PATH, permanent: false },
+      // Still open: brand images (emails already sent may show them), and the Claude connector, which needs its own
+      // address, its sign-in details and the "Connect Claude" approval screen. It has no other pages.
+      { source: `${BASE_PATH}/:path((?!brand/|mcp$|oauth/consent$|\\.well-known/oauth-protected-resource(?:/|$)).*)`, destination: MEMO_PAD_PATH, permanent: false },
       { source: `${MEMO_PAD_PATH}/:page(sweep|sweep.html|tutorials|tutorials/index.html)`, destination: MEMO_PAD_PATH, permanent: false },
+      // MCP clients that look for OAuth metadata at the site root are sent to the connector's copy.
+      {
+        source: "/.well-known/oauth-protected-resource/:path*",
+        destination: `${BASE_PATH}/.well-known/oauth-protected-resource/:path*`,
+        permanent: false,
+      },
       // Older Memo Pad links ended in .html; send them to the clean address.
       { source: `/memo-pad/:page(${MEMO_PAD_PAGES}).html`, destination: "/memo-pad/:page", permanent: false },
       { source: "/memo-pad/index.html", destination: "/memo-pad", permanent: false },
