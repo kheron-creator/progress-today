@@ -17,6 +17,7 @@ import { LOFI_DRAW } from './lofi';
 import { pushDays, otherDays } from './listentime';
 import { posOf, setPos, loadPositions, flushPositions } from './positions';
 import { initBeatLayer, MIX_NAME } from './beatlayer';
+import { offerAudioFix } from './audiofix';
 import { initTips } from './tips';
 import { realign } from './autosync';
 import { affirmMap, type AffMap } from './affirm';
@@ -125,7 +126,7 @@ function favFace(b, on) { b.textContent = on ? '★' : '☆'; b.classList.toggle
 async function start(u) {
   if (user && user.id === u.id) return;
   if (!u.guest) await Promise.race([loadFlags(u.id), new Promise(r => setTimeout(r, 2500))]); else loadFlags();
-  problemsSignedIn(!u.guest); setTimeout(problemBell, 1500);
+  problemsSignedIn(!u.guest); setTimeout(problemBell, 1500); setTimeout(() => offerAudioFix(u, () => {}), 2500);
   launchUi();
   user = u; document.documentElement.classList.toggle('guest', !!u.guest); setTimeout(() => { try { padData = null; if (vizStyle === 'pad') padLoad(); sideTab(localStorage.getItem('mp.side')); } catch {} }, 0);
   $('auth').hidden = true; $('app').hidden = false;
@@ -218,8 +219,9 @@ async function refreshInner() {
   const changed = new Set(need);
   const fresh = data.filter(r => listed(r)).map(r => {
     const p = prev.get(r.id);
-    if (!changed.has(r.id)) { const t: any = rowToTrack({ ...r, words: p.words, peaks: null, description: p.description }); t.peaks = p.peaks; t.blob = p.blob; t.wv = p.wv; return t; }
-    const t: any = rowToTrack({ ...r, ...heavy.get(r.id) }); t.wv = WORDS_V; if (p) { t.blob = p.blob; if (!t.peaks && p.peaks) t.peaks = p.peaks; } return t;
+    const newFile = p && p.audio_path && r.audio_path && p.audio_path !== r.audio_path; if (newFile) audioDel(r.id).catch(() => {}); // the file was replaced (27 Dec iPhone audio fix): forget the old copy
+    if (!changed.has(r.id)) { const t: any = rowToTrack({ ...r, words: p.words, peaks: null, description: p.description }); t.peaks = p.peaks; t.blob = newFile ? null : p.blob; t.wv = p.wv; return t; }
+    const t: any = rowToTrack({ ...r, ...heavy.get(r.id) }); t.wv = WORDS_V; if (p) { t.blob = newFile ? null : p.blob; if (!t.peaks && p.peaks) t.peaks = p.peaks; } return t;
   });
   // keep the selected object if it still exists, so playback isn't interrupted
   const curId = cur && cur.id;
