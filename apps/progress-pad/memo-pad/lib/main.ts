@@ -1342,6 +1342,8 @@ function seekTo(t) {
   const land = () => { if (pendingSeek == null) return; const want = pendingSeek; pendingSeek = null; audio.currentTime = want; };
   audio.addEventListener('loadedmetadata', land, { once: true }); audio.addEventListener('canplay', land, { once: true });
 }
+// a chapter is part of the voice: tapping one in the beat player brings the voice player back (the beat keeps playing underneath)
+function voiceFront() { if (document.body.classList.contains('beatmode')) $('beatBtn').click(); }
 function playFrom(t) {
   if (!cur || !audio.src) return;
   seekTo(t);
@@ -1357,7 +1359,7 @@ function renderChapters() {
     const tt = d.querySelector('.t'); tt.textContent = c.title;
     (d.querySelector('.cfav') as El).onclick = e => { e.stopPropagation(); const nx = cur.chapters[k + 1]; toggleChFav({ m: cur.id, t0: c.t, t1: nx ? nx.t : null, title: c.title }); };
     (d.querySelector('.add') as El).onclick = e => { e.stopPropagation(); const nx = cur.chapters[k + 1]; openAddPl({ m: cur.id, t0: c.t, t1: nx ? nx.t : null, label: `${cur.title} · ${c.title}` }); };
-    d.onclick = () => { if ((tt as El).isContentEditable) return; playFrom(c.t); };
+    d.onclick = () => { if ((tt as El).isContentEditable) return; voiceFront(); playFrom(c.t); };
     if (own) {
       (tt as El).ondblclick = e => { e && e.stopPropagation && e.stopPropagation(); (tt as El).contentEditable = 'true'; (tt as El).focus(); document.getSelection().selectAllChildren(tt); };
       (tt as El).onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); (tt as El).blur(); } };
@@ -1434,7 +1436,7 @@ function renderTranscript() {
   const frag = document.createDocumentFragment();
   cur.words.forEach((w, i) => {
     const prev = cur.words[i - 1];
-    while (ci < chStarts.length && chStarts[ci] <= w.start + 0.25) { const h = document.createElement('div'); h.className = 'ch'; const c = cur.chapters[ci]; h.textContent = `${ci + 1}. ${c.title}`; h.onclick = () => playFrom(c.t); frag.appendChild(h); p = null; ci++; }
+    while (ci < chStarts.length && chStarts[ci] <= w.start + 0.25) { const h = document.createElement('div'); h.className = 'ch'; const c = cur.chapters[ci]; h.textContent = `${ci + 1}. ${c.title}`; h.onclick = () => { voiceFront(); playFrom(c.t); }; frag.appendChild(h); p = null; ci++; }
     if (!p || (hasLines ? w.p : (prev && w.start - prev.end > 1.1 && /[.!?]$/.test(prev.text)))) { p = document.createElement('p'); frag.appendChild(p); }
     const s = document.createElement('span'); s.className = 'w'; s.textContent = w.text; s.onclick = () => { audio.currentTime = Math.max(0, w.start - 0.05); showRepBar(i); };
     p.appendChild(s); p.appendChild(document.createTextNode(' ')); wordEls.push(s);
