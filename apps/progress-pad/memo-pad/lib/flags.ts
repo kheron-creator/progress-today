@@ -44,7 +44,7 @@ export const FLAGS: FlagDef[] = [
   { key: 'beat_playlists', name: 'Beat playlists and "New playlist"', where: 'Beat panel', launch: 'off' },
   { key: 'all_genres', name: 'Every beat genre (off: Hip hop, Gentle, Calm)', where: 'Beat panel', launch: 'off' },
   { key: 'more_settings', name: '"More settings" (tips, colours, themes)', where: 'Beat panel', launch: 'off' },
-  { key: 'guest_play', name: 'Play without an account (off: MemoPad and its shared links ask people to sign up first)', where: 'Sign-up', launch: 'off' },
+  { key: 'guest_play', name: 'Play without an account (off: MemoPad and its shared links ask people to sign up first)', where: 'Sign-up', launch: 'on' },
   { key: 'beat_mute', name: 'Mute a beat so the playlist skips it (🔊 on each beat in Mix)', where: 'Beat panel', launch: 'off' },
   { key: 'cap_looks', name: 'Listeners can switch the captions look (off: everyone sees the look picked below)', where: 'Player', launch: 'on' },
   { key: 'guest_trial', name: 'Free trial: guests get everything for a set time, then the sign-up prompt', where: 'Sign-up', launch: 'off', staging: 'off' },
