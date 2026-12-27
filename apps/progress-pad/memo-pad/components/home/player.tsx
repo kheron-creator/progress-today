@@ -32,35 +32,12 @@ export function Player() {
           type="button"
           className="toplogo"
           id="logoPad"
-          title="Open your Progress Pad"
-          aria-label="Open your Progress Pad"
+          title="Progress Today"
+          aria-label="Progress Today"
         >
           <img src="/memo-pad/logo.png" alt="Progress Today" />
         </button>{" "}
         <span className="topr">
-          <a
-            className="circ"
-            id="ppTop"
-            data-ff="pp_icon"
-            href="/progress-pad/home"
-            title="Open Progress Pad"
-            aria-label="Open Progress Pad"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              width="21"
-              height="21"
-              fill="none"
-              stroke="#fff"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <rect x="5" y="4" width="14" height="17" rx="2.5" />
-              <path d="M9 4V2.8M15 4V2.8" />
-              <path d="M8.5 12.5l2.3 2.3 4.7-4.7" />
-            </svg>
-          </a>{" "}
           <button
             className="circ"
             id="sweepPop"

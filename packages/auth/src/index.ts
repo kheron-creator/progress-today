@@ -11,9 +11,6 @@ export const persistentMaxAge = 400 * 24 * 60 * 60;
 export const PROGRESS_PAD_PATH = "/progress-pad";
 export const MEMO_PAD_PATH = "/memo-pad";
 
-/** The shared sign-in page, which sends you back to Memo Pad afterwards. */
-export const MEMO_PAD_LOGIN_URL = `${PROGRESS_PAD_PATH}/login?return=memo-pad`;
-
 export type CookieOptions = {
   path?: string;
   maxAge?: number;

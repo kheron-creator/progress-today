@@ -1,6 +1,6 @@
 // The switches page (/memo-pad/flags): Kheron turns each MemoPad feature on, off or "locked" (a blurred preview
 // with a lock) for everyone on this site. Changes reach people on their next page refresh.
-import { MEMO_PAD_LOGIN_URL } from '@progress-today/auth';
+import { MEMO_AUTH, withMemoNext } from '@/lib/auth/memo-next';
 import { supabase } from './cloud';
 import { HOME } from './base';
 import { FLAGS, LIVE, LAUNCH, flag, defaultOf, override, loadFlags, isAdmin, saveFlag, resetFlag, setting, launchTracks, LAUNCH_TRACKS_DEFAULT, setAsUser, type FlagState } from './flags';
@@ -16,7 +16,7 @@ function say(t: string) { app.innerHTML = `<p class="ffmsg">${t}</p>`; }
 async function start() {
   if (!supabase) return say('MemoPad is not set up on this site.');
   const { data: { session } } = await supabase.auth.getSession();
-  if (!session) { location.replace(MEMO_PAD_LOGIN_URL); return; }
+  if (!session) { location.replace(withMemoNext(MEMO_AUTH.signin, '/memo-pad/flags')); return; }
   await loadFlags(session.user.id);
   // anyone who isn't an admin gets the plain "not found" answer, so the page gives nothing away
   if (!isAdmin()) return say('Page not found. <a href="' + HOME + '">Back to MemoPad</a>');

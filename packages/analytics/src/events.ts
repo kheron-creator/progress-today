@@ -41,6 +41,10 @@ export const MEMO_PAD_PAGES = {
   create: "Create",
   listen: "Shared Memo",
   sweep: "Mind Sweep Pop-Out",
+  signin: "Sign In",
+  signup: "Sign Up",
+  forgot: "Forgot Password",
+  reset: "Reset Password",
 } as const;
 export type MemoPadPageKey = keyof typeof MEMO_PAD_PAGES;
 export type MemoPadPage = (typeof MEMO_PAD_PAGES)[MemoPadPageKey];
@@ -184,6 +188,9 @@ export type EventCatalog = {
   "Memo Pad: Saw Sign Up Prompt": { why: string };
   "Memo Pad: Skipped Sign Up Prompt": None;
   "Memo Pad: Opened Sign Up": { from: string };
+  "Memo Pad: Signed Up": { method: "password"; needs_email_confirmation: boolean };
+  "Memo Pad: Signed In": { method: "password"; remember_me: boolean };
+  "Memo Pad: Deleted Account": None;
   /** Playlist version: a listener switched the captions look (drift, card or glow). */
   "Memo Pad: Changed Caption Look": { look: string };
   /** Free trial (3a): a guest's first active use, the prompt when the minutes run out, and a sign-up that came from that prompt. */

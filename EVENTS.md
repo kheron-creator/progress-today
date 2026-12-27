@@ -182,6 +182,9 @@ The full list is in [`apps/progress-pad/memo-pad/lib/analytics.ts`](apps/progres
 | `Saw Sign Up Prompt` | A guest saw the sign-up prompt (launch mode) | `why` |
 | `Skipped Sign Up Prompt` | A guest pressed Skip on it | |
 | `Opened Sign Up` | A guest pressed Sign up free on it | `from` |
+| `Signed Up` | Created an account with a password on MemoPad's sign-up page | `method`, `needs_email_confirmation` |
+| `Signed In` | Signed in with a password on MemoPad's sign-in page | `method`, `remember_me` |
+| `Deleted Account` | Confirmed deleting their account in MemoPad | — |
 | `Updated Sprint` | Sprint steps, dates, order, name or pin changed, or the sprints put in a new order | `change` |
 | `Completed Sprint Step` / `Reopened Sprint Step` | Sprint step ticked or unticked | — |
 

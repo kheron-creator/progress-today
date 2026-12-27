@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
+import { MEMO_AUTH } from "@/lib/auth/memo-next";
 import {
   GATE_COOKIE,
   GATE_MAX_AGE,
@@ -29,7 +30,6 @@ const protectedPrefixes = [
 
 // Remembers an OAuth consent request across sign in, so connecting an app resumes after login.
 const OAUTH_RETURN_COOKIE = "pp-oauth-return";
-const OAUTH_RETURN_MAX_AGE = 60 * 10;
 const OAUTH_CONSENT_PATH = "/oauth/consent";
 const oauthResumePaths = new Set(["/", "/home", "/onboarding"]);
 
@@ -148,15 +148,14 @@ export async function updateSession(request: NextRequest) {
   }
 
   if (!isSignedIn && pathname === OAUTH_CONSENT_PATH) {
-    const response = redirectTo("/login");
-    response.cookies.set(OAUTH_RETURN_COOKIE, request.nextUrl.search, {
-      path: "/",
-      maxAge: OAUTH_RETURN_MAX_AGE,
-      sameSite: "lax",
-      httpOnly: true,
-      secure,
-    });
-    return response;
+    // PRODUCTION ONLY: sign in on MemoPad's page, then come back to the approval screen.
+    const signInUrl = request.nextUrl.clone();
+    signInUrl.pathname = MEMO_AUTH.signin;
+    signInUrl.search = "";
+    signInUrl.searchParams.set("next", `${request.nextUrl.pathname}${request.nextUrl.search}`);
+    const response = NextResponse.redirect(signInUrl);
+    copySetCookies(supabaseResponse, response);
+    return finish(response);
   }
 
   const wantsMemoPad = memoReturnEntryPaths.has(pathname) && request.nextUrl.searchParams.get("return") === "memo-pad";
