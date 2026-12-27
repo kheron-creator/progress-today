@@ -295,6 +295,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
     ['nowT', 'clock', 'tline'].forEach(twin);
     const ctr = document.querySelector('.ctrls') as HTMLElement; if (ctr) { const c = ctr.cloneNode(true) as HTMLElement; c.querySelectorAll('[id]').forEach(x => { x.id = 'bm_' + x.id; }); c.classList.add('bmtwin', 'bmctrls'); ctr.after(c); }
     const pl = document.createElement('div'); pl.className = 'plnow bmtwin'; pl.id = 'bm_pl'; ($('bm_tline') || $('tline'))?.after(pl);
+    { const mr = $('muteRow'); if (mr) { const c = mr.cloneNode(true) as HTMLElement; c.id = 'bm_muteRow'; c.querySelectorAll('[id]').forEach(x => { x.id = 'bm_' + x.id; }); c.classList.add('bmtwin'); pl.after(c); } } // the beat's mute, in the same place as the voice's
     const lab = (id, t) => { const b = $(id); if (b) { b.title = t; b.setAttribute('aria-label', t); } };
     lab('bm_prevCh', 'Previous beat'); lab('bm_nextCh', 'Next beat'); lab('bm_back', 'Back 15 seconds in the beat'); lab('bm_fwd', 'Forward 15 seconds in the beat'); lab('bm_play', 'Play the beat');
     $('bm_prevCh').onclick = () => { const p = prevBeat(); if (p) go(p, true); else { el.currentTime = 0; bmPaint(); } };

@@ -2018,7 +2018,8 @@ function rateFor(t) { const v = bestRate(t) || otherRate; setTimeout(showOpts, 0
 function setRate(v) { audio.playbackRate = v; if (!bestRate(cur)) otherRate = v; showOpts(); }
 function bestPaint() {
   const b = bestRate(cur), el = $('bestHint'); if (!el) return; const off = !b || Math.abs((audio.playbackRate || 1) - b) < 0.001;
-  el.hidden = !b; el.classList.toggle('now', off); el.innerHTML = b ? (off ? `Best at ${b}× ✓` : `Best at ${b}× · <u>set it</u>`) : '';
+  el.hidden = true; // Kheron 27 Dec: the "Best at 0.9×" line is gone (the mute button sits there); the best speed still starts each track
+  el.classList.toggle('now', off); el.innerHTML = b ? (off ? `Best at ${b}× ✓` : `Best at ${b}× · <u>set it</u>`) : '';
 }
 const segOn = (id, v) => { const s: any = $(id); if (![...s.options].some(o => +o.value === +v)) s.add(new Option(String(+(+v).toFixed(2)), v)); s.value = [...s.options].find(o => +o.value === +v).value; };
 // Kheron 26 Dec: Say each twice and the pauses must work in the playlist too (the live site always plays the playlist).
