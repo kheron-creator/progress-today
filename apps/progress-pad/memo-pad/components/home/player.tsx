@@ -192,6 +192,7 @@ export function Player() {
         <div className="nowt" id="nowT" />
         <button className="love" id="loveBtn" type="button" aria-pressed="false">Love</button>
       </div>
+      <div className="nowsub" id="nowSub" />
       <div className="clock" id="clock">00:00.00</div>
       {/* how far along the track is (Kheron 26 Dec): tap or drag to jump; small marks show where chapters start */}
       <div className="tline" id="tline" role="slider" aria-label="How far along the track is" aria-valuemin={0} aria-valuemax={100} aria-valuenow={0} tabIndex={0}>

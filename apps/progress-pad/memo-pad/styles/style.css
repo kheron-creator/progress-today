@@ -2401,7 +2401,7 @@ html.launch .capst button{font-size:12px}
 html.ffno-beat_mute .ordg>button{padding-right:40px}
 
 /* six pillars: small pillar line under the song title (Kheron 26 Dec) */
-html.launch .nowt small{display:block;font:600 12px/1.4 var(--body,inherit);color:rgba(255,255,255,.6);letter-spacing:.02em;margin-top:1px}
+html.launch .nowsub:not(:empty){display:block;padding:0 16px;text-align:center;font:600 12px/1.4 var(--body,inherit);color:rgba(255,255,255,.6);letter-spacing:.02em}
 
 /* Mix tab: no round sliders button at the bottom (Kheron 26 Dec "remove the icon at the bottom of the mix tab").
    "Done" at the top still closes the sheet on a phone. */
@@ -2497,7 +2497,7 @@ html.launch .clock{font-size:32px;margin:8px 0 4px;color:#fff;text-shadow:none} 
 .bmtwin{display:none !important}
 body.beatmode .bmtwin{display:block !important}
 body.beatmode .bmctrls{display:flex !important}
-body.beatmode #nowT,body.beatmode #loveBtn,body.beatmode #clock,body.beatmode #tline,body.beatmode #chapnow,body.beatmode #plnow,body.beatmode #bestHint,body.beatmode .ctrls:not(.bmctrls){display:none !important}
+body.beatmode .nowrow,body.beatmode #nowSub,body.beatmode #clock,body.beatmode #tline,body.beatmode #chapnow,body.beatmode #plnow,body.beatmode #bestHint,body.beatmode .ctrls:not(.bmctrls){display:none !important}
 body.beatmode #bm_tline .tlbar i{background:linear-gradient(90deg,#ff2d95,#ff6ab8)}
 body.beatmode #bm_tline .tlbar b{box-shadow:0 0 0 3px rgba(255,45,149,.4)}
 body.beatmode #bm_play svg path{fill:#fff}
@@ -2545,8 +2545,16 @@ body.capfull #vizFs::after{content:'✕';font-size:17px;line-height:1}
 .cv .acts .solid{background:#fff;color:#111}
 .cv .acts .danger{background:#c42b3f;color:#fff}
 .cv .acts[hidden]{display:none}
-.ptby .delacct{background:none;border:0;padding:8px 0 0;color:var(--mute);font-size:12px;text-decoration:underline;cursor:pointer}
-.ptby .delacct[hidden]{display:none}
+.ptby{position:relative}
+.ptby .acct #whoSide{margin-right:auto}
+.ptby .acct .acctmore{display:grid;place-items:center;width:32px;height:32px;padding:0;margin-left:-4px;border:0;border-radius:50%;color:var(--mute);cursor:pointer}
+.ptby .acct .acctmore[hidden]{display:none}
+.ptby .acct .acctmore[aria-expanded=true]{background:#ffffff14;color:#fff}
+@media (hover:hover){.ptby .acct .acctmore:hover{background:#ffffff14;color:#fff}}
+.acctmenu{position:absolute;right:4px;bottom:calc(100% - 6px);z-index:20;min-width:180px;padding:4px;background:#2a2a2f;border:1px solid #3a3a40;border-radius:14px;box-shadow:0 14px 40px #000c}
+.acctmenu[hidden]{display:none}
+.acctmenu button{display:block;width:100%;padding:11px 14px;border:0;border-radius:10px;background:none;color:#ff7a90;font:600 14px var(--body);text-align:left;cursor:pointer}
+@media (hover:hover){.acctmenu button:hover{background:#ffffff0d}}
 #delAcctTxt{width:100%;box-sizing:border-box;margin-top:8px;background:#1b1b1f;border:1px solid #3a3a40;border-radius:12px;padding:12px;color:#fff;font-size:16px}
 .delmsg{min-height:20px;margin:8px 0 0;color:#ff7a90;font-size:14px}
 #delAcctGo:disabled{opacity:.45;cursor:default}
@@ -2584,8 +2592,11 @@ html.ffno-beat_mute #beatDlg .ordg>button{padding-right:42px}
 .txgo{margin:14px 0 6px;height:44px;padding:0 24px;border:0;border-radius:22px;background:linear-gradient(135deg,var(--mag),var(--orange));color:#fff;font:800 14px var(--head)}
 /* production: Love beside the track title, speed left of Mix and volume right of it */
 .nowrow{display:flex;justify-content:center;align-items:center;gap:6px;padding:0 16px}
-html.launch .nowrow .nowt{margin:0 0 2px;min-width:0}
-.nowrow .love{flex:none;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:none;color:#a9a9b0;display:grid;place-items:center;cursor:pointer}
+html.launch .nowrow{margin-top:18px}
+html.launch .nowrow::before{content:"";flex:none;width:32px} /* balances the heart, so the title stays centred over its subtitle */
+html.launch .nowrow .nowt{margin:0;min-width:0}
+.nowsub{display:none}
+.nowrow .love{flex:none;width:32px;height:32px;padding:0;border:0;border-radius:50%;background:none;color:#a9a9b0;display:grid;place-items:center;cursor:pointer}
 .nowrow .love svg{width:20px;height:20px}
 .nowrow .love span{display:none}
 .nowrow .love.on{color:#ff4d6d}
@@ -2600,7 +2611,24 @@ html.launch .capch{top:62px}
 html.launch .capcnt{top:82px}
 html.launch .capv{padding-top:84px}
 html.launch .capv.cs-glow{padding-top:92px}
-/* Notes is on its way: a label, not a tab */
-.stsoon{display:none;flex:1;height:36px;flex-direction:column;align-items:center;justify-content:center;line-height:1.1;color:#77777d;font:700 13px/1.1 var(--head);cursor:default}
+/* Notes is on its way: its tab opens a teaser */
+.sidetabs .stsoon{display:none;flex:1;height:36px;flex-direction:column;align-items:center;justify-content:center;line-height:1.1;color:#77777d;font:700 13px/1.1 var(--head);cursor:pointer}
+.sidetabs .stsoon.on{color:#fff}
 .stsoon small{font:700 9.5px/1.3 var(--head);color:var(--green);letter-spacing:.02em}
-html.ffno-side_notes .stsoon{display:flex}
+html.ffno-side_notes .sidetabs .stsoon{display:flex}
+.sidesoon{flex:1;min-height:0;overflow-y:auto;padding:6px 6px 16px;text-align:center}
+.sidesoon[hidden]{display:none}
+.snpeek{display:grid;gap:8px;margin:0 0 -34px;filter:blur(2.5px);opacity:.75;pointer-events:none;user-select:none;-webkit-mask-image:linear-gradient(#000 35%,transparent 96%);mask-image:linear-gradient(#000 35%,transparent 96%)}
+.snpeek div{padding:12px 14px;border-radius:14px;background:#232328;border-left:3px solid var(--green);text-align:left}
+.snpeek div:nth-child(2){border-color:var(--amber)}
+.snpeek div:nth-child(3){border-color:var(--mag)}
+.snpeek b{display:block;margin-bottom:8px;font:700 14px/1.2 var(--head);color:#fff}
+.snpeek i{display:block;height:7px;width:88%;margin-top:6px;border-radius:4px;background:#55555e}
+.snpeek i:last-child{width:62%}
+.snpeek i.ck{margin-left:18px;box-shadow:-18px 0 0 -0.5px #25DD5F55}
+.snpill{position:relative;display:inline-block;padding:5px 12px;border-radius:20px;background:#25DD5F1f;color:var(--green);font:700 11px/1.3 var(--head)}
+.sidesoon h4{margin:12px 0 8px;font:800 20px/1.25 var(--head);color:#fff;text-wrap:balance}
+.sidesoon p{margin:0 auto;max-width:300px;font-size:15px;line-height:1.45;font-weight:500;color:#c4c4ca;text-wrap:pretty}
+.sidesoon ul{display:grid;gap:8px;margin:18px 0;padding:0;list-style:none;text-align:left}
+.sidesoon li{display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:12px;background:#1b1b20;font-size:15px;font-weight:600;color:#fff}
+.sidesoon .snend{font-weight:700;color:var(--amber)}

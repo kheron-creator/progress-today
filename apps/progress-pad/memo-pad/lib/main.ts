@@ -136,7 +136,13 @@ $('signOut').onclick = async () => {
   const dlg = $('delAcctDlg'), txt = $('delAcctTxt') as HTMLInputElement, go = $('delAcctGo') as HTMLButtonElement, msg = $('delAcctMsg');
   let busy = false;
   const close = () => { if (!busy) dlg.classList.remove('open'); };
-  $('delAcct').onclick = () => { txt.value = ''; msg.textContent = ''; go.disabled = true; dlg.classList.add('open'); txt.focus(); };
+  // it sits behind the ⋮ beside Sign out, so nobody presses it by accident
+  const more = $('acctMore'), menu = $('acctMenu');
+  const showMenu = (v: boolean) => { menu.hidden = !v; more.setAttribute('aria-expanded', String(v)); };
+  more.onclick = () => { showMenu(menu.hidden); if (!menu.hidden) $('delAcct').focus(); };
+  document.addEventListener('click', e => { if (!menu.hidden && !(e.target as El).closest('#acctMenu,#acctMore')) showMenu(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { showMenu(false); more.focus(); } });
+  $('delAcct').onclick = () => { showMenu(false); txt.value = ''; msg.textContent = ''; go.disabled = true; dlg.classList.add('open'); txt.focus(); };
   txt.oninput = () => { go.disabled = busy || txt.value.trim().toUpperCase() !== 'DELETE'; };
   $('delAcctNo').onclick = close;
   dlg.addEventListener('click', e => { if (e.target === dlg) close(); });
@@ -173,7 +179,7 @@ async function start(u) {
   user = u; document.documentElement.classList.toggle('guest', !!u.guest); setTimeout(() => { try { padData = null; if (vizStyle === 'pad') padLoad(); sideTab(localStorage.getItem('mp.side')); } catch {} }, 0);
   $('auth').hidden = true; $('app').hidden = false;
   $('whoTxt').textContent = u.guest ? 'Listening as a guest' : u.email || 'Signed in'; $('whoSide').textContent = u.guest ? '' : u.email || '';
-  $('delAcct').hidden = !!u.guest;
+  $('acctMore').hidden = !!u.guest;
   if (u.guest) { $('signOut2').textContent = 'Sign up or sign in'; $('signOut2').onclick = () => openSignup(''); }
   // instant: show the offline cache, then refresh from Supabase
   const cached = (await cacheAll()).filter(t => (t.user_id === u.id || t.is_shared || (u.guest && t.is_public)) && listed(t));
@@ -660,7 +666,7 @@ async function select(t) {
   const own = isOwn(t);
   document.body.classList.toggle('readonly', !own);
   $('ttl').contentEditable = own ? 'true' : 'false';
-  $('emptycard').style.display = 'none'; $('ttl').textContent = t.title; $('nowT').textContent = t.title; { const sub = launchSub(t.id); if (sub) { const sm = document.createElement('small'); sm.textContent = sub; $('nowT').appendChild(sm); } }
+  $('emptycard').style.display = 'none'; $('ttl').textContent = t.title; $('nowT').textContent = t.title; $('nowSub').textContent = launchSub(t.id);
   // the screen updates must never stop the audio from loading
   try {
     renderMeta();
@@ -3202,10 +3208,11 @@ document.addEventListener('click', e => { const b = (e.target as El).closest?.('
   if (innerWidth <= 820 || EMBED || !$('sideTabs')?.offsetParent) { if ($('beatDlg').classList.contains('docked')) sideTab('ch'); return; } e.stopPropagation(); e.preventDefault(); sideTab('mix'); }, true);
 function sideTab(t) {
   if ((t === 'notes' && !shown('side_notes')) || (t === 'pad' && !shown('side_pad'))) t = 'ch';
-  t = t === 'notes' ? 'notes' : t === 'mix' ? 'mix' : t === 'pad' && !EMBED && innerWidth > 820 ? 'pad' : 'ch'; localStorage.setItem('mp.side', t);
+  if (t === 'soon' && shown('side_notes')) t = 'notes'; // the teaser gives way to the real tab
+  t = t === 'soon' ? 'soon' : t === 'notes' ? 'notes' : t === 'mix' ? 'mix' : t === 'pad' && !EMBED && innerWidth > 820 ? 'pad' : 'ch'; localStorage.setItem('mp.side', t === 'soon' ? 'ch' : t);
   $('sideTabs').querySelectorAll('[data-st]').forEach(b => { const on = (b as El).dataset.st === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
-  $('sideCh').hidden = t !== 'ch'; $('sideNotes').hidden = t !== 'notes'; $('sidePad').hidden = t !== 'pad'; mixDock(t === 'mix');
-  if (t === 'ch') requestAnimationFrame(drawOverview); else if (t === 'notes') sideNotesPaint(); else sidePadOpen();
+  $('sideCh').hidden = t !== 'ch'; $('sideNotes').hidden = t !== 'notes'; $('sidePad').hidden = t !== 'pad'; $('sideSoon').hidden = t !== 'soon'; mixDock(t === 'mix');
+  if (t === 'ch') requestAnimationFrame(drawOverview); else if (t === 'notes') sideNotesPaint(); else if (t === 'pad') sidePadOpen();
 }
 // the side window: a second MemoPad showing just the Pad, so any Pad tab (To-do list, Done list, Journal…) opens beside the main view.
 // It loads once and stays alive while you switch side tabs; saves in either window refresh the other.
