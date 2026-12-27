@@ -230,6 +230,7 @@ export function Player() {
               <path className="off" d="M16 9l6 6M22 9l-6 6" />
             </svg>
           </button>
+          <input type="range" className="mvol" id="muteVol" min="0" max="100" defaultValue="100" aria-label="Voice volume" />
       </div>
       <div className="vbsw" id="vbSwitch" hidden role="tablist" aria-label="Buttons move">
         <button type="button" id="vbVoice" className="on" role="tab">🎙 Voice</button>
