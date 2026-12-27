@@ -10,7 +10,6 @@ const view = v => (document.querySelector(`#vizSw [data-v="${v}"]`) as El)?.clic
 export const TIPS = [
   { id: 'add', t: 'Add your own audio', d: 'Tap ＋ at the top to upload voice memos or songs. You can pick several files at once.', el: '#chooseBtn' },
   { id: 'love', t: 'Love a track', d: 'Tap ♡ Love on a track you keep coming back to. The ♥ Loved chip shows them all together.', el: '#loveBtn' },
-  { id: 'fav', t: 'Save a favourite line', d: 'While a line plays, tap ☆ FAVOURITE to keep it. The star at the top opens all your favourite lines, and you can play them as one playlist.', el: '#mainBtn' },
   { id: 'playlists', t: 'Playlists', d: 'The ▶ Playlists chip above your tracks holds your playlists. Name them, tag them (#morning, #sleep), and upload a batch of files straight into one.', el: '.cats .plcat', go: lib },
   { id: 'speed', t: 'Speed, repeats and pauses', d: 'The sliders button opens Voice, beat and speed: slow it down, say each line 2 or 3 times, add a pause between lines, or loop.', el: '#setBtn', go: () => $('setBtn')?.click() },
   { id: 'sleep', t: 'Sleep timer', d: 'In the same Voice, beat and speed box, set a sleep timer so MemoPad stops on its own after 15, 30 or 60 minutes, or at the end of a chapter.', el: '#sleep', go: () => $('setBtn')?.click() },
@@ -158,7 +157,6 @@ function startHints() {
   audio?.addEventListener('timeupdate', () => {
     if (audio.paused) { lastT = null; return; }
     const now = performance.now(); if (lastT != null) heard += Math.min(1, (now - lastT) / 1000); lastT = now;
-    if (heard > 25) hint('fav', 'Love this line? Tap ☆ FAVOURITE to keep it.', '#mainBtn', 'fav');
     if (heard > 120) hint('speed', 'Want it slower, or each line twice? It\'s all in here.', '#setBtn', 'speed');
     if (heard > 300) hint('sleep', 'Listening in bed? Set a sleep timer in here.', '#setBtn', 'sleep');
     if (heard > 200) hint('beat', 'Add a calm beat under the voice, whenever you like.', '#beatBtn', 'beat');

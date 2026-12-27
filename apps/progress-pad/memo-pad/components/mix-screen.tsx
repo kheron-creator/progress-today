@@ -12,7 +12,6 @@ export function PlayScreen() {
             <a href="/memo-pad">Home</a>
             <a href="/memo-pad/reader">Reader</a>
             <a href="/memo-pad/mix" className="on">Play</a>
-            <a href="/memo-pad?fav=1" className="favtab">★ Favourites</a>
           </nav>
         </header>
         <h1>Play over music</h1>

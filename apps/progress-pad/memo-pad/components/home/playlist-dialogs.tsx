@@ -1,4 +1,4 @@
-/** Dialogs for playlists, trigger links, beats and favourites. */
+/** Dialogs for playlists, trigger links, and beats. */
 export function PlaylistDialogs() {
   return (
     <>
@@ -130,46 +130,6 @@ export function PlaylistDialogs() {
                 <path d="M4 7h10v2H4zM17 6h3v4h-3zM4 15h3v2H4zM10 14h10v4H10z" />
               </svg>
             </button>
-          </div>
-        </div>
-      </div>
-      <div className="cv" id="favDlg">
-        <div className="box fvbox">
-          <div className="fvhd">
-            <h3>Favourites</h3>
-            <button id="favClose" type="button" className="fvx" aria-label="Close">✕</button>
-          </div>
-          <div className="fvring"><b id="favN">0</b><span id="favNw">favourites</span></div>
-          <div className="fvpl">
-            <div className="fvart">★</div>
-            <div className="fvplt"><small>PLAYLIST</small><b>My favourites</b><span id="favPlMeta" /></div>
-            <button type="button" id="favPlay" className="fvbig" aria-label="Play my favourites">
-              <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
-                <path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" />
-              </svg>
-            </button>
-          </div>
-          <div className="fvopts">
-            <button type="button" id="favShuf">⤨ Shuffle</button>
-            <button type="button" id="favLoop">↻ Loop</button>
-            <button type="button" id="favSleep">☾ Sleep</button>
-            <button type="button" id="favCopyAll" hidden>Copy all</button>
-          </div>
-          <div className="fvseg" role="tablist">
-            <button type="button" data-ft="ch" role="tab" />
-            <button type="button" data-ft="ln" role="tab" />
-          </div>
-          <p className="fvempty" id="favEmpty" hidden />
-          <div className="fvlist" id="favList" />
-          <div className="fvsheet" id="favSheet" hidden>
-            <div className="fvsbg" data-fs="close" />
-            <div className="fvsbox" role="dialog">
-              <div className="fvgrab" />
-              <b id="fsTitle" />
-              <span id="fsSub" />
-              <div id="fsActs" />
-              <div className="fvsmall" id="fsMore" />
-            </div>
           </div>
         </div>
       </div>

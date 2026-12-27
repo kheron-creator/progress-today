@@ -7,6 +7,7 @@ export function Chapters() {
         <button type="button" role="tab" data-st="ch" className="on">Chapters</button>
         <button type="button" role="tab" data-st="mix" id="mixTab">Mix</button>
         <button type="button" role="tab" data-st="notes" data-ff="side_notes">Notes</button>
+        <span className="stsoon">Notes <small>Coming soon</small></span>
         <button type="button" role="tab" data-st="pad" className="stpad" data-ff="side_pad">Pad</button>
       </div>
       <div className="sidech" id="sideCh">
