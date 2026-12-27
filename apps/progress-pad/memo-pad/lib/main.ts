@@ -124,7 +124,8 @@ function sharedNext() {
 function showAuth(msg?, stay?) {
   $('app').hidden = true; $('auth').hidden = false;
   if (msg) { $('authMsg').textContent = msg; $('authMsg').className = 'authmsg'; }
-  if (!stay) { const next = sharedNext(); location.replace(withMemoNext(next === HOME ? MEMO_AUTH.signin : MEMO_AUTH.signup, next)); }
+  // the address carries the shared link from here, so going back to MemoPad without signing up still works
+  if (!stay) { const next = sharedNext(); ['mp.deep', 'mp.plshare'].forEach(k => sessionStorage.removeItem(k)); location.replace(withMemoNext(next === HOME ? MEMO_AUTH.signin : MEMO_AUTH.signup, next)); }
 }
 $('signOut').onclick = async () => {
   if (!confirm('Sign out of MemoPad on this device?')) return;
