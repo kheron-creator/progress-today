@@ -4661,7 +4661,16 @@ function vzPoke() { const w = $('waveWrap'); w.classList.remove('idle'); clearTi
 audio.addEventListener('play', vzPoke); audio.addEventListener('pause', () => { clearTimeout(vzT); $('waveWrap').classList.remove('idle'); });
 
 // ---------- full screen visualiser controls ----------
-$('vizFs').onclick = e => { e.stopPropagation(); if (vizStyle === 'cap') openReader(); else openVizFull(); };
+// Kheron 27 Dec: full screen in Captions shows the captions exactly as on the play tab (Lyric drift / Card / Glow), filling the screen, not the Reader
+function setCapFull(on: boolean) {
+  document.body.classList.toggle('capfull', on); const b = $('vizFs'), t = on ? 'Exit full screen' : 'Full screen'; b.title = t; b.setAttribute('aria-label', t);
+  if (on && canFull) goFull($('waveWrap')); else if (!on && fsEl()) { try { (document.exitFullscreen || (document as any).webkitExitFullscreen)?.call(document); } catch {} }
+  capShown = null; requestAnimationFrame(() => { try { drawCap(); } catch {} }); vzPoke();
+}
+$('vizFs').onclick = e => { e.stopPropagation(); if (document.body.classList.contains('capfull')) setCapFull(false); else if (vizStyle === 'cap') setCapFull(true); else openVizFull(); };
+document.addEventListener('fullscreenchange', () => { if (!fsEl() && document.body.classList.contains('capfull')) setCapFull(false); });
+document.addEventListener('webkitfullscreenchange', () => { if (!fsEl() && document.body.classList.contains('capfull')) setCapFull(false); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('capfull')) { e.preventDefault(); setCapFull(false); } });
 $('vfClose').onclick = e => { e.stopPropagation(); closeVizFull(); };
 $('vfPlay').onclick = e => { e.stopPropagation(); togglePlay(); vfPoke(); };
 holdable($('vfPrev'), -1); holdable($('vfNext'), 1);
