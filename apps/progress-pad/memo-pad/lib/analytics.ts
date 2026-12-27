@@ -42,6 +42,7 @@ const CLICKS: Record<string, string> = {
   playLink: 'Play in Make Menu',
   statRow: 'Listening Dashboard',
   signOut2: 'Sign Out in Library',
+  notesSoon: 'Notes Coming Soon Tab',
   signOut: 'Sign Out in Settings',
   logoPad: 'Progress Pad Logo',
   sweepPop: 'Pop Out Mind Sweep in Header',
