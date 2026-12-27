@@ -1,3 +1,4 @@
+import { hostedUrl } from './hosted';
 import { startAnalytics, track } from './analytics';
 startAnalytics('listen');
 import type { El } from './base';
@@ -35,7 +36,7 @@ async function load() {
   peaks = Array.isArray(data.peaks) && data.peaks.length ? data.peaks : null;
   st = displayStarts(words, peaks, 20);
   document.title = `${data.title} · MemoPad`; $('lTitle').textContent = data.title; $('lDur').textContent = short(data.duration_s);
-  const s = await supabase.storage.from(BUCKET).createSignedUrl(data.audio_path, 6 * 3600);
+  const h = hostedUrl(data); const s: any = h ? { data: { signedUrl: h }, error: null } : await supabase.storage.from(BUCKET).createSignedUrl(data.audio_path, 6 * 3600);
   if (s.error) return fail('The audio could not be loaded. Please try again later.');
   audio.src = s.data.signedUrl;
   const t0 = +q.get('t') || 0;

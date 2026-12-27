@@ -18,6 +18,7 @@ import { pushDays, otherDays } from './listentime';
 import { posOf, setPos, loadPositions, flushPositions, adoptLocal } from './positions';
 import { initTrial, trialOn, trialOver, fadeAndPause, carryGuestData, TRIAL_MINUTES_DEFAULT } from './trial';
 import { initBeatLayer, MIX_NAME } from './beatlayer';
+import { hostedUrl } from './hosted';
 import { initTips } from './tips';
 import { realign } from './autosync';
 import { affirmMap, type AffMap } from './affirm';
@@ -269,8 +270,9 @@ async function refreshInner() {
   const changed = new Set(need);
   const fresh = data.filter(r => listed(r)).map(r => {
     const p = prev.get(r.id);
-    if (!changed.has(r.id)) { const t: any = rowToTrack({ ...r, words: p.words, peaks: null, description: p.description }); t.peaks = p.peaks; t.blob = p.blob; t.wv = p.wv; return t; }
-    const t: any = rowToTrack({ ...r, ...heavy.get(r.id) }); t.wv = WORDS_V; if (p) { t.blob = p.blob; if (!t.peaks && p.peaks) t.peaks = p.peaks; } return t;
+    const newFile = p && p.audio_path && r.audio_path && p.audio_path !== r.audio_path; if (newFile) audioDel(r.id).catch(() => {}); // the file was replaced (27 Dec iPhone audio fix): forget the old copy
+    if (!changed.has(r.id)) { const t: any = rowToTrack({ ...r, words: p.words, peaks: null, description: p.description }); t.peaks = p.peaks; t.blob = newFile ? null : p.blob; t.wv = p.wv; return t; }
+    const t: any = rowToTrack({ ...r, ...heavy.get(r.id) }); t.wv = WORDS_V; if (p) { t.blob = newFile ? null : p.blob; if (!t.peaks && p.peaks) t.peaks = p.peaks; } return t;
   });
   // keep the selected object if it still exists, so playback isn't interrupted
   const curId = cur && cur.id;
@@ -523,9 +525,9 @@ function prepAudio(t) {
   if (t._readyUrl || t._prepping || t === cur) return;
   t._prepping = (async () => {
     try {
-      const blob = t.blob || await audioGet(t.id);
+      const blob = hostedUrl(t) ? null : t.blob || await audioGet(t.id);
       if (blob) { t.blob = blob; t._readyUrl = URL.createObjectURL(blob); return; }
-      const { data } = await supabase.storage.from(BUCKET).createSignedUrl(t.audio_path, SIGN_SECS);
+      const { data } = await signAudio(t, SIGN_SECS);
       if (data) { t._readyUrl = data.signedUrl; t._readyAt = Date.now(); }
     } catch { /* falls back to the normal load */ } finally { t._prepping = null; }
   })();
@@ -636,10 +638,10 @@ async function select(t) {
 // cached copy first (works offline), otherwise a signed URL from the private bucket
 async function loadAudio(t) {
   if (t._readyUrl) { const u = t._readyUrl; t._readyUrl = null; signedAt = t._readyAt || Date.now(); setSrc(u); audio.playbackRate = rateFor(t); resumeAt(t); return; }
-  const blob = t.blob || await audioGet(t.id);
+  const blob = hostedUrl(t) ? null : t.blob || await audioGet(t.id);
   if (cur !== t) return;
   if (blob) { t.blob = blob; setSrc(URL.createObjectURL(blob)); audio.playbackRate = rateFor(t); resumeAt(t); return; }
-  const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(t.audio_path, SIGN_SECS);
+  const { data, error } = await signAudio(t, SIGN_SECS);
   if (cur !== t) return;
   if (error) { status('Could not load this audio. Check your connection.', true); return; }
   signedAt = Date.now(); setSrc(data.signedUrl); audio.playbackRate = rateFor(t); resumeAt(t);
@@ -711,7 +713,7 @@ $('sleep').onchange = e => setSleep((e.target as El).value);
 async function getBlob(t) {
   if (t.blob) return t.blob;
   const c = await audioGet(t.id); if (c) return t.blob = c;
-  const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(t.audio_path, 600);
+  const { data, error } = await signAudio(t, 600);
   if (error) throw error;
   const b = await (await fetch(data.signedUrl)).blob(); t.blob = b; keepOffline(t, b); return b;
 }
@@ -848,7 +850,7 @@ async function relink(play) {
   if (srcUrl.startsWith('blob:')) t.blob = null; // the copy saved on this device won't play: use the online one
   relinking = true; const at = audio.currentTime || posOf(t.id);
   try {
-    const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(t.audio_path, SIGN_SECS);
+    const { data, error } = await signAudio(t, SIGN_SECS);
     if (error || cur !== t) return false;
     signedAt = Date.now(); skipResume = true; setSrc(data.signedUrl); audio.playbackRate = rateFor(t); seekTo(at);
     if (play) audio.play().catch(() => {});
@@ -1331,6 +1333,8 @@ $('ovWrap').addEventListener('pointerdown', e => { if (!cur) return; const r = o
 // tapping a chapter jumps there and plays
 // works from silence too: starts playback straight away (iPhone needs that inside the tap), then lands on the spot once the audio is ready
 let pendingSeek = null;
+// the six launch tracks play from the clean copies that ship with the site (see hosted.ts)
+async function signAudio(t, secs): Promise<any> { const h = hostedUrl(t); if (h) return { data: { signedUrl: h }, error: null }; return supabase.storage.from(BUCKET).createSignedUrl(t.audio_path, secs); }
 function seekTo(t) {
   if (!cur) return; pendingSeek = t;
   try { audio.currentTime = t; } catch { /* not loaded yet */ }
@@ -4689,7 +4693,7 @@ setReaderLight(!!localStorage.getItem('mp.readerLight'));
 
 /* ---------- beat under the voice (see beatlayer.js) ---------- */
 BL = initBeatLayer({ audio, getTracks: () => launchOnly() ? tracks.filter(listed).sort(launchOrder) : tracks.filter(listed), getCur: () => cur, toast, esc, pickVoice: id => pickVoice(id), onChange: () => chPanel(), onSaved: () => refresh(), onDelete: t => deleteTrack(t), onToLibrary: async t => toLibrary(t), playVoice: () => { if (cur && audio.src && audio.paused) audio.play().catch(() => {}); },
-  signedUrl: async t => { const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(t.audio_path, SIGN_SECS); if (error) throw error; return data.signedUrl; } });
+  signedUrl: async t => { const { data, error } = await signAudio(t, SIGN_SECS); if (error) throw error; return data.signedUrl; } });
 
 // ---------- pop out the Progress Pad Mind Sweep as a small floating window ----------
 $('sweepPop').addEventListener('click', () => { popOutSweep(); });
