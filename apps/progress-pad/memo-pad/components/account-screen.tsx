@@ -46,6 +46,7 @@ export function AccountScreen({ mode }: { mode: Mode }) {
     void import("@/memo-pad/lib/analytics").then((m) => m.startAnalytics(mode));
     const query = new URLSearchParams(window.location.search);
     const target = safeMemoNext(query.get("next"));
+    const expired = window.location.hash.includes("otp_expired");
     void createClient()
       .auth.getSession()
       .then(({ data }) => {
@@ -57,7 +58,8 @@ export function AccountScreen({ mode }: { mode: Mode }) {
           window.location.replace(`${MEMO_AUTH.forgot}?error=link`);
           return;
         }
-        const problem = query.get("error");
+        // an expired email link says so after the #, which only the browser sees
+        const problem = expired ? "link" : query.get("error");
         setNext(target);
         setError(problem ? (mode === "forgot" ? expiredLinkMessage : (LINK_ERRORS[problem] ?? "")) : "");
         setReady(true);
