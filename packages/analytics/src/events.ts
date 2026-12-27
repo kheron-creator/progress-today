@@ -190,6 +190,7 @@ export type EventCatalog = {
   "Memo Pad: Opened Sign Up": { from: string };
   "Memo Pad: Signed Up": { method: "password"; needs_email_confirmation: boolean };
   "Memo Pad: Signed In": { method: "password"; remember_me: boolean };
+  "Memo Pad: Deleted Account": None;
   /** Playlist version: a listener switched the captions look (drift, card or glow). */
   "Memo Pad: Changed Caption Look": { look: string };
   /** Free trial (3a): a guest's first active use, the prompt when the minutes run out, and a sign-up that came from that prompt. */

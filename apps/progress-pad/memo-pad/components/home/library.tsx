@@ -84,6 +84,7 @@ export function Library() {
         <div className="lib" id="lib" />
         <div className="ptby">
           <span className="acct"><span id="whoSide" /><button id="signOut2" type="button">Sign out</button></span>
+          <button className="delacct" id="delAcct" type="button">Delete account</button>
         </div>
       </aside>
       <div className="scrim" id="scrim" />

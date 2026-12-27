@@ -2,6 +2,21 @@
 export function MemoDialogs() {
   return (
     <>
+      <div className="cv" id="delAcctDlg">
+        <div className="box small" role="dialog" aria-modal="true" aria-labelledby="delAcctH">
+          <h3 id="delAcctH">Delete your account?</h3>
+          <p className="lead">
+            This permanently deletes your account and everything in it: your playlists, recordings, notes and listening history, and anything you saved in Progress Pad. It can&apos;t be undone.
+          </p>
+          <label className="lead" htmlFor="delAcctTxt">Type DELETE to confirm</label>
+          <input id="delAcctTxt" autoComplete="off" autoCapitalize="characters" spellCheck={false} />
+          <p className="delmsg" id="delAcctMsg" role="alert" />
+          <div className="acts">
+            <button id="delAcctNo" type="button">CANCEL</button>
+            <button className="danger" id="delAcctGo" type="button" disabled>DELETE ACCOUNT</button>
+          </div>
+        </div>
+      </div>
       <div className="cv" id="catDlg">
         <div className="box small">
           <h3>Category</h3>

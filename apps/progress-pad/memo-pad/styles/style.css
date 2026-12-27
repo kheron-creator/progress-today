@@ -2545,6 +2545,11 @@ body.capfull #vizFs::after{content:'✕';font-size:17px;line-height:1}
 .cv .acts .solid{background:#fff;color:#111}
 .cv .acts .danger{background:#c42b3f;color:#fff}
 .cv .acts[hidden]{display:none}
+.ptby .delacct{background:none;border:0;padding:8px 0 0;color:var(--mute);font-size:12px;text-decoration:underline;cursor:pointer}
+.ptby .delacct[hidden]{display:none}
+#delAcctTxt{width:100%;box-sizing:border-box;margin-top:8px;background:#1b1b1f;border:1px solid #3a3a40;border-radius:12px;padding:12px;color:#fff;font-size:16px}
+.delmsg{min-height:20px;margin:8px 0 0;color:#ff7a90;font-size:14px}
+#delAcctGo:disabled{opacity:.45;cursor:default}
 .plstep{display:block;color:var(--green);font-size:12px;font-weight:700;margin:0 0 6px}
 .plstep[hidden]{display:none}
 /* library search: × inside the bar */

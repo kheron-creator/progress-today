@@ -130,6 +130,34 @@ $('signOut').onclick = async () => {
   if (!confirm('Sign out of MemoPad on this device?')) return;
   audio.pause(); await supabase.auth.signOut(); await cacheClear(); location.reload();
 };
+// delete account: typed confirmation, then the server removes the account, its data and its files
+{
+  const dlg = $('delAcctDlg'), txt = $('delAcctTxt') as HTMLInputElement, go = $('delAcctGo') as HTMLButtonElement, msg = $('delAcctMsg');
+  let busy = false;
+  const close = () => { if (!busy) dlg.classList.remove('open'); };
+  $('delAcct').onclick = () => { txt.value = ''; msg.textContent = ''; go.disabled = true; dlg.classList.add('open'); txt.focus(); };
+  txt.oninput = () => { go.disabled = busy || txt.value.trim().toUpperCase() !== 'DELETE'; };
+  $('delAcctNo').onclick = close;
+  dlg.addEventListener('click', e => { if (e.target === dlg) close(); });
+  dlg.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  go.onclick = async () => {
+    busy = true; go.disabled = true; msg.textContent = 'Deleting your account…';
+    const status = await fetch(HOME + '/api/account', { method: 'DELETE' }).then(r => r.status, () => 0);
+    if (status !== 200) {
+      busy = false; go.disabled = false;
+      msg.textContent = status === 409 ? "This is an admin account, and MemoPad's shared tracks may belong to it, so it can't be deleted here."
+        : status === 401 ? 'Please sign in again, then try once more.' : "Couldn't delete your account. Please try again.";
+      return;
+    }
+    audio.pause(); track('Memo Pad: Deleted Account');
+    try { await supabase.auth.signOut({ scope: 'local' }); } catch {}
+    try { await cacheClear(); } catch {}
+    // everything remembered on this device, including words not yet sent to Notes
+    localStorage.clear(); sessionStorage.clear();
+    addEventListener('pagehide', () => localStorage.clear()); // other parts of MemoPad save once more as the page closes
+    location.replace(MEMO_AUTH.signup);
+  };
+}
 
 // ---------- start ----------
 async function start(u) {
@@ -144,6 +172,7 @@ async function start(u) {
   user = u; document.documentElement.classList.toggle('guest', !!u.guest); setTimeout(() => { try { padData = null; if (vizStyle === 'pad') padLoad(); sideTab(localStorage.getItem('mp.side')); } catch {} }, 0);
   $('auth').hidden = true; $('app').hidden = false;
   $('whoTxt').textContent = u.guest ? 'Listening as a guest' : u.email || 'Signed in'; $('whoSide').textContent = u.guest ? '' : u.email || '';
+  $('delAcct').hidden = !!u.guest;
   if (u.guest) { $('signOut2').textContent = 'Sign up or sign in'; $('signOut2').onclick = () => openSignup(''); }
   // instant: show the offline cache, then refresh from Supabase
   const cached = (await cacheAll()).filter(t => (t.user_id === u.id || t.is_shared || (u.guest && t.is_public)) && listed(t));
