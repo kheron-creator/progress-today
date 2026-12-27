@@ -298,7 +298,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
     $('bm_nextCh').onclick = () => go(nextBeat());
     $('bm_back').onclick = () => { el.currentTime = Math.max(0, el.currentTime - 15); bmTime(); };
     $('bm_fwd').onclick = () => { const d = el.duration || 0; el.currentTime = d ? Math.min(d - 0.5, el.currentTime + 15) : el.currentTime + 15; bmTime(); };
-    $('bm_play').onclick = () => { if (el.paused || held) playAlone(); else { held = true; fade(0, 0.4); setTimeout(() => el.pause(), 420); } setTimeout(bmPaint, 450); };
+    $('bm_play').onclick = () => { if (!curBeat) { openSheet(); return; } if (el.paused || held) playAlone(); else { held = true; fade(0, 0.4); setTimeout(() => el.pause(), 420); } setTimeout(bmPaint, 450); };
     const L = $('bm_tline'); if (L) { L.querySelectorAll('.tlbar em').forEach(e => e.remove());
       const seek = (x: number) => { const r = L.querySelector('.tlbar').getBoundingClientRect(), d = el.duration || 0; if (!d || !isFinite(d)) return; el.currentTime = Math.min(d - 0.3, Math.max(0, (x - r.left) / r.width * d)); bmTime(); };
       let dn = false; L.addEventListener('pointerdown', e => { dn = true; L.classList.add('drag'); try { L.setPointerCapture(e.pointerId); } catch {} seek(e.clientX); });
@@ -328,7 +328,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
     bm = on; document.body.classList.toggle('beatmode', on);
     if (on) {
       bmBuild();
-      if (!curBeat) { const last = st.last && byId(st.last); const g = simpleGenre || SIMPLE.find(x => x.beats.length); const pickB = last && !isYt(last) ? last : g ? ordered(g)[0] : null; if (pickB) { choose(pickB.id); setTimeout(() => { if (el.paused) playAlone(); bmPaint(); }, 300); } }
+      // Kheron 27 Dec: stays silent until a beat is picked from the list (no beat chosen or played for them)
       bmPaint();
       window.dispatchEvent(new CustomEvent('mp:beatmode')); // Kheron 27 Dec: the beat list opens straight away so a beat can be chosen
     }
