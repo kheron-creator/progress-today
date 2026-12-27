@@ -4649,7 +4649,7 @@ audio.addEventListener('error', () => { const e = audio.error; if (cur && audio.
 })();
 const probWhat = { error: 'App error', audio: 'Track would not play', stuck: 'Stuck loading', captions: 'Captions drifted', load: 'Could not load' };
 async function problemBell() {
-  if (!adminTools()) return;
+  if (!adminTools() || !shown('problem_bell')) return; // hidden for now: its table isn't set up, so it always said "All clear"
   let b = document.getElementById('probBell');
   if (!b) {
     b = document.createElement('button'); b.id = 'probBell'; b.setAttribute('type', 'button'); b.setAttribute('aria-label', 'Problems people hit'); b.innerHTML = '🔔<em></em>'; document.body.appendChild(b);
