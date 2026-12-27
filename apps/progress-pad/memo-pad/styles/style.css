@@ -2566,7 +2566,7 @@ html.launch .clock{font-size:32px;margin:8px 0 4px;color:#fff;text-shadow:none} 
 .bmtwin{display:none !important}
 body.beatmode .bmtwin{display:block !important}
 body.beatmode .bmctrls{display:flex !important}
-body.beatmode #nowT,body.beatmode #loveBtn,body.beatmode #clock,body.beatmode #tline,body.beatmode #chapnow,body.beatmode #plnow,body.beatmode #bestHint,body.beatmode .ctrls:not(.bmctrls),body.beatmode #mainBtn,body.beatmode #setBtn,body.beatmode #favGo,body.beatmode #capSt{display:none !important}
+body.beatmode #nowT,body.beatmode #loveBtn,body.beatmode #clock,body.beatmode #tline,body.beatmode #chapnow,body.beatmode #plnow,body.beatmode #bestHint,body.beatmode .ctrls:not(.bmctrls),body.beatmode #mainBtn,body.beatmode #setBtn,body.beatmode #favGo{display:none !important}
 body.beatmode #bm_tline .tlbar i{background:linear-gradient(90deg,#ff2d95,#ff6ab8)}
 body.beatmode #bm_tline .tlbar b{box-shadow:0 0 0 3px rgba(255,45,149,.4)}
 body.beatmode #bm_play svg path{fill:#fff}
