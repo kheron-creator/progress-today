@@ -83,7 +83,6 @@ export function Library() {
         </div>
         <div className="lib" id="lib" />
         <div className="ptby">
-          <a className="pplink" data-ff="left_pp_link" href="/progress-pad/home">Open Progress Pad <span aria-hidden>↗</span></a>
           <span className="acct"><span id="whoSide" /><button id="signOut2" type="button">Sign out</button></span>
         </div>
       </aside>

@@ -44,7 +44,6 @@ const CLICKS: Record<string, string> = {
   signOut2: 'Sign Out in Library',
   signOut: 'Sign Out in Settings',
   logoPad: 'Progress Pad Logo',
-  ppTop: 'Progress Pad in Header',
   sweepPop: 'Pop Out Mind Sweep in Header',
   // ---------- home: player ----------
   shareBtn: 'Share Button',
@@ -115,7 +114,6 @@ function clickName(target: Element, page: MemoPadPage): string | null {
   if (marked?.dataset.track) return marked.dataset.track;
   const navLink = target.closest<HTMLAnchorElement>('nav.tabs a, a.brand');
   if (navLink) return navLink.classList.contains('brand') ? 'MemoPad Logo' : NAV[navLink.getAttribute('href') ?? ''] ?? null;
-  if (target.closest('a.pplink')) return 'Open Progress Pad in Library';
   const withId = target.closest<HTMLElement>('button[id], a[id]');
   if (!withId || (withId.id === 'write' && page !== 'Create')) return null;
   return CLICKS[withId.id] ?? null;

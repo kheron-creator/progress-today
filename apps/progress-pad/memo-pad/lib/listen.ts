@@ -3,7 +3,9 @@ import { startAnalytics, track } from './analytics';
 startAnalytics('listen');
 import type { El } from './base';
 import { at } from './base';
-// Public listen page: anyone with the link can hear a memo the owner made public. No sign-up.
+// Public listen page: a memo the owner made public.
+import { MEMO_AUTH, withMemoNext } from '@/lib/auth/memo-next';
+import { flag, loadFlags } from './flags';
 import { supabase, BUCKET, TABLE } from './cloud';
 import { displayStarts } from './sync';
 import { LOFI_DRAW } from './lofi';
@@ -30,6 +32,9 @@ const chapterAt = t => { let k = -1; chapters.forEach((c, i) => { if (c.t <= t +
 
 async function load() {
   const id = q.get('id'); if (!id) return fail('This link is not complete.');
+  // new people sign up first, then come back to this memo (unless "Play without an account" is switched on)
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) { await Promise.race([loadFlags(), new Promise(r => setTimeout(r, 2500))]); if (flag('guest_play') !== 'on') { location.replace(withMemoNext(MEMO_AUTH.signup, location.pathname + location.search)); return; } }
   const { data, error } = await supabase.from(TABLE).select('id,title,duration_s,peaks,words,chapters,audio_path').eq('id', id).eq('is_public', true).maybeSingle();
   if (error || !data) return fail('This memo is not public any more, or the link is wrong.');
   memo = data; words = Array.isArray(data.words) ? data.words : []; chapters = Array.isArray(data.chapters) && data.chapters.length ? data.chapters : [{ t: 0, title: 'Start' }];

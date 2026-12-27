@@ -94,7 +94,7 @@ export function MemoDialogs() {
             <span>
               <b>Public link</b>
               <br />
-              <small id="pubTxt">Anyone with the link can listen, no sign-up.</small>
+              <small id="pubTxt">Anyone with the link can listen.</small>
             </span>
             <input type="checkbox" id="pubTog" />
           </div>

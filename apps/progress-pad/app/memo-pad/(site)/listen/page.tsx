@@ -6,7 +6,7 @@ import "@/memo-pad/styles/listen.css";
 
 export const metadata = pageMetadata(
   "Listen on MemoPad · Did you get the message?",
-  "Affirmations shared from MemoPad by Progress Today. Listen and read along, no sign-up needed.",
+  "Affirmations shared from MemoPad by Progress Today. Listen and read along.",
 );
 
 export const viewport = pageViewport("#000000");

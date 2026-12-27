@@ -1,7 +1,7 @@
 import { LAUNCH, LIVE, flag, shown, loadFlags, launchTracks, LAUNCH_PLAYLIST_NAME, launchSub, adminTools, setting } from './flags'; // first: which features this site shows
 import { rescueInit } from './rescue'; // first: watches every microphone recogniser (crash-safe copy into Notes › Recordings)
 import type { El } from './base';
-import { MEMO_PAD_LOGIN_URL } from '@progress-today/auth';
+import { MEMO_AUTH, withMemoNext } from '@/lib/auth/memo-next';
 import { startAnalytics, track, trackWriting, type PadVia } from './analytics';
 startAnalytics('home');
 import { HOME, at } from './base';
@@ -112,12 +112,19 @@ function save(t = cur, now?) {
 }
 
 // ---------- sign in ----------
-// One sign-in for Progress Today: Progress Pad's login page signs you in to both apps,
-// then sends you back here (see the shared @progress-today/auth package).
+// MemoPad has its own sign-in and sign-up pages. Someone who opened a shared link signs up first, then comes back to it.
+function sharedNext() {
+  try {
+    const d = JSON.parse(sessionStorage.getItem('mp.deep') || 'null'), p = sessionStorage.getItem('mp.plshare');
+    if (d?.m) return `${HOME}?m=${encodeURIComponent(d.m)}${d.t ? '&t=' + d.t : ''}`;
+    if (p) return `${HOME}?pl=${encodeURIComponent(p)}`;
+  } catch {}
+  return HOME;
+}
 function showAuth(msg?, stay?) {
   $('app').hidden = true; $('auth').hidden = false;
   if (msg) { $('authMsg').textContent = msg; $('authMsg').className = 'authmsg'; }
-  if (!stay) location.replace(MEMO_PAD_LOGIN_URL);
+  if (!stay) { const next = sharedNext(); location.replace(withMemoNext(next === HOME ? MEMO_AUTH.signin : MEMO_AUTH.signup, next)); }
 }
 $('signOut').onclick = async () => {
   if (!confirm('Sign out of MemoPad on this device?')) return;
@@ -176,11 +183,11 @@ function launchUi() {
   renderCats();
 }
 // ---------- play first, account optional: guests can listen to the launch playlist straight away ----------
-const SIGNUP = '/progress-pad/signup?return=memo-pad', SIGNIN = '/progress-pad/login?return=memo-pad';
+const SIGNUP = MEMO_AUTH.signup, SIGNIN = MEMO_AUTH.signin;
 function openSignup(why) {
   let d = $('suDlg');
   if (!d) {
-    document.body.insertAdjacentHTML('beforeend', `<div class="cv" id="suDlg"><div class="box small sudlg" role="dialog" aria-labelledby="suH"><h3 id="suH">Keep what you love</h3><p class="lead" id="suWhy"></p><p class="lead">Sign up free to save the tracks you love and your playlists. It takes a minute, and the same login works for Progress Pad.</p><a class="pill" id="suGo" href="${SIGNUP}">SIGN UP FREE</a><p class="small">Already have an account? <a href="${SIGNIN}">Sign in</a></p><div class="acts"><button type="button" id="suSkip">Skip</button></div></div></div>`);
+    document.body.insertAdjacentHTML('beforeend', `<div class="cv" id="suDlg"><div class="box small sudlg" role="dialog" aria-labelledby="suH"><h3 id="suH">Keep what you love</h3><p class="lead" id="suWhy"></p><p class="lead">Sign up free to save the tracks you love and your playlists. It takes a minute.</p><a class="pill" id="suGo" href="${SIGNUP}">SIGN UP FREE</a><p class="small">Already have an account? <a href="${SIGNIN}">Sign in</a></p><div class="acts"><button type="button" id="suSkip">Skip</button></div></div></div>`);
     d = $('suDlg');
     $('suSkip').onclick = () => { if (d.dataset.noskip) return; if (d.dataset.why === TRIAL_WHY) sessionStorage.setItem('mp.trialSkip', '1'); d.classList.remove('open'); sessionStorage.setItem('mp.suSkip', '1'); track('Memo Pad: Skipped Sign Up Prompt'); };
     d.addEventListener('click', e => { if ((e.target as El).id === 'suDlg') $('suSkip').click(); });
@@ -736,7 +743,7 @@ $('shareBtn').onclick = () => {
   $('shDlg').classList.add('open');
 };
 function shareLeadText() {
-  $('shLead').textContent = cur.is_public ? 'Public: anyone with the link can listen and read along, no sign-up needed.' : isOwn(cur) && !cur.is_shared ? 'Turn on "Share to MemoPad" first, or only you can open the link. People need to be signed in to MemoPad to listen.' : 'People need to be signed in to MemoPad to listen.';
+  $('shLead').textContent = cur.is_public ? (flag('guest_play') === 'on' ? 'Public: anyone with the link can listen and read along, no sign-up needed.' : 'Public: anyone with the link can listen after a free sign-up.') : isOwn(cur) && !cur.is_shared ? 'Turn on "Share to MemoPad" first, or only you can open the link. People need to be signed in to MemoPad to listen.' : 'People need to be signed in to MemoPad to listen.';
 }
 $('pubTog').onchange = async () => {
   const t = cur, on = $('pubTog').checked; if (!t || !isOwn(t)) return;
@@ -1766,12 +1773,14 @@ async function cvRun(addToLib) {
 (async () => {
   if (!configured) { showAuth('MemoPad is not set up yet: the Supabase settings are missing.', true); return; }
   const { data: { session } } = await supabase.auth.getSession();
+  // a new visitor has no saved switches yet: read them first, so "Play without an account" is respected
+  if (!session) await Promise.race([loadFlags(), new Promise(r => setTimeout(r, 2500))]);
   if (session) start(session.user);
   else if (LAUNCH && flag('guest_play') === 'on' && !(sessionStorage.getItem('mp.deep'))) start({ id: 'guest', guest: true, email: '' });
   else {
     // a shared link opened by someone not signed in: if that memo is public, go straight to the no-sign-up player
     const d = (() => { try { return JSON.parse(sessionStorage.getItem('mp.deep')); } catch { return null; } })();
-    if (d && d.m) { const { data } = await supabase.from(TABLE).select('id').eq('id', d.m).eq('is_public', true).maybeSingle(); if (data) { location.replace(`${HOME}/listen?id=${d.m}${d.t ? '&t=' + d.t : ''}`); return; } }
+    if (d && d.m && flag('guest_play') === 'on') { const { data } = await supabase.from(TABLE).select('id').eq('id', d.m).eq('is_public', true).maybeSingle(); if (data) { location.replace(`${HOME}/listen?id=${d.m}${d.t ? '&t=' + d.t : ''}`); return; } }
     showAuth(d && d.m ? 'Sign in to listen to this memo. (Its owner has not made it public.)' : undefined);
   }
   supabase.auth.onAuthStateChange((ev, s) => {
