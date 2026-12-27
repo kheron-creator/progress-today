@@ -52,7 +52,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   // iPhones let only one plain <audio>/<video> play at a time, so the voice paused the YouTube beat (or the other way round).
   // Reader and Play send the voice through Web Audio, which plays alongside YouTube. Do the same here, but only once a
   // YouTube beat is chosen (and from a tap), so plain listening keeps its lock-screen behaviour.
-  let voiceRouted = false, vg = null, voiceOff = false, vVol = 1; // voiceOff: "No voice", the beat plays on its own while the voice runs silently
+  let voiceRouted = false, vg = null, voiceOff = false, vVol = 1, vMuted = false; // voiceOff: "No voice", the beat plays on its own while the voice runs silently
   function routeVoice() {
     if (voiceRouted) return; graph(); if (!ctx) return;
     try {
@@ -61,7 +61,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
         audio.crossOrigin = 'anonymous';
         if (src && !src.startsWith('blob:')) { audio.src = src; audio.addEventListener('loadedmetadata', () => { try { audio.currentTime = t; } catch {} if (wasPlaying) audio.play().catch(() => {}); }, { once: true }); }
       }
-      vg = ctx.createGain(); vg.gain.value = voiceOff ? 0 : vVol; ctx.createMediaElementSource(audio).connect(vg); vg.connect(ctx.destination); voiceRouted = true;
+      vg = ctx.createGain(); vg.gain.value = voiceOff || vMuted ? 0 : vVol; ctx.createMediaElementSource(audio).connect(vg); vg.connect(ctx.destination); voiceRouted = true;
     } catch {}
     if (ctx.state !== 'running') ctx.resume().catch(() => {});
   }
@@ -178,7 +178,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   const voiceRow = (head = true) => { const V = getTracks().filter(t => !isBeat(t)), c = getCur(); if (!V.length || isBeat(c)) return '';
     const off = `<button type="button" class="${voiceOff ? 'on' : ''}" data-voice="" data-art="none"><i class="bart"></i><b>No voice</b><small>beat only</small></button>`;
     return (head ? `<h5 class="vh">Voice</h5>` : '') + hgrid('', [off, ...V.map(t => `<button type="button" class="${t === c && !voiceOff ? 'on' : ''}" data-voice="${esc(t.id)}" data-art="voice"><i class="bart"></i><b>${esc(t.title)}</b><small>${t === c ? (voiceOff ? 'silent' : 'playing now') : len(t.duration) || 'voice'}</small></button>`)], 'mixv') + `<h5 class="bh">Beat</h5>`; };
-  function setVoiceOn(on) { voiceOff = !on; audio.muted = voiceOff; if (vg) vg.gain.value = voiceOff ? 0 : vVol; label(); }
+  function setVoiceOn(on) { voiceOff = !on; audio.muted = voiceOff || vMuted; if (vg) vg.gain.value = voiceOff || vMuted ? 0 : vVol; label(); }
   function renderSimple() {
     const vr = ''; // Kheron 26 Dec: no affirmation tracks in Mix, the beats sit right at the top (voice tracks stay in the playlist)
     $('beatTitle').textContent = vr ? 'Voice' : 'Beat';
@@ -510,6 +510,8 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   const groups = () => simple() ? SIMPLE.map(g => ({ name: g.name, beats: g.beats })) : [...(beats().length ? [{ name: 'Your beats', beats: beats() }] : []), ...GENRES.map(g => ({ name: g, beats: BUILT.filter(b => b.genre === g) })).filter(g => g.beats.length)];
   const pick = id => { choose(id || null); if (id) playVoice(); };
   // voice volume through Web Audio, so it works on iPhones too (they ignore audio.volume). Kheron 26 Dec.
-  function voiceVol(v: number) { vVol = Math.max(0, Math.min(1, v)); if (vVol < 1 || voiceRouted) routeVoice(); if (vg) vg.gain.value = voiceOff ? 0 : vVol; }
-  return { refresh: syncToVoice, label, groups, pick, beatId: () => curBeat?.id || '', render, voiceVol, openSheet, beatMode: () => bm };
+  function voiceVol(v: number) { vVol = Math.max(0, Math.min(1, v)); if (vVol < 1 || voiceRouted) routeVoice(); if (vg) vg.gain.value = voiceOff || vMuted ? 0 : vVol; }
+  // the voice player's mute (Kheron 27 Dec: didn't work on iPhone). Once the voice runs through Web Audio (volume below 100%), iPhone Safari ignores audio.muted, so the gain is set to 0 as well
+  function voiceMute(m: boolean) { vMuted = m; if (vg) vg.gain.value = voiceOff || vMuted ? 0 : vVol; }
+  return { refresh: syncToVoice, label, groups, pick, beatId: () => curBeat?.id || '', render, voiceVol, voiceMute, openSheet, beatMode: () => bm };
 }

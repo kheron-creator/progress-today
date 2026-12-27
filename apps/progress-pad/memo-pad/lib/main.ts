@@ -1347,8 +1347,8 @@ function muteVoicePaint() { const b = $('muteV'); if (!b) return; const m = audi
 // tapping the speaker mutes, and slides out a volume bar for a few seconds (Kheron 27 Dec); the bar drives #vVol, the same setting as Mix
 let muteHideT: any = 0;
 function muteVolShow() { const r = $('muteRow'), mv: any = $('muteVol'), v: any = $('vVol'); if (!r || !mv) return; if (v) mv.value = v.value; r.classList.add('open'); clearTimeout(muteHideT); muteHideT = setTimeout(() => r.classList.remove('open'), 4000); }
-$('muteV')?.addEventListener('click', e => { e.stopPropagation(); audio.muted = !audio.muted; muteVoicePaint(); if (matchMedia('(hover: none)').matches) muteVolShow(); track(audio.muted ? 'Memo Pad: Voice Muted' : 'Memo Pad: Voice Unmuted'); });
-$('muteVol')?.addEventListener('input', e => { e.stopPropagation(); const x = e.target as any, v: any = $('vVol'); if (v) { v.value = x.value; v.dispatchEvent(new Event('input')); } if (audio.muted && +x.value > 0) { audio.muted = false; muteVoicePaint(); } muteVolShow(); });
+$('muteV')?.addEventListener('click', e => { e.stopPropagation(); audio.muted = !audio.muted; try { BL?.voiceMute?.(audio.muted); } catch {} muteVoicePaint(); if (matchMedia('(hover: none)').matches) muteVolShow(); track(audio.muted ? 'Memo Pad: Voice Muted' : 'Memo Pad: Voice Unmuted'); });
+$('muteVol')?.addEventListener('input', e => { e.stopPropagation(); const x = e.target as any, v: any = $('vVol'); if (v) { v.value = x.value; v.dispatchEvent(new Event('input')); } if (audio.muted && +x.value > 0) { audio.muted = false; try { BL?.voiceMute?.(false); } catch {} muteVoicePaint(); } muteVolShow(); });
 $('muteVol')?.addEventListener('click', e => e.stopPropagation());
 $('muteVol')?.closest('.mwrap')?.addEventListener('pointerenter', () => { const mv: any = $('muteVol'), v: any = $('vVol'); if (mv && v) mv.value = v.value; });
 // a chapter is part of the voice: tapping one in the beat player brings the voice player back (the beat keeps playing underneath)
