@@ -39,7 +39,7 @@ export function FullScreenViews() {
           <button id="rNext" aria-label="Next affirmation">›</button>
         </div>
       </div>
-      <audio id="audio" preload="auto" playsInline />
+      <audio id="audio" preload="auto" playsInline crossOrigin="anonymous" />
     </>
   );
 }
