@@ -19,6 +19,8 @@ import { posOf, setPos, loadPositions, flushPositions, adoptLocal } from './posi
 import { initTrial, trialOn, trialOver, fadeAndPause, carryGuestData, TRIAL_MINUTES_DEFAULT } from './trial';
 import { initBeatLayer, MIX_NAME } from './beatlayer';
 import { hostedUrl } from './hosted';
+import { syncPlaylists, pushPlaylists, type Playlist, type Gone } from './playlists';
+import { roomyDropdown } from './dropdown';
 import { initTips } from './tips';
 import { realign } from './autosync';
 import { affirmMap, type AffMap } from './affirm';
@@ -146,6 +148,7 @@ async function start(u) {
   await refresh();
   syncListens(); syncTime(true);
   if (!u.guest) loadPositions(u.id).then(() => { try { adoptLocal(); if (cur && audio.paused && audio.currentTime < 1) resumeAt(cur); trialResumePlay(); } catch {} });
+  await syncPl(); if (user !== u) return;
   importSharedPlaylist();
   if (sessionStorage.getItem('mp.deep') && !openDeep()) { sessionStorage.removeItem('mp.deep'); toast('That memo is not shared with you, or it was removed.', true); }
   refreshStorage();
@@ -161,7 +164,7 @@ const listed = t => shown('old_tracks') || adminTools() || inLaunch(t);
 const launchOnly = () => !shown('old_tracks') && !adminTools();
 const launchOrder = (a, b) => launchTracks().indexOf(a.id) - launchTracks().indexOf(b.id);
 const firstListed = () => launchOnly() ? [...tracks].sort(launchOrder)[0] : tracks[0];
-function launchPl() { const items = tracks.filter(inLaunch).sort(launchOrder).map(t => ({ m: t.id, label: t.title })); return items.length ? { id: 'launch', name: LAUNCH_PLAYLIST_NAME, tags: [], items, builtin: true } : null; }
+function launchPl() { const items = tracks.filter(inLaunch).sort(launchOrder).map(t => ({ m: t.id, label: t.title })); return items.length ? { id: 'launch', name: LAUNCH_PLAYLIST_NAME, items, builtin: true } : null; }
 // what the switches change outside the page's own markup
 function launchUi() {
   if ($('mixTab')) $('mixTab').textContent = MIX_NAME;
@@ -322,6 +325,7 @@ async function refreshStorage() {
 $('drop').onclick = e => { if ((e.target as El).id !== 'chooseBtn') $('file').click(); };
 $('chooseBtn').onclick = $('browse').onclick = () => $('file').click();
 $('libSearchBtn').onclick = () => { const w = $('libSearch'); w.hidden = !w.hidden; if (!w.hidden) $('libq').focus(); else if ($('libq').value) { $('libq').value = ''; renderLib(); } };
+$('libSearchX').onclick = () => { $('libSearchBtn').click(); $('libSearchBtn').focus(); }; // clears and closes, like tapping the icon again
 // a document of affirmations (Word, PDF, text) goes to Create, where it becomes a voice track
 const isDoc = f => /\.(docx|pdf|rtf|txt|md|markdown|html?|pages|doc|odt)$/i.test(f.name) || /^(text\/|application\/(pdf|rtf|vnd\.openxml))/.test(f.type);
 $('file').onchange = async e => {
@@ -430,10 +434,10 @@ function allCats() {
 }
 function renderCats() {
   const C = $('cats'); C.innerHTML = '';
-  // Playlists first, then Favourites, All, Recently added and Loved; the theme tabs after them (switch "theme_tabs")
-  [PLS, FAVS, '', NEWEST, LOVED, ...allCats()].forEach(c => {
+  // All first, then Recently added, Playlists, Favourites and Loved; the theme tabs after them (switch "theme_tabs")
+  ['', NEWEST, PLS, FAVS, LOVED, ...allCats()].forEach(c => {
     if (c === FAVS) { const fb = document.createElement('button'); fb.className = 'favcat'; fb.textContent = '★ Favourites'; fb.onclick = () => openFavs(); C.appendChild(fb); return; }
-    const b = document.createElement('button'); if (![PLS, '', NEWEST, LOVED].includes(c)) b.dataset.ff = 'theme_tabs'; b.textContent = c === NEWEST ? '🆕 Recently added' : c === LOVED ? '♥ Loved' : c === PLS ? '▶ Playlists' : c || 'All'; b.className = (c === catFilter ? 'on' : '') + (c === LOVED ? ' lovedcat' : c === PLS ? ' plcat' : '');
+    const b = document.createElement('button'); if (![PLS, '', NEWEST, LOVED].includes(c)) b.dataset.ff = 'theme_tabs'; b.textContent = c === NEWEST ? '🆕 Recently added' : c === LOVED ? '♥ Loved' : c === PLS ? '▶ Playlists' : c || '♫ All'; b.className = (c === catFilter ? 'on' : '') + (c === LOVED ? ' lovedcat' : c === PLS ? ' plcat' : '');
     b.onclick = () => { catFilter = c; renderCats(); renderLib(); }; C.appendChild(b);
   });
 }
@@ -446,7 +450,6 @@ audio.addEventListener('play', () => { clearTimeout(foldT); foldT = window.setTi
 const IC = {
   heart: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 7.9 3.6 4.5 7 4.5c2.1 0 3.6 1.2 5 3 1.4-1.8 2.9-3 5-3 3.4 0 5.6 3.4 4.3 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg>',
   heartOn: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 7.9 3.6 4.5 7 4.5c2.1 0 3.6 1.2 5 3 1.4-1.8 2.9-3 5-3 3.4 0 5.6 3.4 4.3 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg>',
-  wave: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><rect x="3" y="10" width="2" height="4" rx="1"/><rect x="7" y="7" width="2" height="10" rx="1"/><rect x="11" y="4" width="2" height="16" rx="1"/><rect x="15" y="8" width="2" height="8" rx="1"/><rect x="19" y="10.5" width="2" height="3" rx="1"/></svg>',
   back: '<svg viewBox="0 0 52 52" width="30" height="30" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"><path d="M26 9a17 17 0 1 1-15.6 10.2"/><path d="M26 3v12l-8-6z" fill="currentColor" stroke="none"/><text x="26" y="33" font-size="15" font-weight="800" text-anchor="middle" fill="currentColor" stroke="none" font-family="Poppins">15</text></svg>',
   fwd: '<svg viewBox="0 0 52 52" width="30" height="30" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"><path d="M26 9a17 17 0 1 0 15.6 10.2"/><path d="M26 3v12l8-6z" fill="currentColor" stroke="none"/><text x="26" y="33" font-size="15" font-weight="800" text-anchor="middle" fill="currentColor" stroke="none" font-family="Poppins">15</text></svg>',
   play: '<svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg>',
@@ -461,18 +464,11 @@ function libMoreBtn(t, row) {
   return b;
 }
 function libMenu(t, row) {
-  const m = document.createElement('div'); m.className = 'vmenu'; const own = isOwn(t), hasTx = t.words.length > 0;
+  const m = document.createElement('div'); m.className = 'vmenu'; const own = isOwn(t);
   const items = [
     own && ['Rename', '✎', () => renameInList(t, row)],
-    own && !hasTx && ['Transcribe', '✍', () => { t._txFailed = false; enqueueTranscribe(t, false); }],
-    hasTx && ['Favourite this line', '☆', () => $('mainBtn').click()],
-    hasTx && ['Copy transcript', '⧉', () => copyText(t.words.map(w => w.text).join(' ').replace(/\s+([,.!?;:])/g, '$1'))],
-    ['Edit in the full player', '〰', () => closeLib()],
     ['Share', '↗', () => $('shareBtn').click()],
-    ['Add to a playlist', '+', () => openAddPl({ m: t.id, label: t.title })],
-    ['Open from a trigger', '⚡', () => openTrigPick(t)],
-    own && t.category === BEAT_CAT && ['It\'s a song: move to my library', '♫', () => toLibrary(t)],
-    own && t.category !== BEAT_CAT && ['Use as a beat', '♪', () => { setCatOf(t, BEAT_CAT, 'Moved to Your beats. It plays under the voice now.'); track('Memo Pad: Moved Memo to Beats', { memo_id: t.id }); }],
+    ['Add to playlist', '+', () => openAddPl({ m: t.id, label: t.title })],
     own && ['Delete', '🗑', () => deleteTrack(t), 'del'],
   ].filter(Boolean) as [string, string, () => void, string?][];
   items.forEach(([label, ic, run, cls]) => { const x = document.createElement('button'); x.type = 'button'; if (cls) x.className = cls; x.innerHTML = `<span>${label}</span><i>${ic}</i>`; x.onclick = e => { e.stopPropagation(); m.remove(); run(); }; m.appendChild(x); });
@@ -490,9 +486,8 @@ function renameInList(t, row) {
 function libRowPlayer(t) {
   const x = document.createElement('div'); x.className = 'vexp';
   x.innerHTML = `<div class="vbar"><i></i><b></b></div><div class="vtimes"><span class="vnow">0:00</span><span class="vrem">-${short(t.duration)}</span></div>
-    <div class="vctl"><button type="button" class="vb vwave" title="Open the full player" aria-label="Open the full player">${IC.wave}</button><span class="vmid"><button type="button" class="vb" data-a="back" aria-label="Back 15 seconds">${IC.back}</button><button type="button" class="vb vplay" data-a="play" aria-label="Play">${audio.paused ? IC.play : IC.pause}</button><button type="button" class="vb" data-a="fwd" aria-label="Forward 15 seconds">${IC.fwd}</button></span>${isOwn(t) ? `<button type="button" class="vb vbin" title="Delete" aria-label="Delete ${esc(t.title)}">${IC.bin}</button>` : '<span class="vb"></span>'}</div>`;
+    <div class="vctl"><span class="vb"></span><span class="vmid"><button type="button" class="vb" data-a="back" aria-label="Back 15 seconds">${IC.back}</button><button type="button" class="vb vplay" data-a="play" aria-label="Play">${audio.paused ? IC.play : IC.pause}</button><button type="button" class="vb" data-a="fwd" aria-label="Forward 15 seconds">${IC.fwd}</button></span>${isOwn(t) ? `<button type="button" class="vb vbin" title="Delete" aria-label="Delete ${esc(t.title)}">${IC.bin}</button>` : '<span class="vb"></span>'}</div>`;
   x.addEventListener('click', e => e.stopPropagation());
-  (x.querySelector('.vwave') as El).onclick = () => closeLib();
   (x.querySelector('[data-a=back]') as El).onclick = () => jump(-15);
   (x.querySelector('[data-a=fwd]') as El).onclick = () => jump(15);
   (x.querySelector('.vplay') as El).onclick = () => togglePlay();
@@ -538,21 +533,19 @@ function peekBox(t) {
   const D = t.duration || 0, saved = posOf(t.id);
   let st = saved >= 5 && saved < D - 10 ? saved : 0;
   x.innerHTML = `<div class="vbar"><i></i><b></b></div><div class="vtimes"><span class="vnow"></span><span class="vrem"></span></div>
-    <div class="vctl"><button type="button" class="vb vwave" title="Open in the full player" aria-label="Open in the full player">${IC.wave}</button><span class="vmid"><button type="button" class="vb" data-a="back" aria-label="Back 15 seconds">${IC.back}</button><button type="button" class="vb vplay" data-a="play" aria-label="Play ${esc(t.title)}">${IC.play}</button><button type="button" class="vb" data-a="fwd" aria-label="Forward 15 seconds">${IC.fwd}</button></span>${isOwn(t) ? `<button type="button" class="vb vbin" title="Delete" aria-label="Delete ${esc(t.title)}">${IC.bin}</button>` : '<span class="vb"></span>'}</div>`;
+    <div class="vctl"><span class="vb"></span><span class="vmid"><button type="button" class="vb" data-a="back" aria-label="Back 15 seconds">${IC.back}</button><button type="button" class="vb vplay" data-a="play" aria-label="Play ${esc(t.title)}">${IC.play}</button><button type="button" class="vb" data-a="fwd" aria-label="Forward 15 seconds">${IC.fwd}</button></span>${isOwn(t) ? `<button type="button" class="vb vbin" title="Delete" aria-label="Delete ${esc(t.title)}">${IC.bin}</button>` : '<span class="vb"></span>'}</div>`;
   const show = () => { const pc = (D ? clamp(st / D, 0, 1) * 100 : 0) + '%'; (x.querySelector('.vbar i') as El).style.width = pc; (x.querySelector('.vbar b') as El).style.left = pc; x.querySelector('.vnow').textContent = short(st); x.querySelector('.vrem').textContent = '-' + short(Math.max(0, D - st)); };
   show(); prepAudio(t);
   x.addEventListener('click', e => e.stopPropagation());
-  const go = open => {
+  const go = () => {
     clearTimeout(peekT); peek = null; stopPlaylist(); libFold = false; skipResume = true;
     if (t._readyUrl && Date.now() - (t._readyAt || Date.now()) > (SIGN_SECS - 600) * 1000) t._readyUrl = null; // links run out after a while
     const ready = !!t._readyUrl;
     const p = select(t); // with the audio ready, this swaps the track right now, inside your tap
     if (ready) playFrom(st); else p.then(() => { if (cur === t) playFrom(st); });
-    if (open) closeLib();
     renderLib();
   };
-  (x.querySelector('.vplay') as El).onclick = () => go(false);
-  (x.querySelector('.vwave') as El).onclick = () => go(true);
+  (x.querySelector('.vplay') as El).onclick = () => go();
   (x.querySelector('[data-a=back]') as El).onclick = () => { st = Math.max(0, st - 15); show(); };
   (x.querySelector('[data-a=fwd]') as El).onclick = () => { st = Math.min(Math.max(0, D - 1), st + 15); show(); };
   x.querySelector('.vbin')?.addEventListener('click', () => { peek = null; deleteTrack(t); });
@@ -613,11 +606,19 @@ function renderLib() {
   section(LAUNCH ? 'Tracks' : launchOnly() || user?.guest ? '' : 'Shared with you', shared);
   if (catFilter !== PLS && !selecting) renderFavs(L, q);
   if (!selecting && !(LAUNCH && catFilter !== PLS)) renderPlaylists(L, q);
-  if (catFilter === PLS && !playlists.length && !launchPl()) { L.insertAdjacentHTML('beforeend', '<div class="none">No playlists yet. Tap <b>＋ New playlist</b> above, name it, then upload several files straight into it.</div>'); return; }
+  if (catFilter === PLS && !playlists.length && !(LAUNCH && launchMine())) { L.insertAdjacentHTML('beforeend', '<div class="none">No playlists yet. Tap <b>＋ New playlist</b> above, name it, then upload several files straight into it.</div>'); return; }
   if (!mine.length && !shared.length && !L.querySelector('.pl, .fav')) L.innerHTML = `<div class="none">${catFilter === LOVED && !q ? 'No loved memos yet. Tap the ♡ next to a memo to add it here.' : tracks.length ? 'Nothing matches.' : 'No memos yet. Add your first one above.'}</div>`;
 }
 function showEmpty() { cur = null; $('emptycard').style.display = 'flex'; setSrc(null); $('clist').innerHTML = ''; drawOverview(); }
 function setSrc(u) { if (srcUrl && srcUrl.startsWith('blob:')) URL.revokeObjectURL(srcUrl); srcUrl = u; if (u) audio.src = u; else audio.removeAttribute('src'); }
+
+// under the logo: today's date and the time now, where the listener is (not when the track was added)
+function nowLine() {
+  const d = new Date(), s = `${d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })}   ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  if ($('sub').textContent !== s) $('sub').textContent = s;
+}
+nowLine(); setInterval(nowLine, 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) nowLine(); });
 
 async function select(t) {
   if (cur === t) return; savePos(true); recentSnap = { ...recentMap() }; cur = t; playCounted = null; playSecs = 0; audio.pause(); setSrc(null); stopRep();
@@ -625,7 +626,6 @@ async function select(t) {
   document.body.classList.toggle('readonly', !own);
   $('ttl').contentEditable = own ? 'true' : 'false';
   $('emptycard').style.display = 'none'; $('ttl').textContent = t.title; $('nowT').textContent = t.title; { const sub = launchSub(t.id); if (sub) { const sm = document.createElement('small'); sm.textContent = sub; $('nowT').appendChild(sm); } }
-  const d = new Date(t.added); $('sub').textContent = `${d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })}   ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   // the screen updates must never stop the audio from loading
   try {
     renderMeta();
@@ -633,7 +633,7 @@ async function select(t) {
     status(t._txMsg || ''); prog(null); renderLib(); renderChapters(); renderTranscript(); drawOverview(); updateMain();
   } catch (err) { reportErr(err); }
   try { await loadAudio(t); } catch (err) { console.error(err); if (cur === t) status('Could not load this audio (' + (err && err.message || err) + '). Close MemoPad and open it again.', true); }
-  // transcripts only start when you choose ⋯ → Transcribe (running them by themselves slowed everything down)
+  // transcripts only start when you tap Transcribe in the empty transcript (running them by themselves slowed everything down)
 }
 // cached copy first (works offline), otherwise a signed URL from the private bucket
 async function loadAudio(t) {
@@ -938,7 +938,7 @@ $('setBtn').onclick = e => { e.stopPropagation(); $('pop').classList.remove('ope
 function goToSpeed() {
   setTimeout(() => { const s = $('speed') as any, row = s?.closest('label'); if (!s || !row) return;
     row.scrollIntoView({ block: 'center', behavior: 'smooth' }); row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash');
-    try { s.focus({ preventScroll: true }); } catch {} }, 260);
+    try { ($('speedDd') || s).focus({ preventScroll: true }); } catch {} }, 260);
 }
 // the same two buttons sit at the bottom of the beat sheet: transcript closes the sheet and shows the words; the blue knobs close it
 $('bdTx').onclick = e => { e.stopPropagation(); $('beatClose').click(); setMode('tx'); };
@@ -1364,7 +1364,7 @@ function renderChapters() {
   cur.chapters.sort((a, b) => a.t - b.t);
   cur.chapters.forEach((c, k) => {
     const d = document.createElement('div'); d.className = 'chap'; d.style.setProperty('--c', CHAP_COLS[k % CHAP_COLS.length]); d.dataset.k = k;
-    d.innerHTML = `<div class="n">${k + 1}</div><div style="flex:1;min-width:0"><div class="t"></div><div class="tm">${short(c.t)}</div></div><button class="cfav${chFavIdx(cur.id, c.t) >= 0 ? ' on' : ''}" type="button" title="Favourite this chapter" aria-label="Favourite this chapter" aria-pressed="${chFavIdx(cur.id, c.t) >= 0}">${chFavIdx(cur.id, c.t) >= 0 ? '★' : '☆'}</button><button class="del add" title="Add to a playlist">+</button>${own ? '<button class="del" title="Delete">✕</button>' : ''}`;
+    d.innerHTML = `<div class="n">${k + 1}</div><div style="flex:1;min-width:0"><div class="t"></div><div class="tm"><span class="tmt">${esc(cur.title)}</span><span class="tms">${short(c.t)}</span></div></div><button class="cfav${chFavIdx(cur.id, c.t) >= 0 ? ' on' : ''}" type="button" title="Favourite this chapter" aria-label="Favourite this chapter" aria-pressed="${chFavIdx(cur.id, c.t) >= 0}">${chFavIdx(cur.id, c.t) >= 0 ? '★' : '☆'}</button><button class="del add" title="Add to a playlist">+</button>`;
     const tt = d.querySelector('.t'); tt.textContent = c.title;
     (d.querySelector('.cfav') as El).onclick = e => { e.stopPropagation(); const nx = cur.chapters[k + 1]; toggleChFav({ m: cur.id, t0: c.t, t1: nx ? nx.t : null, title: c.title }); };
     (d.querySelector('.add') as El).onclick = e => { e.stopPropagation(); const nx = cur.chapters[k + 1]; openAddPl({ m: cur.id, t0: c.t, t1: nx ? nx.t : null, label: `${cur.title} · ${c.title}` }); };
@@ -1373,7 +1373,6 @@ function renderChapters() {
       (tt as El).ondblclick = e => { e && e.stopPropagation && e.stopPropagation(); (tt as El).contentEditable = 'true'; (tt as El).focus(); document.getSelection().selectAllChildren(tt); };
       (tt as El).onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); (tt as El).blur(); } };
       (tt as El).onblur = () => { (tt as El).contentEditable = 'false'; c.title = tt.textContent.trim() || c.title; save(); renderTranscript(); renderLib(); };
-      (d.querySelector('.del:not(.add)') as El).onclick = e => { e.stopPropagation(); cur.chapters.splice(k, 1); if (!cur.chapters.length) cur.chapters.push({ t: 0, title: 'Start' }); save(); renderChapters(); renderTranscript(); drawOverview(); renderLib(); };
     }
     L.appendChild(d);
   });
@@ -1437,8 +1436,9 @@ function renderTranscript() {
     T.innerHTML = (txing === cur || txQueue.includes(cur))
       ? `<div class="empty">Transcribing in the background…<br>The words will appear here and light up as it plays.</div>`
       : isOwn(cur)
-      ? `<div class="empty">No transcript yet.<br>Tap <b>⋯</b> on the memo in your list and choose <b>Transcribe</b> to turn the audio into text that lights up as it plays.<br><br><span style="font-size:15px">Runs privately on your device. The first time it downloads a speech model.${lowPower && cur.duration > 600 ? '<br>Long tracks transcribe best on a computer. Or paste your written script in Settings.' : ''}</span></div>`
+      ? `<div class="empty">No transcript yet.<br>Turn the audio into text that lights up as it plays.<br><button type="button" class="txgo" id="txGo">Transcribe</button><br><span style="font-size:15px">Runs privately on your device. The first time it downloads a speech model.${lowPower && cur.duration > 600 ? '<br>Long tracks transcribe best on a computer. Or paste your written script in Settings.' : ''}</span></div>`
       : `<div class="empty">No transcript for this memo yet.</div>`;
+    if ($('txGo')) $('txGo').onclick = () => { cur._txFailed = false; enqueueTranscribe(cur, false); renderTranscript(); };
     return;
   }
   const chStarts = cur.chapters.map(c => c.t); let ci = 0, p = null; const hasLines = cur.words.some(w => w.p);
@@ -1576,7 +1576,7 @@ function transcribe(t, auto) {
     const pg = p => { if (here()) prog(p); };
     let fake = null;
     const finish = () => { clearInterval(fake); t._txMsg = ''; pg(null); resolve(); };
-    const fail = msg => { t._txFailed = true; finish(); if (here()) status('Transcription failed (' + msg + '). To try again, tap ⋯ on the memo in your list and choose Transcribe. The first run needs internet to download the speech model.', true); else toast(`Could not transcribe "${t.title}": ${msg}`, true); };
+    const fail = msg => { t._txFailed = true; finish(); if (here()) status('Transcription failed (' + msg + '). To try again, open the transcript and tap Transcribe. The first run needs internet to download the speech model.', true); else toast(`Could not transcribe "${t.title}": ${msg}`, true); };
     try {
       st('Preparing audio for the transcript…'); pg(3);
       // decode straight to 16 kHz mono: a fraction of the memory of full quality, so phones cope better
@@ -1831,29 +1831,45 @@ $('offBtn').onclick = async () => {
   updateOffBtn(); renderLib();
 };
 
-// ---------- playlists (kept on this device) ----------
-let playlists = [], pl = null, addItem = null, editPl = null;
+// ---------- playlists: your own, on this device and on your account (lib/playlists.ts) ----------
+let playlists: Playlist[] = [], plGone: Gone[] = [], pl = null, addItem = null, editPl = null;
 const plKey = () => 'mp.playlists.' + (user ? user.id : 'x');
-function loadPlaylists() { try { playlists = JSON.parse(localStorage.getItem(plKey())) || []; } catch { playlists = []; } }
-function savePlaylists() { localStorage.setItem(plKey(), JSON.stringify(playlists)); renderLib(); }
+const plGoneKey = () => 'mp.plgone.' + (user ? user.id : 'x');
+const plSig = (p: Playlist) => JSON.stringify([p.name, p.items]), plSaved = new Map<string, { sig: string; src?: string }>(); // as last saved, to see what changed
+const plNote = () => { plSaved.clear(); playlists.forEach(p => plSaved.set(p.id, { sig: plSig(p), src: p.src })); };
+const plStore = () => { localStorage.setItem(plKey(), JSON.stringify(playlists)); localStorage.setItem(plGoneKey(), JSON.stringify(plGone)); };
+function loadPlaylists() {
+  try { playlists = JSON.parse(localStorage.getItem(plKey())) || []; } catch { playlists = []; }
+  try { plGone = JSON.parse(localStorage.getItem(plGoneKey())) || []; } catch { plGone = []; }
+  plNote();
+}
+function savePlaylists() {
+  const at = Date.now(), changed = playlists.filter(p => plSaved.get(p.id)?.sig !== plSig(p)), ids = new Set(playlists.map(p => p.id));
+  const gone = [...plSaved].filter(([id]) => !ids.has(id)).map(([id, s]) => ({ id, src: s.src, at }));
+  changed.forEach(p => { p.at = at; }); plGone = [...plGone.filter(g => !ids.has(g.id)), ...gone];
+  plNote(); plStore(); pushPlaylists(changed, gone); renderLib();
+}
+async function syncPl() {
+  if (user.guest) return; // a guest's playlists move into the account when they sign up
+  const id = user.id, there = await syncPlaylists(id, playlists, plGone); if (!user || user.id !== id) return;
+  plNote(); plStore();
+  // The Six Pillars: everyone gets a copy that is theirs to rename, change or delete. Once: a deleted copy stays deleted.
+  const lp = there && LAUNCH && !launchCopy() && !launchGone() ? launchPl() : null;
+  if (lp) { playlists.unshift({ id: 'launch-copy', name: lp.name, items: lp.items, src: 'launch' }); savePlaylists(); } else renderLib();
+}
+const launchCopy = () => playlists.find(p => p.src === 'launch'), launchGone = () => plGone.some(g => g.src === 'launch');
+// what plays as The Six Pillars: your copy, the site's own until you have one, nothing once you deleted it
+const launchMine = () => launchCopy() || (launchGone() ? null : launchPl());
 const itemLen = it => { const t = tracks.find(x => x.id === it.m); if (!t) return 0; return (it.t1 ?? t.duration) - (it.t0 || 0); };
-let plTag = '';
-const plTags = () => [...new Set(playlists.flatMap(p => p.tags || []))].sort((a, b) => a.localeCompare(b));
 function renderPlaylists(L, q) {
-  const tags = plTags(); if (plTag && !tags.includes(plTag)) plTag = '';
-  const lp = LAUNCH ? launchPl() : null;
-  const list = [...(lp ? [lp] : []), ...playlists].filter(p => (!q || norm(p.name + ' ' + (p.tags || []).join(' ')).includes(q)) && (!plTag || (p.tags || []).includes(plTag))); if (!list.length && q) return;
+  const lp = LAUNCH ? launchMine() : null;
+  const list = [...(lp ? [lp] : []), ...playlists.filter(p => p !== lp)].filter(p => !q || norm(p.name).includes(q)); if (!list.length && q) return;
   const h = document.createElement('h4'); h.className = 'plh'; h.innerHTML = 'Playlists <button type="button" class="plnew">＋ New playlist</button>'; L.appendChild(h);
   (h.querySelector('.plnew') as El).onclick = e => { e.stopPropagation(); openAddPl(null); };
-  if (tags.length && catFilter === PLS) {
-    const r = document.createElement('div'); r.className = 'pltagrow';
-    ['', ...tags].forEach(t => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t ? '#' + t : 'All tags'; if (t === plTag) b.className = 'on'; b.onclick = e => { e.stopPropagation(); plTag = t; renderLib(); }; r.appendChild(b); });
-    L.appendChild(r);
-  }
   list.forEach(p => {
     const d = document.createElement('div'); d.className = 'item pl' + (pl && pl.p === p ? ' playing' : '');
-    const len = p.items.reduce((a, it) => a + itemLen(it), 0);
-    d.innerHTML = `<span class="dot"></span><div style="min-width:0;flex:1"><div class="nm">${esc(p.name)}</div><div class="mt"><span>${p.items.length} item${p.items.length === 1 ? '' : 's'}</span><span>· ${short(len)}</span>${(p.tags || []).map(t => `<span class="pltag">#${esc(t)}</span>`).join('')}</div></div><div class="placts"><button class="idel iup" title="Upload files into it" aria-label="Upload files into ${esc(p.name)}">⬆</button><button class="idel iplay" title="Play" aria-label="Play ${esc(p.name)}">▶</button></div>`;
+    const len = (p.items as any[]).reduce((a, it) => a + itemLen(it), 0);
+    d.innerHTML = `<span class="dot"></span><div style="min-width:0;flex:1"><div class="nm">${esc(p.name)}</div><div class="mt"><span>${p.items.length} item${p.items.length === 1 ? '' : 's'}</span><span>· ${short(len)}</span></div></div><div class="placts"><button class="idel iup" title="Upload files into it" aria-label="Upload files into ${esc(p.name)}">⬆</button><button class="idel iplay" title="Play" aria-label="Play ${esc(p.name)}">▶</button></div>`;
     d.onclick = () => { if (p.builtin) { startPlaylist(p, 0); closeLib(); } else openEditPl(p); };
     (d.querySelector('.iplay') as El).onclick = e => { e.stopPropagation(); startPlaylist(p, 0); closeLib(); };
     (d.querySelector('.iup') as El).onclick = e => { e.stopPropagation(); editPl = p; $('plFile').click(); };
@@ -1862,16 +1878,20 @@ function renderPlaylists(L, q) {
     L.appendChild(d);
   });
 }
-// item null = just make a new playlist, then open it so files can go straight in
+// Making a playlist is three steps: 1 name it (plDlg) · 2 tick affirmations · 3 check it, then play or share it (both plEdit).
+// making = the playlist going through those steps, once it has a name. Opening a playlist later skips the steps.
+// item null = make a new playlist
+let making = null;
 function openAddPl(item) {
+  making = null; $('plStep').hidden = !!item; $('plNewGo').textContent = 'Create';
   addItem = item; $('plHead').textContent = Array.isArray(item) ? `Add ${item.length} to a playlist` : item ? 'Add to a playlist' : 'New playlist'; const L = $('plList'); L.innerHTML = '';
-  if (!item) { L.innerHTML = '<div class="none">Name it, then upload files straight into it.</div>'; $('plNew').value = ''; $('plDlg').classList.add('open'); setTimeout(() => $('plNew').focus(), 50); return; }
+  if (!item) { L.innerHTML = '<div class="none">Name it, then choose what goes in it.</div>'; $('plNew').value = ''; $('plDlg').classList.add('open'); setTimeout(() => $('plNew').focus(), 50); return; }
   if (!playlists.length) L.innerHTML = '<div class="none">No playlists yet. Name one below.</div>';
   playlists.forEach(p => { const b = document.createElement('button'); b.type = 'button'; b.className = 'plpick'; b.textContent = `${p.name}  ·  ${p.items.length}`; b.onclick = () => addTo(p); L.appendChild(b); });
   $('plNew').value = ''; $('plDlg').classList.add('open');
 }
 function addTo(p) {
-  $('plDlg').classList.remove('open'); if (!addItem) { savePlaylists(); openLib(); return openEditPl(p); }
+  $('plDlg').classList.remove('open'); if (!addItem) { savePlaylists(); openLib(); making = p; return openPick(p); }
   const add = [].concat(addItem); add.forEach(it => p.items.push({ ...it })); savePlaylists();
   toast(add.length > 1 ? `Added ${add.length} to "${p.name}".` : `Added to "${p.name}".`);
   if (add.length > 1) { selecting = false; sel.clear(); selPaint(); renderLib(); }
@@ -1890,13 +1910,40 @@ $('selStart').onclick = () => selToggle(!selecting);
 $('selX').onclick = () => selToggle(false);
 $('selAll').onclick = () => { const L = selList(); if (sel.size === L.length) sel.clear(); else L.forEach(t => sel.add(t.id)); selPaint(); renderLib(); };
 $('selAdd').onclick = () => { const items = tracks.filter(t => sel.has(t.id)).map(t => ({ m: t.id, label: t.title })); if (items.length) openAddPl(items); };
-$('plNewGo').onclick = () => { const n = ($('plNew').value as any).trim(); if (!n) { $('plNew').focus(); return; } const p = { id: crypto.randomUUID(), name: n, tags: plTag ? [plTag] : [], items: [] }; playlists.push(p); addTo(p); };
+$('plNewGo').onclick = () => { const n = ($('plNew').value as any).trim(); if (!n) { $('plNew').focus(); return; }
+  if (making) { making.name = n; savePlaylists(); $('plDlg').classList.remove('open'); openPick(making); return; } // came Back to change the name
+  const p = { id: crypto.randomUUID(), name: n, items: [] }; playlists.push(p); addTo(p); };
 $('plNew').addEventListener('keydown', e => { if (e.key === 'Enter') $('plNewGo').click(); });
 $('plClose').onclick = () => $('plDlg').classList.remove('open');
+// the step label and which buttons show: Back/Next while ticking, Back/Done under Delete/Share/Play on the last step
+function peSteps(step) {
+  $('peStep').hidden = !step; $('peStep').textContent = step ? `Step ${step} of 3` : '';
+  $('peNav').hidden = !step; $('peActs').hidden = step === 2; $('peNext').textContent = step === 3 ? 'DONE' : 'NEXT'; $('pePick').hidden = step === 2;
+}
+$('peBack').onclick = () => {
+  const p = making; if (!p) return; keepName();
+  if (!picking) return openPick(p);
+  tickedInto(p); $('plEdit').classList.remove('open');
+  $('plHead').textContent = 'New playlist'; $('plStep').hidden = false; $('plList').innerHTML = ''; $('plNew').value = p.name; $('plNewGo').textContent = 'Next';
+  $('plDlg').classList.add('open'); setTimeout(() => $('plNew').focus(), 50);
+};
+$('peNext').onclick = () => { keepName(); if (picking) { tickedInto(making); openEditPl(making); } else closePe(); };
+const keepName = () => $('peName').dispatchEvent(new Event('change'));
+function closePe() { if (making && picking) tickedInto(making); keepName(); making = null; picking = false; $('plEdit').classList.remove('open'); }
+// step 2: what is ticked is what the playlist holds. Clips and anything not in the list stay as they are.
+function tickedInto(p) {
+  const boxes = [...$('peList').querySelectorAll('input[type=checkbox]')] as HTMLInputElement[], on = new Set(boxes.filter(b => b.checked).map(b => b.value)), off = new Set(boxes.filter(b => !b.checked).map(b => b.value));
+  const whole = it => !it.t0 && it.t1 == null;
+  p.items = p.items.filter(it => !(whole(it) && off.has(it.m)));
+  on.forEach(id => { if (p.items.some(it => whole(it) && it.m === id)) return; const t = tracks.find(x => x.id === id); if (t) p.items.push({ m: t.id, label: t.title }); });
+  savePlaylists();
+}
+function openPick(p) { openEditPl(p); picking = false; $('pePick').click(); peSteps(2); }
 function openEditPl(p) {
-  editPl = p; $('peName').value = p.name; renderPeTags(); const L = $('peList'); L.innerHTML = '';
-  picking = false; $('pePick').textContent = '＋ Add my memos'; $('peUp').hidden = false;
-  if (!p.items.length) L.innerHTML = '<div class="none">Empty. Upload several files straight into it, or add memos you already have.</div>';
+  if (making !== p) making = null;
+  editPl = p; $('peName').value = p.name; peSteps(making ? 3 : 0); const L = $('peList'); L.innerHTML = '';
+  picking = false; $('pePick').textContent = '＋ Add my affirmations'; $('peUp').hidden = false;
+  if (!p.items.length) L.innerHTML = '<div class="none">Empty. Add affirmations to it below.</div>';
   p.items.forEach((it, i) => {
     const r = document.createElement('div'); r.className = 'perow';
     r.innerHTML = `<span class="pn">${i + 1}</span><span class="pt"></span><span class="pm">${short(itemLen(it))}</span><button type="button" title="Move up" ${i ? '' : 'disabled'}>↑</button><button type="button" title="Remove">✕</button>`;
@@ -1911,15 +1958,6 @@ function openEditPl(p) {
 // rename: saved as you leave the box (or press Enter); an empty name keeps the old one
 $('peName').addEventListener('change', () => { const n = ($('peName').value as any).trim().slice(0, 40); if (!editPl) return; if (!n) { $('peName').value = editPl.name; return; } if (n !== editPl.name) { editPl.name = n; savePlaylists(); updatePlNow(); toast('Renamed ✓'); } });
 $('peName').addEventListener('keydown', e => { if (e.key === 'Enter') $('peName').blur(); });
-// tags: small labels like "morning" or "sleep"; the Playlists chip can filter by them
-function renderPeTags() {
-  const p = editPl, W = $('peTags'); if (!p) return; p.tags = p.tags || [];
-  W.innerHTML = p.tags.map((t, i) => `<span class="pltag">#${esc(t)}<button type="button" data-i="${i}" aria-label="Remove tag ${esc(t)}">✕</button></span>`).join('') + '<input id="peTag" list="peTagList" placeholder="＋ tag" maxlength="20" aria-label="Add a tag"><datalist id="peTagList">' + plTags().filter(t => !p.tags.includes(t)).map(t => `<option value="${esc(t)}">`).join('') + '</datalist>';
-  W.querySelectorAll('button').forEach(b => b.onclick = () => { p.tags.splice(+b.dataset.i, 1); savePlaylists(); renderPeTags(); });
-  const inp = $('peTag'), add = () => { const t = (inp.value as any).trim().replace(/^#+/, '').toLowerCase().slice(0, 20); if (!t) return; if (!p.tags.includes(t)) { p.tags.push(t); savePlaylists(); } renderPeTags(); $('peTag').focus(); };
-  inp.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(); } });
-  inp.addEventListener('change', add);
-}
 $('peUp').onclick = () => $('plFile').click();
 $('plFile').onchange = e => { const files = [...(e.target as El).files]; (e.target as El).value = ''; if (!files.length || !editPl) return; $('peName').dispatchEvent(new Event('change')); $('plEdit').classList.remove('open'); toast(`Uploading ${files.length} file${files.length === 1 ? '' : 's'} into "${editPl.name}"…`); queueFiles(files, editPl.id); };
 // tick several memos you already have and add them in one go
@@ -1929,14 +1967,15 @@ $('pePick').onclick = () => {
   if (picking) { const ids = [...L.querySelectorAll('input:checked')].map(x => (x as El).value); ids.forEach(id => { const t = tracks.find(x => x.id === id); if (t) p.items.push({ m: t.id, label: t.title }); }); savePlaylists(); openEditPl(p); if (ids.length) toast(`Added ${ids.length} to "${p.name}".`); return; }
   picking = true; $('peUp').hidden = true; $('pePick').textContent = 'Add the ticked ones';
   const have = new Set(p.items.map(it => it.m)), mine = tracks.filter(t => listed(t) && t.category !== BEAT_CAT);
-  L.innerHTML = mine.length ? '' : '<div class="none">No memos yet. Upload files instead.</div>';
-  mine.forEach(t => { const r = document.createElement('label'); r.className = 'perow pick'; r.innerHTML = `<input type="checkbox" value="${t.id}"><span class="pt"></span><span class="pm">${have.has(t.id) ? 'in it' : short(t.duration)}</span>`; r.querySelector('.pt').textContent = t.title; L.appendChild(r); });
+  L.innerHTML = mine.length ? '' : '<div class="none">No affirmations yet.</div>';
+  mine.forEach(t => { const r = document.createElement('label'); r.className = 'perow pick'; r.innerHTML = `<input type="checkbox" value="${t.id}"${making && p.items.some(it => it.m === t.id && !it.t0 && it.t1 == null) ? ' checked' : ''}><span class="pt"></span><span class="pm">${have.has(t.id) ? 'in it' : short(t.duration)}</span>`; r.querySelector('.pt').textContent = t.title; L.appendChild(r); });
 };
-$('pePlay').onclick = () => { $('plEdit').classList.remove('open'); if (editPl.items.length) { startPlaylist(editPl, 0); closeLib(); } };
-$('peDel').onclick = () => { if (!confirm(`Delete the playlist "${editPl.name}"? Your memos stay.`)) return; if (pl && pl.p === editPl) stopPlaylist(); playlists = playlists.filter(p => p !== editPl); savePlaylists(); $('plEdit').classList.remove('open'); };
-$('peClose').onclick = () => { $('peName').dispatchEvent(new Event('change')); $('plEdit').classList.remove('open'); };
-['plDlg', 'plEdit'].forEach(id => $(id).addEventListener('click', e => { if ((e.target as El).id === id) $(id).classList.remove('open'); }));
-audio.addEventListener('play', () => { if (!pl && launchOnly() && inLaunch(cur)) { const p = launchPl(); if (p) { pl = { p, i: p.items.findIndex(it => it.m === cur.id) }; updatePlNow(); } } });
+$('pePlay').onclick = () => { closePe(); if (editPl.items.length) { startPlaylist(editPl, 0); closeLib(); } };
+$('peDel').onclick = () => { if (!confirm(`Delete the playlist "${editPl.name}"? Your memos stay.`)) return; if (pl && pl.p === editPl) stopPlaylist(); playlists = playlists.filter(p => p !== editPl); making = null; savePlaylists(); $('plEdit').classList.remove('open'); };
+$('peClose').onclick = closePe;
+$('plDlg').addEventListener('click', e => { if ((e.target as El).id === 'plDlg') $('plDlg').classList.remove('open'); });
+$('plEdit').addEventListener('click', e => { if ((e.target as El).id === 'plEdit') closePe(); });
+audio.addEventListener('play', () => { if (!pl && launchOnly() && inLaunch(cur)) { const p = launchMine(), i = p ? p.items.findIndex(it => it.m === cur.id) : -1; if (i >= 0) { pl = { p, i }; updatePlNow(); } } });
 async function startPlaylist(p, i) { track('Memo Pad: Started Playlist', { item_count: p.items.length }); pl = { p, i }; audio.loop = false; await playItem(); }
 function stopPlaylist() { if (!pl) return; pl = null; audio.loop = localStorage.getItem('mp.loop') === '1'; updatePlNow(); renderLib(); }
 async function playItem() {
@@ -2068,6 +2107,7 @@ segClick('gapSeg', v => { each.gap(v); localStorage.setItem('mp.gap', v); });
 });
 function tapPaint() { ['eachSeg', 'gapSeg'].forEach(id => { const v = ($(id) as HTMLSelectElement).value; document.querySelectorAll(`#${id}Tap button`).forEach(b => { const on = (b as El).dataset.v === v; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }); }); }
 tapPaint();
+['speed', 'sleep'].forEach(id => roomyDropdown($(id)));
 $('loopTrack').onchange = () => { audio.loop = $('loopTrack').checked; localStorage.setItem('mp.loop', audio.loop ? '1' : '0'); showOpts(); };
 
 // ---------- repeat one affirmation 3, 5 or 10 times ----------
@@ -2459,6 +2499,7 @@ $('trgClose').onclick = () => $('trgDlg').classList.remove('open');
 $('trgDlg').addEventListener('click', e => { if ((e.target as El).id === 'trgDlg') $('trgDlg').classList.remove('open'); });
 
 // ---------- share a playlist by link ----------
+// The link carries the playlist as it is at that moment. Whoever opens it gets their own copy: later changes on either side stay there.
 const b64e = o => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const b64d = s => JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/')))));
 $('peShare').onclick = () => {
@@ -4647,7 +4688,7 @@ addEventListener('keydown', e => {
   if (e.key !== 'Escape' || e.defaultPrevented) return;
   if (!$('blackout').hidden || !$('reader').hidden) return; // those close themselves
   const dlg = [...document.querySelectorAll('.cv.open')].pop();
-  if (dlg) { dlg.classList.remove('open'); return; }
+  if (dlg) { if (dlg.id === 'plEdit') closePe(); else dlg.classList.remove('open'); return; }
   if ($('pop').classList.contains('open')) { $('pop').classList.remove('open'); return; }
   if (!$('repbar').hidden) { stopRep(); return; }
   if (document.body.classList.contains('libopen')) { closeLib(); return; }

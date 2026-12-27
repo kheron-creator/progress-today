@@ -33,6 +33,7 @@ export function trackWriting(kind: string, on_date: string, via: PadVia) {
 const CLICKS: Record<string, string> = {
   // ---------- home: library ----------
   libSearchBtn: 'Search Library Button',
+  libSearchX: 'Close Library Search Button',
   favBtn: 'Favourites Button',
   chooseBtn: 'Add Audio Button',
   browse: 'Choose Audio Button',

@@ -20,7 +20,7 @@ export const TIPS = [
   { id: 'pad', t: 'Your Pad', d: 'The Pad tab is a quick Mind Sweep: jot a task, tick it off, or tap the calendar icon to move it to a later day.', el: '#vizSw [data-v="pad"]', go: () => view('pad') },
   { id: 'full', t: 'Full-screen read-along', d: 'The corner button makes the words full screen, great for reading along on a laptop or TV.', el: '#vizFs' },
   { id: 'chapters', t: 'Chapters', d: 'Chapters let you jump around long tracks. Use ＋ Add chapter here, and double tap a name to rename it.', el: '#addch' },
-  { id: 'search', t: 'Find anything fast', d: 'The magnifying glass searches your tracks, playlists and tags.', el: '#libSearchBtn', go: lib },
+  { id: 'search', t: 'Find anything fast', d: 'The magnifying glass searches your tracks and playlists.', el: '#libSearchBtn', go: lib },
   { id: 'reader', t: 'Reader: paste words, hear them', d: 'Reader reads any text aloud. Paste your own affirmations or tap Write for me, then 💾 Save as MP3 to keep it.', el: '#readerLink', go: lib },
   { id: 'play', t: 'Play over YouTube', d: 'Play mixes your affirmations with a MemoPad beat or a YouTube video, each with its own volume. You can also save it as a video.', el: '#playLink', go: lib },
   { id: 'share', t: 'Share a track', d: 'The share button sends a link to a track or a chapter. Switch on Public link if the person has no MemoPad account.', el: '#shareBtn' },
@@ -169,7 +169,7 @@ function startHints() {
   let libs = 0;
   new MutationObserver(() => {
     if (!document.body.classList.contains('libopen')) return; libs++;
-    setTimeout(() => { if (!hint('playlists', 'Group tracks into playlists here. Name, tag and upload into them.', '.cats .plcat', 'playlists') && libs > 1) hint('search', 'Search your tracks, playlists and tags.', '#libSearchBtn', 'search'); }, 700);
+    setTimeout(() => { if (!hint('playlists', 'Group tracks into playlists here. Name them and fill them.', '.cats .plcat', 'playlists') && libs > 1) hint('search', 'Search your tracks and playlists.', '#libSearchBtn', 'search'); }, 700);
   }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   // view tabs
   $('vizSw')?.addEventListener('click', e => {
