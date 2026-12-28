@@ -36,6 +36,7 @@ export const FLAGS: FlagDef[] = [
   { key: 'view_captions', name: 'Captions view (the words, read along)', where: 'Centre', launch: 'on' },
   { key: 'lofi', name: 'Lofi scenes', where: 'Centre', launch: 'off', staging: 'off' },
   { key: 'transcript_btn', name: 'Transcript button', where: 'Centre, bottom left', launch: 'off' },
+  { key: 'lanes', name: 'Voice and beat lanes (X3-2): two players under the main one, each with play, a waveform to drag and its own volume, plus Play both', where: 'Player', launch: 'on' },
   { key: 'beat_chip', name: '"Add a beat" button under the player', where: 'Player', launch: 'on' },
   { key: 'old_tracks', name: 'All shared tracks (off: only the launch playlist)', where: 'Library', launch: 'off' },
   { key: 'youtube', name: 'YouTube beats, search and links', where: 'Beat panel', launch: 'off' },
@@ -123,6 +124,7 @@ export function applyFlags() {
   R.classList.toggle('launch', LAUNCH);
   R.classList.toggle('ffadmin', adminTools());
   FLAGS.forEach(f => R.classList.toggle('ffno-' + f.key, flag(f.key) === 'off'));
+  try { window.dispatchEvent(new Event('mp:flags')); } catch {}
 }
 applyFlags();
 

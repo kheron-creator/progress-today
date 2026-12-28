@@ -158,7 +158,9 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   }
 
   audio.addEventListener('play', () => { if (voiceRouted && ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); if (curBeat) start(); });
-  audio.addEventListener('pause', () => { if (!audio._gap) stop(0.6); });
+  // X3-2 lanes (Kheron 28 Dec): the voice and the beat are two separate players, so pausing the voice leaves the beat playing
+  let independent = false;
+  audio.addEventListener('pause', () => { if (!audio._gap && !independent) stop(0.6); });
   audio.addEventListener('ended', () => stop(1.5));
   audio.addEventListener('loadstart', () => { setTimeout(syncToVoice, 0); });
 
@@ -464,10 +466,10 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   $('ybLoad').onclick = () => { const u = (($('ybUrl') as El).value as any).trim(); if (!parseYt(u)) { toast('Paste a YouTube link, like youtube.com/watch?v=…', true); return; } choose('yt:' + u); };
   $('ybStop').onclick = () => choose(null);
   const openSheet = () => { graph(); render(); $('beatDlg').classList.add('open'); };
-  $('beatBtn').onclick = () => { if (simple()) { setBeatMode(!bm); return; } openSheet(); };
+  $('beatBtn').onclick = () => { if (simple()) { if (independent) { if (bm) setBeatMode(false); window.dispatchEvent(new CustomEvent('mp:beatmode')); return; } setBeatMode(!bm); return; } openSheet(); };
   if ($('beatDone')) $('beatDone').onclick = () => $('beatClose').click();
   $('beatClose').onclick = () => { $('beatDlg').classList.remove('open'); tidying = moving = false; if (editing) { const p = myPl(editing), n = ($('bplName') as El)?.value.trim(); if (p && n) p.name = n.slice(0, 40); editing = null; store(st); if (p) track('Memo Pad: Edited Beat Playlist', { beat_count: p.ids.length }); } };
-  $('beatDlg').addEventListener('click', e => { if ((e.target as El).id === 'beatDlg') { $('beatDlg').classList.remove('open'); tidying = moving = false; if (editing) { editing = null; store(st); } } if (onSheetClick(e)) return; const b = (e.target as El).closest('[data-beat]'); if (b) { if ((b as El).dataset.name) { st.ytNames = { ...(st.ytNames || {}), [(b as El).dataset.beat.slice(3)]: (b as El).dataset.name.slice(0, 60) }; store(st); } if (tidying) return removeBeat((b as El).dataset.beat); if (moving) return moveBeat((b as El).dataset.beat); if (editing && !(b as El).dataset.beat.startsWith('yt:')) return togglePl((b as El).dataset.beat); if ((b as El).dataset.beat && (b as El).dataset.beat !== curBeat?.id) waitOn((b as El).dataset.beat); choose((b as El).dataset.beat || null); logBeat((b as El).dataset.beat); if (simple() && (b as El).dataset.beat && audio.paused) { if (bm) setTimeout(() => { if (el.paused) playAlone(); bmPaint(); }, 300); else playVoice(); } } }); // beat player: a new beat plays on its own and the paused voice stays where it was (Kheron 27 Dec)
+  $('beatDlg').addEventListener('click', e => { if ((e.target as El).id === 'beatDlg') { $('beatDlg').classList.remove('open'); tidying = moving = false; if (editing) { editing = null; store(st); } } if (onSheetClick(e)) return; const b = (e.target as El).closest('[data-beat]'); if (b) { if ((b as El).dataset.name) { st.ytNames = { ...(st.ytNames || {}), [(b as El).dataset.beat.slice(3)]: (b as El).dataset.name.slice(0, 60) }; store(st); } if (tidying) return removeBeat((b as El).dataset.beat); if (moving) return moveBeat((b as El).dataset.beat); if (editing && !(b as El).dataset.beat.startsWith('yt:')) return togglePl((b as El).dataset.beat); if ((b as El).dataset.beat && (b as El).dataset.beat !== curBeat?.id) waitOn((b as El).dataset.beat); choose((b as El).dataset.beat || null); logBeat((b as El).dataset.beat); if (simple() && (b as El).dataset.beat && audio.paused) { if (bm || independent) setTimeout(() => { if (el.paused || held) playAlone(); bmPaint(); }, 300); else playVoice(); } } }); // beat player: a new beat plays on its own and the paused voice stays where it was (Kheron 27 Dec)
   $('beatVol').oninput = e => { setVol(+(e.target as El).value / 100); $('beatVolTxt').textContent = (e.target as El).value + '%'; };
   unhid(); el.loop = loopOne(); label();
   // ---------- drag ⠿ to reorder the beats in a genre (mouse, touch and pen; arrow keys too). Only the handle grabs, so the list still scrolls. ----------
@@ -515,5 +517,19 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   function voiceVol(v: number) { vVol = Math.max(0, Math.min(1, v)); if (vVol < 1 || voiceRouted) routeVoice(); if (vg) vg.gain.value = voiceOff || vMuted ? 0 : vVol; }
   // the voice player's mute (Kheron 27 Dec: didn't work on iPhone). Once the voice runs through Web Audio (volume below 100%), iPhone Safari ignores audio.muted, so the gain is set to 0 as well
   function voiceMute(m: boolean) { vMuted = m; if (vg) vg.gain.value = voiceOff || vMuted ? 0 : vVol; }
-  return { refresh: syncToVoice, label, groups, pick, beatId: () => curBeat?.id || '', render, voiceVol, voiceMute, openSheet, beatMode: () => bm };
+  // what the X3-2 voice and beat lanes need (lib/lanes.ts): the beat as its own player
+  const beat = {
+    el,
+    has: () => !!curBeat && !isYt(curBeat),
+    title: () => (curBeat ? curBeat.title : ''),
+    group: () => (simple() ? simpleOf(curBeat?.id)?.name || '' : curBeat?.genre || ''),
+    url: () => (el.src as string) || '',
+    playing: () => !el.paused && !held,
+    play: () => { if (!curBeat) return; playAlone(); },
+    pause: () => { held = true; fade(0, 0.3); setTimeout(() => { if (held) el.pause(); }, 320); },
+    vol: () => st.vol,
+    setVol: (v: number) => { v = Math.max(0, Math.min(1, v)); if (bMuted && v > 0) { bMuted = false; el.muted = false; } setVol(v); const bv = $('beatVol') as any; if (bv && $('beatVolLbl')?.textContent !== 'Voice') { bv.value = String(Math.round(v * 100)); const tx = $('beatVolTxt'); if (tx) tx.textContent = Math.round(v * 100) + '%'; } },
+    setIndependent: (on: boolean) => { independent = on; if (on && bm) setBeatMode(false); },
+  };
+  return { refresh: syncToVoice, label, groups, pick, beatId: () => curBeat?.id || '', render, voiceVol, voiceMute, openSheet, beatMode: () => bm, beat };
 }

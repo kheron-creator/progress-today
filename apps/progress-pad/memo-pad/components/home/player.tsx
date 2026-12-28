@@ -201,6 +201,7 @@ export function Player() {
       </div>
       <div className="chapnow" id="chapnow" />
       <div className="plnow" id="plnow" hidden />
+      <div className="lanes" id="lanes" data-ff="lanes" hidden />
       <button type="button" className="besthint" id="bestHint" hidden />
       <div className="vbsw" id="vbSwitch" hidden role="tablist" aria-label="Buttons move">
         <button type="button" id="vbVoice" className="on" role="tab">🎙 Voice</button>
