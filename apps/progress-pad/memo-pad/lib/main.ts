@@ -18,6 +18,7 @@ import { pushDays, otherDays } from './listentime';
 import { posOf, setPos, loadPositions, flushPositions, adoptLocal } from './positions';
 import { initTrial, trialOn, trialOver, fadeAndPause, carryGuestData, TRIAL_MINUTES_DEFAULT } from './trial';
 import { initBeatLayer, MIX_NAME } from './beatlayer';
+import { initLanes } from './lanes';
 import { hostedUrl } from './hosted';
 import { syncPlaylists, pushPlaylists, type Playlist, type Gone } from './playlists';
 import { roomyDropdown } from './dropdown';
@@ -4761,6 +4762,10 @@ setReaderLight(!!localStorage.getItem('mp.readerLight'));
 /* ---------- beat under the voice (see beatlayer.js) ---------- */
 BL = initBeatLayer({ audio, getTracks: () => launchOnly() ? tracks.filter(listed).sort(launchOrder) : tracks.filter(listed), getCur: () => cur, toast, esc, pickVoice: id => pickVoice(id), onChange: () => chPanel(), onSaved: () => refresh(), onDelete: t => deleteTrack(t), onToLibrary: async t => toLibrary(t), playVoice: () => { if (cur && audio.src && audio.paused) audio.play().catch(() => {}); },
   signedUrl: async t => { const { data, error } = await signAudio(t, SIGN_SECS); if (error) throw error; return data.signedUrl; } });
+// X3-2 voice and beat lanes under the main player (Kheron 28 Dec 2026, switch "lanes")
+const LANES = initLanes({ audio, getCur: () => cur, togglePlay, beat: BL.beat, bps: BPS, track: e => track(e as 'Memo Pad: Lanes Play Both') });
+audio.addEventListener('loadstart', () => setTimeout(() => LANES.refresh(), 0));
+addEventListener('mp:flags', () => LANES.refresh());
 
 // ---------- pop out the Progress Pad Mind Sweep as a small floating window ----------
 $('sweepPop').addEventListener('click', () => { popOutSweep(); });

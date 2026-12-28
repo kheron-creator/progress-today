@@ -193,6 +193,15 @@ export type EventCatalog = {
   "Memo Pad: Refreshed Captions": { track_id: string };
   /** Captions were lined up again with the voice on this device (average line offset before and after, seconds). */
   "Memo Pad: Captions Re-Synced": { before_s: number; after_s: number };
+  /** X3-2 voice and beat lanes under the main player (switch "lanes"). */
+  "Memo Pad: Lanes Play Both": None;
+  "Memo Pad: Lanes Pause Both": None;
+  "Memo Pad: Lanes Beat Hidden": None;
+  "Memo Pad: Lanes Beat Shown": None;
+  "Memo Pad: Lanes Voice Seek": None;
+  "Memo Pad: Lanes Beat Seek": None;
+  "Memo Pad: Lanes Voice Volume": None;
+  "Memo Pad: Lanes Beat Volume": None;
 } & {
   [K in PP<(typeof WRITING_ADDED)[WritingKind]>]: { on_date: string; has_notes: boolean };
 } & {
