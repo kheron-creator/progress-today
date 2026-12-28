@@ -1346,11 +1346,12 @@ function seekTo(t) {
   audio.addEventListener('loadedmetadata', land, { once: true }); audio.addEventListener('canplay', land, { once: true });
 }
 // mute the voice (27 Dec): playback, captions and speed carry on. muted works on iPhones (volume set by code doesn't)
-function muteVoicePaint() { const b = $('muteV'); if (!b) return; const m = audio.muted; b.setAttribute('aria-pressed', String(m)); const t = m ? 'Unmute the voice' : 'Mute the voice'; b.title = t; b.setAttribute('aria-label', t); }
+function muteVoicePaint() { try { cfMutePaint(); } catch {} const b = $('muteV'); if (!b) return; const m = audio.muted; b.setAttribute('aria-pressed', String(m)); const t = m ? 'Unmute the voice' : 'Mute the voice'; b.title = t; b.setAttribute('aria-label', t); }
 // tapping the speaker mutes, and slides out a volume bar for a few seconds (Kheron 27 Dec); the bar drives #vVol, the same setting as Mix
 let muteHideT: any = 0;
 function muteVolShow() { const r = $('muteRow'), mv: any = $('muteVol'), v: any = $('vVol'); if (!r || !mv) return; if (v) mv.value = v.value; r.classList.add('open'); clearTimeout(muteHideT); muteHideT = setTimeout(() => r.classList.remove('open'), 4000); }
-$('muteV')?.addEventListener('click', e => { e.stopPropagation(); audio.muted = !audio.muted; try { BL?.voiceMute?.(audio.muted); } catch {} muteVoicePaint(); if (matchMedia('(hover: none)').matches) muteVolShow(); track(audio.muted ? 'Memo Pad: Voice Muted' : 'Memo Pad: Voice Unmuted'); });
+function toggleVoiceMute() { audio.muted = !audio.muted; try { BL?.voiceMute?.(audio.muted); } catch {} muteVoicePaint(); track(audio.muted ? 'Memo Pad: Voice Muted' : 'Memo Pad: Voice Unmuted'); }
+$('muteV')?.addEventListener('click', e => { e.stopPropagation(); toggleVoiceMute(); if (matchMedia('(hover: none)').matches) muteVolShow(); });
 $('muteVol')?.addEventListener('input', e => { e.stopPropagation(); const x = e.target as any, v: any = $('vVol'); if (v) { v.value = x.value; v.dispatchEvent(new Event('input')); } if (audio.muted && +x.value > 0) { audio.muted = false; try { BL?.voiceMute?.(false); } catch {} muteVoicePaint(); } muteVolShow(); });
 $('muteVol')?.addEventListener('click', e => e.stopPropagation());
 $('muteVol')?.closest('.mwrap')?.addEventListener('pointerenter', () => { const mv: any = $('muteVol'), v: any = $('vVol'); if (mv && v) mv.value = v.value; });
@@ -4701,13 +4702,33 @@ addEventListener('keydown', e => {
 
 // the style switch and full screen button fade away while playing; touch or move over the view to bring them back
 let vzT = 0;
-function vzPoke() { const w = $('waveWrap'); w.classList.remove('idle'); clearTimeout(vzT); vzT = window.setTimeout(() => { if (!audio.paused) w.classList.add('idle'); }, 2500); }
+function vzPoke() { const w = $('waveWrap'); w.classList.remove('idle'); if (document.body.classList.contains("capfull")) { try { cfMutePaint(); } catch {} } clearTimeout(vzT); vzT = window.setTimeout(() => { if (!audio.paused) w.classList.add('idle'); }, 2500); }
 ['pointermove', 'pointerdown'].forEach(ev => $('view').addEventListener(ev, vzPoke, { passive: true }));
 audio.addEventListener('play', vzPoke); audio.addEventListener('pause', () => { clearTimeout(vzT); $('waveWrap').classList.remove('idle'); });
 
 // ---------- full screen visualiser controls ----------
 // Kheron 27 Dec: full screen in Captions shows the captions exactly as on the play tab (Lyric drift / Card / Glow), filling the screen, not the Reader
+// Kheron 28 Dec: two faint mute buttons in full-screen captions, Voice and Beat (Beat only while a beat is chosen)
+function cfMutes() {
+  let box = document.getElementById('cfMutes'); if (box) return box;
+  // thin line icons (a microphone and a note); a soft slash appears when muted (Kheron 28 Dec: subtle and pleasing)
+  const ic = (d: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}<path class="sl" d="M4 4l16 16"/></svg>`;
+  const MIC = '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>', NOTE = '<path d="M9 18V5l10-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>';
+  box = document.createElement('div'); box.id = 'cfMutes'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Mute');
+  box.innerHTML = `<button type="button" class="cfm" data-m="v" aria-pressed="false">${ic(MIC)}<small>Voice</small></button><button type="button" class="cfm" data-m="b" aria-pressed="false">${ic(NOTE)}<small>Beat</small></button>`;
+  box.addEventListener('click', e => { e.stopPropagation(); const b = (e.target as El).closest('button') as El; if (!b) return; if (b.dataset.m === 'v') toggleVoiceMute(); else { try { BL?.toggleBeatMute?.(); } catch {} } cfMutePaint(); vzPoke(); });
+  $('waveWrap').appendChild(box); return box;
+}
+function cfMutePaint() {
+  const box = document.getElementById('cfMutes'); if (!box) return;
+  const v = box.querySelector('[data-m=v]') as El, b = box.querySelector('[data-m=b]') as El;
+  const set = (x: El, m: boolean, what: string) => { x.setAttribute('aria-pressed', String(m)); const t = (m ? 'Unmute the ' : 'Mute the ') + what; x.title = t; x.setAttribute('aria-label', t); };
+  set(v, !!audio.muted, 'voice');
+  let has = false, bm = false; try { has = !!BL?.hasBeat?.(); bm = !!BL?.beatMuted?.(); } catch {}
+  b.hidden = !has; set(b, bm, 'beat');
+}
 function setCapFull(on: boolean) {
+  if (on) { cfMutes(); cfMutePaint(); }
   document.body.classList.toggle('capfull', on); const b = $('vizFs'), t = on ? 'Exit full screen' : 'Full screen'; b.title = t; b.setAttribute('aria-label', t);
   if (on && canFull) goFull($('waveWrap')); else if (!on && fsEl()) { try { (document.exitFullscreen || (document as any).webkitExitFullscreen)?.call(document); } catch {} }
   capShown = null; requestAnimationFrame(() => { try { drawCap(); } catch {} }); vzPoke();
