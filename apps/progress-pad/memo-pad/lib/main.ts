@@ -4711,9 +4711,11 @@ audio.addEventListener('play', vzPoke); audio.addEventListener('pause', () => { 
 // Kheron 28 Dec: two faint mute buttons in full-screen captions, Voice and Beat (Beat only while a beat is chosen)
 function cfMutes() {
   let box = document.getElementById('cfMutes'); if (box) return box;
-  const svg = $('muteV')?.querySelector('svg')?.outerHTML || '';
+  // thin line icons (a microphone and a note); a soft slash appears when muted (Kheron 28 Dec: subtle and pleasing)
+  const ic = (d: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}<path class="sl" d="M4 4l16 16"/></svg>`;
+  const MIC = '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>', NOTE = '<path d="M9 18V5l10-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>';
   box = document.createElement('div'); box.id = 'cfMutes'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Mute');
-  box.innerHTML = `<button type="button" class="cfm" data-m="v" aria-pressed="false">${svg}<small>Voice</small></button><button type="button" class="cfm" data-m="b" aria-pressed="false">${svg}<small>Beat</small></button>`;
+  box.innerHTML = `<button type="button" class="cfm" data-m="v" aria-pressed="false">${ic(MIC)}<small>Voice</small></button><button type="button" class="cfm" data-m="b" aria-pressed="false">${ic(NOTE)}<small>Beat</small></button>`;
   box.addEventListener('click', e => { e.stopPropagation(); const b = (e.target as El).closest('button') as El; if (!b) return; if (b.dataset.m === 'v') toggleVoiceMute(); else { try { BL?.toggleBeatMute?.(); } catch {} } cfMutePaint(); vzPoke(); });
   $('waveWrap').appendChild(box); return box;
 }
