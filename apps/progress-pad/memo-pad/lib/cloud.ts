@@ -1,5 +1,6 @@
 // Supabase (shared with Progress Pad) + an IndexedDB offline cache.
 import { createBrowserClient } from '@supabase/ssr';
+import { createClient } from '@supabase/supabase-js';
 import { browserCookies, SUPABASE_URL_FALLBACK } from '@progress-today/auth';
 
 // Public values (safe in the browser; row-level security protects the data). Vercel env vars override them.
@@ -18,6 +19,15 @@ export const onOtherWindowWrite = (f: () => void) => padBc?.addEventListener('me
 export const supabase = configured
   ? // The session lives in cookies shared with Progress Pad, so one sign-in covers both apps.
     createBrowserClient(url, key, { cookies: browserCookies, global: { fetch: tellWrites } })
+  : null;
+
+// Staging (28 Dec 2026, Kheron: "make all the songs in staging playable in staging"): the staging database has no tracks
+// and its storage has no audio, so staging also lists the live site's PUBLIC tracks, read-only, straight from the live
+// project (the same rows and files any signed-out visitor of the live site can already open). Nothing is ever written there.
+// Only exists when this build talks to a different Supabase project than the live one.
+const LIVE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhpd2dheXduZnh6ZXB0Zmx4cnNpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODc3NDQyNDcsImV4cCI6MjEwMzMyMDI0N30.Kce8oAmx7SSkoytOuGZTaD8jDc84bM2yQ5rqUuw3hxw';
+export const livePublic = configured && url !== SUPABASE_URL_FALLBACK
+  ? createClient(SUPABASE_URL_FALLBACK, LIVE_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'mp-live-public' } })
   : null;
 
 export const BUCKET = 'memopad-audio';

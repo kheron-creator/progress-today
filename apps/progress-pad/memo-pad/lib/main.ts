@@ -9,6 +9,7 @@ import { lineRepeater, RATES } from './linerep';
 import {
   supabase, configured, BUCKET, TABLE, FREE_STORAGE, MAX_FILE,
   rowToTrack, trackToRow, cacheAll, cachePut, cacheDel, audioGet, audioPut, audioDel, audioKeys, cacheClear, onOtherWindowWrite,
+  livePublic,
 } from './cloud';
 import { transcriptChapters } from './chapters';
 import { parseScript, alignToAsr, spreadOverVoice, scriptChapters } from './script';
@@ -261,14 +262,17 @@ async function refreshInner() {
     ? await supabase.from(TABLE).select(GUEST_LIGHT).in('id', launchTracks()).eq('is_public', true)
     : await supabase.from(TABLE).select(LIGHT).order('created_at', { ascending: false }) as any;
   if (error) { if (!tracks.length) status('Offline. Showing what is saved on this device.'); return; }
+  const fromLive = await liveRows(data); data.push(...fromLive.rows);
   const prev = new Map(tracks.map(t => [t.id, t]));
   // WORDS_V: bumped when the launch tracks' caption timings are corrected on the server. Guests can't see updated_at,
   // so without it their saved copy kept the old timings for ever (Kheron 26 Dec: captions out of sync).
   const need = data.filter(r => { const p = prev.get(r.id); return !p || p.updated_at !== r.updated_at || (inLaunch(r) && p.wv !== WORDS_V); }).map(r => r.id);
   const heavy = new Map(), capMiss = new Set(); // capMiss: launch tracks whose in-line timings didn't load this time, so they are tried again next time
   if (need.length) {
-    const h: any = await supabase.from(TABLE).select((user?.guest ? 'id,words,peaks' : 'id,words,peaks,description') as string).in('id', need);
+    const own = need.filter(id => !fromLive.ids.has(id)), live = need.filter(id => fromLive.ids.has(id));
+    const h: any = own.length ? await supabase.from(TABLE).select((user?.guest ? 'id,words,peaks' : 'id,words,peaks,description') as string).in('id', own) : { data: [] };
     if (h.error) { if (!tracks.length) status('Could not load your memos. Check your connection.', true); return; }
+    if (live.length) { const lh: any = await livePublic.from(TABLE).select('id,words,peaks').in('id', live); if (!lh.error) h.data.push(...lh.data); }
     h.data.forEach(r => heavy.set(r.id, r));
     // launch tracks: word timings inside each line, matched to the voice's own pauses, ship with the site (small files)
     await Promise.all(h.data.filter(r => inLaunch(r)).map(async r => { if (!(await capFile(r))) capMiss.add(r.id); }));
@@ -277,8 +281,8 @@ async function refreshInner() {
   const fresh = data.filter(r => listed(r)).map(r => {
     const p = prev.get(r.id);
     const newFile = p && p.audio_path && r.audio_path && p.audio_path !== r.audio_path; if (newFile) audioDel(r.id).catch(() => {}); // the file was replaced (27 Dec iPhone audio fix): forget the old copy
-    if (!changed.has(r.id)) { const t: any = rowToTrack({ ...r, words: p.words, peaks: null, description: p.description }); t.peaks = p.peaks; t.blob = newFile ? null : p.blob; t.wv = p.wv; return t; }
-    const t: any = rowToTrack({ ...r, ...heavy.get(r.id) }); t.wv = capMiss.has(r.id) ? 0 : WORDS_V; if (p) { t.blob = newFile ? null : p.blob; if (!t.peaks && p.peaks) t.peaks = p.peaks; } return t;
+    if (!changed.has(r.id)) { const t: any = rowToTrack({ ...r, words: p.words, peaks: null, description: p.description }); t.peaks = p.peaks; t.blob = newFile ? null : p.blob; t.wv = p.wv; t.live = fromLive.ids.has(r.id); return t; }
+    const t: any = rowToTrack({ ...r, ...heavy.get(r.id) }); t.wv = capMiss.has(r.id) ? 0 : WORDS_V; t.live = fromLive.ids.has(r.id); if (p) { t.blob = newFile ? null : p.blob; if (!t.peaks && p.peaks) t.peaks = p.peaks; } return t;
   });
   // keep the selected object if it still exists, so playback isn't interrupted
   const curId = cur && cur.id;
@@ -1337,7 +1341,21 @@ $('ovWrap').addEventListener('pointerdown', e => { if (!cur) return; const r = o
 // works from silence too: starts playback straight away (iPhone needs that inside the tap), then lands on the spot once the audio is ready
 let pendingSeek = null;
 // the six launch tracks play from the clean copies that ship with the site (see hosted.ts)
-async function signAudio(t, secs): Promise<any> { const h = hostedUrl(t); if (h) return { data: { signedUrl: h }, error: null }; return supabase.storage.from(BUCKET).createSignedUrl(t.audio_path, secs); }
+async function signAudio(t, secs): Promise<any> { const h = hostedUrl(t); if (h) return { data: { signedUrl: h }, error: null }; return (t.live && livePublic ? livePublic : supabase).storage.from(BUCKET).createSignedUrl(t.audio_path, secs); }
+// staging only (livePublic, see lib/cloud.ts): the live site's public tracks that this database doesn't have, so every song plays on staging too.
+// Read-only: they show like tracks shared with you (no rename, delete or move), and nothing is written to the live project.
+async function liveRows(have: any[]): Promise<{ rows: any[]; ids: Set<string> }> {
+  const none = { rows: [], ids: new Set<string>() };
+  if (!livePublic) return none;
+  try {
+    let q = livePublic.from(TABLE).select(GUEST_LIGHT).eq('is_public', true);
+    if (user?.guest) q = q.in('id', launchTracks());
+    const { data, error } = await q.order('created_at', { ascending: false });
+    if (error || !data) return none;
+    const mine = new Set(have.map(r => r.id)), rows = data.filter((r: any) => !mine.has(r.id)).map((r: any) => ({ ...r, is_shared: true, updated_at: r.created_at }));
+    return { rows, ids: new Set(rows.map((r: any) => r.id)) };
+  } catch { return none; }
+}
 function seekTo(t) {
   if (!cur) return; pendingSeek = t;
   try { audio.currentTime = t; } catch { /* not loaded yet */ }
