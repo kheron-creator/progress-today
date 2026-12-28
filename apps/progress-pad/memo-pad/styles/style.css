@@ -2638,3 +2638,16 @@ select.ddsel{display:none!important}
 html.ffno-beat_mute #beatDlg .ordg>button{padding-right:42px}
 /* the empty transcript has its own Transcribe button */
 .txgo{margin:14px 0 6px;height:44px;padding:0 24px;border:0;border-radius:22px;background:linear-gradient(135deg,var(--mag),var(--orange));color:#fff;font:800 14px var(--head)}
+/* Kheron 28 Dec: two faint mute buttons (Voice, Beat) in full-screen captions, top left, one above the other; they stay faintly visible while playing */
+#cfMutes{display:none}
+body.capfull #cfMutes{display:flex;flex-direction:column;gap:8px;position:absolute;z-index:3;top:calc(10px + env(safe-area-inset-top));left:calc(12px + env(safe-area-inset-left))}
+#cfMutes .cfm{display:flex;flex-direction:column;align-items:center;gap:3px;width:44px;padding:7px 0 5px;border:0;border-radius:14px;background:rgba(255,255,255,.08);color:#fff;cursor:pointer;opacity:.4;transition:opacity .3s,background .3s}
+#cfMutes .cfm[hidden]{display:none}
+#cfMutes .cfm svg{width:20px;height:20px;display:block}
+#cfMutes .cfm small{font-size:10px;line-height:1;letter-spacing:.02em}
+#cfMutes .cfm .off{display:none}
+#cfMutes .cfm[aria-pressed="true"]{background:rgba(255,80,120,.35);opacity:.9}
+#cfMutes .cfm[aria-pressed="true"] .on{display:none}
+#cfMutes .cfm[aria-pressed="true"] .off{display:inline}
+#waveWrap.idle #cfMutes .cfm:not([aria-pressed="true"]){opacity:.22}
+@media (hover:hover){#cfMutes .cfm:hover{opacity:1}}

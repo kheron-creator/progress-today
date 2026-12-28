@@ -291,6 +291,8 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   const twin = (id: string) => { const o = $(id); if (!o) return null; const c = o.cloneNode(true) as HTMLElement; c.id = 'bm_' + id; c.querySelectorAll('[id]').forEach(x => { x.id = 'bm_' + x.id; }); c.classList.add('bmtwin'); c.removeAttribute('hidden'); o.after(c); return c; };
   let bmHideT: any = 0;
   function bmVolShow() { const r = $('bm_muteRow'), mv = $('bm_muteVol') as any; if (!r || !mv) return; mv.value = String(Math.round(st.vol * 100)); r.classList.add('open'); clearTimeout(bmHideT); bmHideT = setTimeout(() => r.classList.remove('open'), 4000); }
+  // the beat's mute: the beat player's speaker and the faint one in full-screen captions (Kheron 28 Dec) both use this
+  function toggleBeatMute() { bMuted = !bMuted; el.muted = bMuted; if (gain && ctx) { gain.gain.cancelScheduledValues(ctx.currentTime); gain.gain.value = bMuted ? 0 : (!el.paused && !held ? st.vol : gain.gain.value); } bmMutePaint(); track(bMuted ? 'Memo Pad: Beat Muted' : 'Memo Pad: Beat Unmuted'); return bMuted; }
   function bmMutePaint() { const b = $('bm_muteV'); if (!b) return; b.setAttribute('aria-pressed', String(bMuted)); const t = bMuted ? 'Unmute the beat' : 'Mute the beat'; b.title = t; b.setAttribute('aria-label', t); }
   function bmBuild() {
     if (bmBuilt) return; bmBuilt = true;
@@ -304,7 +306,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
     $('bm_nextCh').onclick = () => go(nextBeat());
     $('bm_back').onclick = () => { el.currentTime = Math.max(0, el.currentTime - 15); bmTime(); };
     $('bm_fwd').onclick = () => { const d = el.duration || 0; el.currentTime = d ? Math.min(d - 0.5, el.currentTime + 15) : el.currentTime + 15; bmTime(); };
-    { const b = $('bm_muteV'); if (b) { b.onclick = e => { e.stopPropagation(); bMuted = !bMuted; el.muted = bMuted; if (gain && ctx) { gain.gain.cancelScheduledValues(ctx.currentTime); gain.gain.value = bMuted ? 0 : (!el.paused && !held ? st.vol : gain.gain.value); } bmMutePaint(); if (matchMedia('(hover: none)').matches) bmVolShow(); track(bMuted ? 'Memo Pad: Beat Muted' : 'Memo Pad: Beat Unmuted'); }; bmMutePaint(); }
+    { const b = $('bm_muteV'); if (b) { b.onclick = e => { e.stopPropagation(); toggleBeatMute(); if (matchMedia('(hover: none)').matches) bmVolShow(); }; bmMutePaint(); }
       // the beat's volume bar: same setting as the Beat slider in Mix (st.vol)
       const mv = $('bm_muteVol') as any; if (mv) { mv.setAttribute('aria-label', 'Beat volume'); mv.addEventListener('click', e => e.stopPropagation()); mv.closest('.mwrap')?.addEventListener('pointerenter', () => { mv.value = String(Math.round(st.vol * 100)); });
         mv.addEventListener('input', e => { e.stopPropagation(); if (bMuted && +mv.value > 0) { bMuted = false; el.muted = false; bmMutePaint(); } setVol(+mv.value / 100); const bv = $('beatVol') as any; if (bv && $('beatVolLbl')?.textContent !== 'Voice') { bv.value = mv.value; $('beatVolTxt').textContent = mv.value + '%'; } bmVolShow(); }); } }
@@ -513,5 +515,5 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   function voiceVol(v: number) { vVol = Math.max(0, Math.min(1, v)); if (vVol < 1 || voiceRouted) routeVoice(); if (vg) vg.gain.value = voiceOff || vMuted ? 0 : vVol; }
   // the voice player's mute (Kheron 27 Dec: didn't work on iPhone). Once the voice runs through Web Audio (volume below 100%), iPhone Safari ignores audio.muted, so the gain is set to 0 as well
   function voiceMute(m: boolean) { vMuted = m; if (vg) vg.gain.value = voiceOff || vMuted ? 0 : vVol; }
-  return { refresh: syncToVoice, label, groups, pick, beatId: () => curBeat?.id || '', render, voiceVol, voiceMute, openSheet, beatMode: () => bm };
+  return { refresh: syncToVoice, label, groups, pick, beatId: () => curBeat?.id || '', render, voiceVol, voiceMute, toggleBeatMute, beatMuted: () => bMuted, hasBeat: () => !!curBeat && !isYt(curBeat), openSheet, beatMode: () => bm };
 }
