@@ -200,6 +200,9 @@ export type EventCatalog = {
   "Memo Pad: Refreshed Captions": { track_id: string };
   /** Captions were lined up again with the voice on this device (average line offset before and after, seconds). */
   "Memo Pad: Captions Re-Synced": { before_s: number; after_s: number };
+  /** The welcome tips after sign-up (switch "tour"). */
+  "Memo Pad: Saw Welcome Tip": { step: number };
+  "Memo Pad: Skipped Welcome Tips": { step: number };
   /** X3-2 voice and beat lanes under the main player (switch "lanes"). */
   "Memo Pad: Lanes Play Both": None;
   "Memo Pad: Lanes Pause Both": None;

@@ -2497,7 +2497,8 @@ html.launch .clock{font-size:32px;margin:8px 0 4px;color:#fff;text-shadow:none} 
 .bmtwin{display:none !important}
 body.beatmode .bmtwin{display:block !important}
 body.beatmode .bmctrls{display:flex !important}
-body.beatmode .nowrow,body.beatmode #nowSub,body.beatmode #clock,body.beatmode #tline,body.beatmode #chapnow,body.beatmode #plnow,body.beatmode #bestHint,body.beatmode .ctrls:not(.bmctrls){display:none !important}
+#bm_nowT small{display:block;overflow:hidden;text-overflow:ellipsis;color:var(--mute);font-size:13px;font-weight:600} /* the genre sits under the beat’s name */
+body.beatmode #nowT,body.beatmode #loveBtn,body.beatmode .nowrow::before,body.beatmode #nowSub,body.beatmode #clock,body.beatmode #tline,body.beatmode #chapnow,body.beatmode #plnow,body.beatmode #bestHint,body.beatmode .ctrls:not(.bmctrls){display:none !important}
 body.beatmode #bm_tline .tlbar i{background:linear-gradient(90deg,#ff2d95,#ff6ab8)}
 body.beatmode #bm_tline .tlbar b{box-shadow:0 0 0 3px rgba(255,45,149,.4)}
 body.beatmode #bm_play svg path{fill:#fff}
@@ -2558,8 +2559,6 @@ body.capfull #vizFs::after{content:'✕';font-size:17px;line-height:1}
 #delAcctTxt{width:100%;box-sizing:border-box;margin-top:8px;background:#1b1b1f;border:1px solid #3a3a40;border-radius:12px;padding:12px;color:#fff;font-size:16px}
 .delmsg{min-height:20px;margin:8px 0 0;color:#ff7a90;font-size:14px}
 #delAcctGo:disabled{opacity:.45;cursor:default}
-.plstep{display:block;color:var(--green);font-size:12px;font-weight:700;margin:0 0 6px}
-.plstep[hidden]{display:none}
 /* library search: × inside the bar */
 .libsearch{position:relative}
 .libsearch input{padding-right:42px}
@@ -2635,8 +2634,8 @@ html.ffno-side_notes .sidetabs .stsoon{display:flex}
 
 /* ---------- X3-2 voice and beat lanes (Kheron 28 Dec 2026, switch "lanes", lib/lanes.ts) ---------- */
 body.lanes #card .clock,body.lanes #card .tline,body.lanes #card .chapnow,body.lanes #card .ctrls,body.lanes #card .vbsw,body.lanes #card .bctl,body.lanes #card .muterow{display:none!important}
-.lanes{display:flex;flex-direction:column;gap:10px;padding:6px 22px 6px;width:100%;max-width:760px;margin:0 auto;box-sizing:border-box}
-.lanes[hidden]{display:none}
+#lanes{display:flex;flex-direction:column;gap:10px;padding:6px 22px 6px;width:100%;max-width:760px;margin:0 auto;box-sizing:border-box}
+#lanes[hidden]{display:none}
 .lnboth{display:flex;align-items:center;gap:12px}
 .lnbb{width:52px;height:52px;border-radius:50%;border:0;display:grid;place-items:center;color:#0c0c10;background:linear-gradient(135deg,#25DD5F,#E10195);cursor:pointer;flex:none}
 .lnbt{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
@@ -2644,7 +2643,7 @@ body.lanes #card .clock,body.lanes #card .tline,body.lanes #card .chapnow,body.l
 .lnbt small{font-size:13px;color:#a0a0aa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lnfold{height:44px;padding:0 16px;border-radius:22px;display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:14px;font-weight:700;background:#2a2a2e;color:#fff;border:1px solid #3a3a40;cursor:pointer;flex:none}
 .lnlane{display:flex;align-items:center;gap:12px;background:#1d1d20;border:1px solid #2c2c31;border-radius:18px;padding:10px 12px}
-.lanes.folded .lnlane[data-k="b"]{display:none}
+#lanes.folded .lnlane[data-k="b"]{display:none}
 .lnplay{width:48px;height:48px;border-radius:50%;border:0;display:grid;place-items:center;color:#0c0c10;background:var(--c);cursor:pointer;flex:none}
 .lnlane.nobeat .lnplay{background:#3a3a42;color:#fff}
 .lnmid{flex:1;min-width:0}
@@ -2663,4 +2662,45 @@ body.lanes #card .clock,body.lanes #card .tline,body.lanes #card .chapnow,body.l
 .lnvt i{position:absolute;left:0;right:0;bottom:0;border-radius:3px;background:var(--c)}
 .lnvt b{position:absolute;left:50%;width:18px;height:18px;border-radius:50%;background:#fff;transform:translate(-50%,50%)}
 .lnvp{font-size:11px;color:#a0a0aa;font-variant-numeric:tabular-nums}
-@media (max-width:820px){.lanes{padding:6px 14px 6px}.lnlane{padding:10px}.lnwave{height:46px}}
+@media (max-width:820px){#lanes{padding:6px 14px 6px}.lnlane{padding:10px}.lnwave{height:46px}}
+
+/* ---------- simpler launch, 29 Dec 2026 ---------- */
+/* one scrollbar look everywhere: a black bar on a groove just light enough to see it */
+*{scrollbar-color:#000 #2e2e34}
+/* affirmations list without its own player (switch "list_player"): the length always shows */
+html.ffno-list_player .item.vm .vdur{display:block}
+/* a playlist opened in the right-hand section */
+.sidepl{display:flex;flex-direction:column;flex:1;min-height:0}
+.sphd{display:flex;align-items:center;gap:10px;padding:2px 4px 12px}
+.sphd>div{flex:1;min-width:0}
+.sphd h4{margin:0;font:800 17px/1.3 var(--head);overflow-wrap:anywhere}
+.sphd small,.sprow small,.sprow>span{color:var(--mute);font-size:13px;font-weight:600}
+.spedit{border:1px solid #34343a;background:none;border-radius:16px;height:32px;padding:0 14px;font-size:13px;font-weight:700;color:#ddd}
+.splist{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:6px}
+.splist .none{color:var(--mute);font-size:14px;padding:12px 4px}
+.sprow{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;background:#1b1b20;border:1px solid transparent}
+.sprow.on{border-color:var(--green)}
+.sprow>div{flex:1;min-width:0}
+.sprow b{display:block;font-size:15px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sprow small{display:block;font-size:12px}
+.sprow>span{flex:none;font-variant-numeric:tabular-nums}
+.spplay{flex:none;width:40px;height:40px;border:0;border-radius:50%;background:#ffffff14;color:#fff;display:grid;place-items:center}
+.sprow.on .spplay{background:var(--green);color:#0c0c10}
+.spplay:disabled{opacity:.3}
+.spplay svg{width:18px;height:18px}
+/* beta notice and the hint under the captions */
+.betabar{display:flex;align-items:center;gap:8px;margin:8px 16px 0;padding:2px 4px 2px 14px;border-radius:14px;background:#ffffff0d;color:#c4c4ca;font-size:13.5px;font-weight:600;line-height:1.3}
+.betabar span{flex:1}
+.betabar button{flex:none;width:32px;height:32px;border:0;border-radius:50%;background:none;color:#a9a9b0;font-size:13px}
+.caphint{position:absolute;left:0;right:0;bottom:44px;margin:auto;width:max-content;max-width:96%;z-index:2;border:0;background:none;padding:3px 8px;color:#8e8e93;font-size:12px;font-weight:600;line-height:1.2}
+.caphint u{text-underline-offset:2px}
+/* welcome tips: the hint bubble, staying until it is answered */
+.tiphint.tour{padding:12px 14px 10px;max-width:min(300px,calc(100vw - 20px))}
+.tour p{margin:0 0 6px}
+.touract{display:flex;align-items:center;gap:8px;margin-top:8px}
+.touract small{flex:1;color:#5c5c63;font-size:12px}
+.touract button{border:0;border-radius:14px;height:30px;padding:0 12px;font-size:13px;font-weight:700;background:none;color:#5c5c63}
+.touract .tgo{background:#151517;color:#fff}
+/* tick rows in the playlist boxes: plain rows, not the dashed "choose a file" box */
+.cv .perow.pick{border:0;padding:10px 12px;margin:0;text-align:left;border-radius:12px;flex:none}
+#pmName{margin-bottom:12px;padding:10px 12px;font-size:18px;border-style:solid;background:#101013}

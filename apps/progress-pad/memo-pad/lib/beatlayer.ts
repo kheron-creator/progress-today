@@ -114,7 +114,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   // Kheron 26 Dec: drag the beats into the order they play. Saved per genre for each person (beatorder.ts); new beats go at the end.
   const ordered = g => { const o = beatOrder(g.id); if (!o.length) return g.beats; const pos = new Map(o.map((id, i) => [id, i]));
     return [...g.beats].sort((a, b) => (pos.has(a.id) ? pos.get(a.id) : 1e6 + g.beats.indexOf(a)) - (pos.has(b.id) ? pos.get(b.id) : 1e6 + g.beats.indexOf(b))); };
-  let simpleGenre = SIMPLE.find(g => g.id === st.sg) || null;
+  let simpleGenre = (st.last && SIMPLE.find(g => g.id === st.sg)) || null; // no beat chosen: "No beat" is the one selected
   const unhid = () => { BUILT = ALL_BUILT.filter(b => !st.hidden.includes(b.id)); }; 
   const SOUNDS = MP_SOUNDS.map(b => ({ id: 'mp:' + b.url, title: b.name, url: b.url, sub: b.sub }));
   const isBeat = t => !!t && t.category === 'Beats';
@@ -168,6 +168,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
     held = false; const t = getCur();
     if (!keepList && st.list && !(listIds(st.list) || []).includes(id)) st.list = null; // a beat outside the playlist ends the playlist
     el.loop = loopOne();
+    if (!id && simple()) { simpleGenre = null; st.sg = null; } // "No beat" and a genre are never both selected
     if (!isBeat(t)) st.last = id; if (t) st.per[t.id] = id; store(st);
     loadBeat(id ? byId(id) : null).then(() => { if (!audio.paused) start(); });
     render();
@@ -188,7 +189,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
     $('beatTitle').textContent = vr ? 'Voice' : 'Beat';
     $('beatLead').textContent = vr ? 'Pick a voice track, or No voice. The beat keeps playing.' : 'Pick a genre, then a beat. It plays straight away, and the next beat in the genre follows on.';
     if (!simpleGenre && curBeat) simpleGenre = simpleOf(curBeat.id) || null;
-    const none = `<button type="button" class="${!curBeat ? 'on' : ''}" data-beat="" data-art="none"><i class="bart"></i><b>No beat</b><small>voice only</small></button>`;
+    const none = `<button type="button" class="${!curBeat && !simpleGenre ? 'on' : ''}" data-beat="" data-art="none"><i class="bart"></i><b>No beat</b><small>voice only</small></button>`;
     const genres = SIMPLE.map(g => `<button type="button" class="${simpleGenre === g ? 'on' : ''}" data-sg="${g.id}" data-art="${g.art}"><i class="bart"></i><b>${esc(g.name)}</b><small>${esc(g.sub)} · ${g.beats.length} ${g.dir ? 'sounds' : 'beats'}</small></button>`).join('');
     const list = simpleGenre ? hgrid(`2. Pick a beat · ${esc(simpleGenre.name)}<small class="ordhint">Drag ⠿ to set the order they play${shown('beat_mute') ? ' · 🔊 mutes a beat so the playlist skips it' : ''}${beatOrder(simpleGenre.id).length ? ` · <button type="button" class="lnkbtn" data-ordreset="${simpleGenre.id}">Reset order</button>` : ''}</small>`, ordered(simpleGenre).map((b, i) => row(b).replace('<i class="bart"></i>', `<span class="bdrag" role="button" tabindex="0" aria-label="Move ${esc(b.title)}: arrow keys up or down" data-drag="${esc(b.id)}">⠿</span>${!shown('beat_mute') ? '' : `<span class="bmute" role="button" tabindex="0" aria-pressed="${st.muted.includes(b.id)}" aria-label="${st.muted.includes(b.id) ? 'Unmute' : 'Mute'} ${esc(b.title)} in the playlist" data-mute="${esc(b.id)}">${st.muted.includes(b.id) ? '🔇' : '🔊'}</span>`}<i class="bart"></i><em class="bnum">${i + 1}</em>`).replace('<button type="button" class="', `<button type="button" class="${st.muted.includes(b.id) ? 'bmuted ' : ''}`)), 'ordg') : '';
     // Kheron 26 Dec: Shuffle beside Repeat beat and Play on (plays every beat in the genre once, in a random order, then reshuffles)

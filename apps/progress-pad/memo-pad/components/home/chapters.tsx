@@ -6,8 +6,9 @@ export function Chapters() {
       <div className="sidetabs" id="sideTabs" role="tablist" aria-label="Side panel">
         <button type="button" role="tab" data-st="ch" className="on">Chapters</button>
         <button type="button" role="tab" data-st="mix" id="mixTab">Mix</button>
+        <button type="button" role="tab" data-st="pl" id="plTab" hidden>Playlist</button>
         <button type="button" role="tab" data-st="notes" data-ff="side_notes">Notes</button>
-        <button type="button" role="tab" data-st="soon" id="notesSoon" className="stsoon">Notes <small>Coming soon</small></button>
+        <button type="button" role="tab" data-st="soon" id="notesSoon" className="stsoon" data-ff="notes_soon">Notes <small>Coming soon</small></button>
         <button type="button" role="tab" data-st="pad" className="stpad" data-ff="side_pad">Pad</button>
       </div>
       <div className="sidech" id="sideCh">
@@ -16,6 +17,8 @@ export function Chapters() {
         <div className="clist" id="clist" />
         <button className="addch" id="addch" data-ff="create">＋ Add chapter here (C)</button>
       </div>
+      {/* the playlist picked in the left column */}
+      <div className="sidepl" id="sidePl" hidden />
       <div className="sidenotes" id="sideNotes" data-ff="side_notes" hidden>
         <div className="pntop">
           <input type="search" className="pnq" id="sideNoteQ" placeholder="Search notes" autoComplete="off" aria-label="Search notes" />
@@ -30,7 +33,7 @@ export function Chapters() {
         <div className="sidedock" id="sideDock" />
       </div>
       {/* a taste of Notes while its switch is off: everything listed here is already built */}
-      <div className="sidesoon" id="sideSoon" hidden>
+      <div className="sidesoon" id="sideSoon" data-ff="notes_soon" hidden>
         <div className="snpeek" aria-hidden="true">
           <div><b>The line I needed today</b><i /><i /></div>
           <div><b>Before Monday</b><i className="ck" /><i className="ck" /></div>

@@ -14,6 +14,10 @@ export function Player() {
         <button className="pill" id="browse" data-ff="create">CHOOSE AUDIO</button>
       </div>
       <div className="grab" />
+      <div className="betabar" id="betaBar" data-ff="beta_notice" role="note" hidden>
+        <span>MemoPad is in beta. If anything looks off, just refresh the page.</span>
+        <button type="button" id="betaX" aria-label="Hide this notice" title="Hide">✕</button>
+      </div>
       <div className="top">
         <button className="circ" id="moreBtn" title="Your affirmations" aria-label="Your affirmations">
           <svg
@@ -116,6 +120,7 @@ export function Player() {
               <div className="capline" id="capLine" />
             </div>
             <div className="capnx" id="capNx" />
+            <button type="button" className="caphint" id="capHint" data-ff="beta_notice">Captions out of sync? <u>Refresh the page</u></button>
             <div className="lofisc capst" id="capSt" role="group" aria-label="Caption style" />
           </div>
           <div className="lofisc" id="lofiSc" data-ff="lofi" hidden role="group" aria-label="Lofi scene" />

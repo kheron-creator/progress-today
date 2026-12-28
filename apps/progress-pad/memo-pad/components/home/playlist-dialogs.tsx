@@ -5,7 +5,6 @@ export function PlaylistDialogs() {
       <div className="cv" id="plDlg">
         <div className="box small" role="dialog" aria-labelledby="plHead">
           <button type="button" className="dlgx" id="plClose" title="Close" aria-label="Close">✕</button>
-          <small className="plstep" id="plStep" hidden>Step 1 of 3</small>
           <h3 id="plHead">Add to a playlist</h3>
           <div className="pllist" id="plList" />
           <div className="newcat">
@@ -13,6 +12,14 @@ export function PlaylistDialogs() {
             <button className="go" id="plNewGo" type="button">Create</button>
           </div>
         </div>
+      </div>
+      <div className="cv" id="plMake">
+        <form className="box small" id="pmForm" role="dialog" aria-label="New playlist">
+          <button type="button" className="dlgx" id="pmClose" title="Close" aria-label="Close">✕</button>
+          <input id="pmName" className="pename" maxLength={40} aria-label="Playlist name" placeholder="Playlist name" autoComplete="off" />
+          <div className="pllist" id="pmList" />
+          <div className="acts"><button className="go" id="pmAdd" type="submit">Add playlist</button></div>
+        </form>
       </div>
       <div className="cv" id="trgDlg">
         <div className="box small">
@@ -92,9 +99,9 @@ export function PlaylistDialogs() {
                   </select>
                 </label>
               </span>{" "}
-              <label><input type="checkbox" id="loopTrack" /> Loop</label>
+              <label data-ff="mix_loop"><input type="checkbox" id="loopTrack" /> Loop</label>
             </div>
-            <div className="srow">
+            <div className="srow" data-ff="mix_sleep">
               <label>
                 Sleep timer{" "}
                 <select id="sleep">
@@ -136,7 +143,6 @@ export function PlaylistDialogs() {
       <div className="cv" id="plEdit">
         <div className="box small" role="dialog" aria-label="Playlist">
           <button type="button" className="dlgx" id="peClose" title="Close" aria-label="Close">✕</button>
-          <small className="plstep" id="peStep" hidden />
           <input
             id="peName"
             className="pename"
@@ -155,10 +161,6 @@ export function PlaylistDialogs() {
             <button className="danger" id="peDel" type="button">DELETE</button>
             <button className="solid" id="peShare" type="button">SHARE</button>
             <button className="go" id="pePlay" type="button">PLAY</button>
-          </div>
-          <div className="acts" id="peNav" hidden>
-            <button className="solid" id="peBack" type="button">BACK</button>
-            <button className="go" id="peNext" type="button">NEXT</button>
           </div>
         </div>
       </div>

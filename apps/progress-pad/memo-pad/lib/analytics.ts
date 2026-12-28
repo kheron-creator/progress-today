@@ -74,6 +74,7 @@ const CLICKS: Record<string, string> = {
   // ---------- home: dialogs ----------
   scriptGo: 'Use This Script',
   plNewGo: 'Create Playlist',
+  pmAdd: 'Add Playlist',
   trgNewGo: 'Create Trigger Link',
   peUp: 'Upload Into Playlist',
   pePick: 'Add Memos to Playlist',
