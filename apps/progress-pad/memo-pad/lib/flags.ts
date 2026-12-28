@@ -22,9 +22,12 @@ export type FlagDef = { key: string; name: string; where: string; launch: FlagSt
 // launch = the default on the live site; staging = the default everywhere else (on, unless given)
 export const FLAGS: FlagDef[] = [
   { key: 'side_notes', name: 'Notes tab', where: 'Right side', launch: 'off' },
+  { key: 'notes_soon', name: 'Notes tab with its "Coming soon" screen (only while the Notes tab is off)', where: 'Right side', launch: 'off', staging: 'off' },
   { key: 'side_pad', name: 'Pad tab', where: 'Right side', launch: 'off' },
   { key: 'create', name: 'Make your own affirmations (Reader, Play, add audio)', where: 'Left side', launch: 'off' },
   { key: 'theme_tabs', name: 'Theme tabs (Confidence, Tasks, Mornings, Mindset, Gratitude)', where: 'Left side', launch: 'off' },
+  { key: 'recent_added', name: '"Recently added" filter', where: 'Left side', launch: 'off', staging: 'off' },
+  { key: 'list_player', name: 'Small player inside the affirmations list (off: simple rows, a tap plays in the centre)', where: 'Left side', launch: 'off', staging: 'off' },
   { key: 'listen_ring', name: 'Listening ring (minutes today)', where: 'Left side', launch: 'on' },
   { key: 'sweep_pop', name: '"Pop out your Mind Sweep" icon', where: 'Header', launch: 'off' },
   { key: 'pp_icon', name: 'The logo opens the Pad', where: 'Header', launch: 'off' },
@@ -36,6 +39,7 @@ export const FLAGS: FlagDef[] = [
   { key: 'view_captions', name: 'Captions view (the words, read along)', where: 'Centre', launch: 'on' },
   { key: 'lofi', name: 'Lofi scenes', where: 'Centre', launch: 'off', staging: 'off' },
   { key: 'transcript_btn', name: 'Transcript button', where: 'Centre, bottom left', launch: 'off' },
+  { key: 'lanes', name: 'Voice and beat lanes (X3-2): two players under the main one, each with play, a waveform to drag and its own volume, plus Play both', where: 'Player', launch: 'on' },
   { key: 'beat_chip', name: '"Add a beat" button under the player', where: 'Player', launch: 'on' },
   { key: 'old_tracks', name: 'All shared tracks (off: only the launch playlist)', where: 'Library', launch: 'off' },
   { key: 'youtube', name: 'YouTube beats, search and links', where: 'Beat panel', launch: 'off' },
@@ -45,10 +49,14 @@ export const FLAGS: FlagDef[] = [
   { key: 'all_genres', name: 'Every beat genre (off: Hip hop, Gentle, Calm)', where: 'Beat panel', launch: 'off' },
   { key: 'more_settings', name: '"More settings" (tips, colours, themes)', where: 'Beat panel', launch: 'off' },
   { key: 'guest_play', name: 'Play without an account (off: MemoPad and its shared links ask people to sign up first)', where: 'Sign-up', launch: 'on' },
+  { key: 'mix_loop', name: 'Loop (repeats the affirmation)', where: 'Beat panel', launch: 'off', staging: 'off' },
+  { key: 'mix_sleep', name: 'Sleep timer', where: 'Beat panel', launch: 'off', staging: 'off' },
   { key: 'beat_mute', name: 'Mute a beat so the playlist skips it (🔊 on each beat in Mix)', where: 'Beat panel', launch: 'off' },
   { key: 'cap_looks', name: 'Listeners can switch the captions look (off: everyone sees the look picked below)', where: 'Player', launch: 'on' },
   { key: 'guest_trial', name: 'Free trial: guests get everything for a set time, then the sign-up prompt', where: 'Sign-up', launch: 'off', staging: 'off' },
   { key: 'trial_skip', name: '"Skip" on the sign-up prompt after the free trial (off: carrying on needs an account)', where: 'Sign-up', launch: 'off' },
+  { key: 'tour', name: 'Welcome tips for new accounts (four small tips, spread over their first visits)', where: 'Help', launch: 'on' },
+  { key: 'beta_notice', name: 'Beta notice, and "Captions out of sync?" under the captions', where: 'Help', launch: 'on' },
   { key: 'problem_bell', name: 'Problems bell for admins (needs the memopad_problems table first)', where: 'Header', launch: 'off', staging: 'off' },
 ];
 
@@ -123,6 +131,7 @@ export function applyFlags() {
   R.classList.toggle('launch', LAUNCH);
   R.classList.toggle('ffadmin', adminTools());
   FLAGS.forEach(f => R.classList.toggle('ffno-' + f.key, flag(f.key) === 'off'));
+  try { window.dispatchEvent(new Event('mp:flags')); } catch {}
 }
 applyFlags();
 
