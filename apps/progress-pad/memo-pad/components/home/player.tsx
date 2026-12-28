@@ -221,6 +221,7 @@ export function Player() {
       </div>
       <div className="chapnow" id="chapnow" />
       <div className="plnow" id="plnow" hidden />
+      <div className="lanes" id="lanes" data-ff="lanes" hidden />
       <button type="button" className="besthint" id="bestHint" hidden />
       <div className="muterow" id="muteRow">
           <span className="mwrap">
