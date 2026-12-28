@@ -2497,7 +2497,8 @@ html.launch .clock{font-size:32px;margin:8px 0 4px;color:#fff;text-shadow:none} 
 .bmtwin{display:none !important}
 body.beatmode .bmtwin{display:block !important}
 body.beatmode .bmctrls{display:flex !important}
-body.beatmode .nowrow,body.beatmode #nowSub,body.beatmode #clock,body.beatmode #tline,body.beatmode #chapnow,body.beatmode #plnow,body.beatmode #bestHint,body.beatmode .ctrls:not(.bmctrls){display:none !important}
+#bm_nowT small{display:block;overflow:hidden;text-overflow:ellipsis;color:var(--mute);font-size:13px;font-weight:600} /* the genre sits under the beat’s name */
+body.beatmode #nowT,body.beatmode #loveBtn,body.beatmode .nowrow::before,body.beatmode #nowSub,body.beatmode #clock,body.beatmode #tline,body.beatmode #chapnow,body.beatmode #plnow,body.beatmode #bestHint,body.beatmode .ctrls:not(.bmctrls){display:none !important}
 body.beatmode #bm_tline .tlbar i{background:linear-gradient(90deg,#ff2d95,#ff6ab8)}
 body.beatmode #bm_tline .tlbar b{box-shadow:0 0 0 3px rgba(255,45,149,.4)}
 body.beatmode #bm_play svg path{fill:#fff}
