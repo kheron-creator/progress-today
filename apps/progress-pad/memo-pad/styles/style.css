@@ -2825,12 +2825,12 @@ html.ffno-cap_looks .caphint{bottom:14px} /* the caption options are hidden, so 
 .bset.bmuted input{opacity:.5}
 #bsetG{background:#1b1b20;border:1px solid #3a3a40;border-radius:10px;color:#fff;padding:5px 8px;font:700 14px var(--body)}
 
-/* Mix belongs to the beat: everything picked or highlighted there wears the beat player's pink-orange. Green stays for the voice. */
-#beatDlg{--hi:#ff8a5c;--hiline:#f0506e;--hibg:#2b1620}
-#beatDlg .moods button.on,#beatDlg .bmodes button.on{border-color:var(--hiline);background:linear-gradient(120deg,#e1019533,#eb710033),#1b1b20}
+/* Mix belongs to the beat: everything picked or highlighted there wears the beat player's exact pink (--mag). Green stays for the voice. */
+#beatDlg{--hi:var(--mag);--hiline:var(--mag);--hibg:#2a0f20}
+#beatDlg .moods button.on,#beatDlg .bmodes button.on{border-color:var(--hiline);background:linear-gradient(#e1019526,#e1019526),#1b1b20}
 #beatDlg .moods button.on b,#beatDlg .bmodes button.on,#beatDlg .lnkbtn,#beatDlg .moods button.inpl small,#beatDlg .bdrag:hover,#beatDlg .bdrag:focus-visible,.dsetm .sleepleft{color:var(--hi)}
 #beatDlg .bpbar.edit{border-color:var(--hiline)}
-#beatDlg .bpacts .go,#beatDlg .bmkrow .go,#beatDlg .sdone button{background:linear-gradient(135deg,var(--mag),var(--orange));border-color:transparent;color:#fff}
+#beatDlg .bpacts .go,#beatDlg .bmkrow .go,#beatDlg .sdone button{background:var(--mag);border-color:transparent;color:#fff}
 #beatDlg .moods.hrow:focus-visible{box-shadow:0 0 0 2px var(--hiline)}
 #beatDlg .ordg>button.dragging{outline-color:var(--hiline)}
 #beatList [data-beat].bload{border-color:var(--hiline)!important}
@@ -2838,7 +2838,7 @@ html.ffno-cap_looks .caphint{bottom:14px} /* the caption options are hidden, so 
 #beatList [data-beat].bload small::after{color:var(--hi)}
 #beatDlg .dsetm input[type=checkbox]{accent-color:var(--hiline)}
 #beatDlg #vVol{accent-color:var(--green)}
-@keyframes beatBreath{0%,100%{box-shadow:0 0 0 0 rgba(240,80,110,0)}50%{box-shadow:0 0 0 6px rgba(240,80,110,.35)}}
+@keyframes beatBreath{0%,100%{box-shadow:0 0 0 0 rgba(225,1,149,0)}50%{box-shadow:0 0 0 6px rgba(225,1,149,.35)}}
 /* "Beats" at the top of Mix */
 #beatDlg h5#beatTitle{margin:2px 0 4px;font:800 21px/1.25 var(--head);letter-spacing:0;text-transform:none;color:#fff}
 /* Notes for guests */
@@ -2848,4 +2848,4 @@ html.ffno-cap_looks .caphint{bottom:14px} /* the caption options are hidden, so 
 .notegate .ngo{height:44px;padding:0 22px;border:0;border-radius:22px;background:#fff;color:#111;font:700 15px var(--body);cursor:pointer}
 /* welcome tips: a headline and one line */
 .tiphint.tour b{display:block;margin:0 0 4px;font:800 17px/1.25 var(--head);color:#111}
-#beatDlg [id$="Tap"] button.on{background:linear-gradient(135deg,var(--mag),var(--orange));color:#fff}
+#beatDlg [id$="Tap"] button.on{background:var(--mag);color:#fff}
