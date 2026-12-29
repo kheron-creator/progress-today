@@ -1,5 +1,3 @@
-import { startAnalytics, track } from './analytics';
-startAnalytics('reader');
 import type { El } from './base';
 import { at } from './base';
 // MemoPad Reader (pilot): paste or upload up to 1,000 affirmations, pick a voice, hear them line by line
@@ -231,7 +229,6 @@ function unlock() {
 }
 function play(fromHere) {
   if (!spoken.length) openReader(); if (!spoken.length) return;
-  if (!playing) track('Memo Pad: Started Reading Aloud', { lines: spoken.length, voice });
   unlock(); playing = true; repLeft = repFor(cur); setBtn(); tick();
   if (ac && vG) return speakCurrent();
   if (fromHere || !lastSrc || aud.ended || aud.src === SILENT) speakCurrent(); else aud.play().catch(() => speakCurrent());
@@ -563,7 +560,6 @@ $('write').onclick = async () => {
   if (!tok) return (($('writeInfo').innerHTML = 'Sign in on the <a href="/memo-pad">MemoPad home page</a> first, then come back here.'));
   writing = true; $('write').disabled = true;
   const n = +pickOn('howMany').n || 25, tone = pickOn('tone').t || 'calm and steady', style = pickOn('wStyle').s || 'mixed', wantIntro = pickOn('intro').i !== '0';
-  track('Memo Pad: Wrote Affirmations With AI', { count: n, tone, style, page: 'Reader' });
   const PER = 50, nCh = Math.ceil(n / PER), done = []; let got = 0;
   const call = async body => {
     for (let a = 0; ; a++) {

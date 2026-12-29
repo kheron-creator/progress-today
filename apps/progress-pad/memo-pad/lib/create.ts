@@ -1,6 +1,4 @@
 import './rescue'; // first: crash-safe copy of anything said into Notes › Recordings
-import { startAnalytics } from './analytics';
-startAnalytics('create');
 import type { El } from './base';
 import { HOME, at } from './base';
 // MemoPad Create (pilot): write affirmations, turn them into speech, lay them over music, download the mix.

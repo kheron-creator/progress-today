@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from "next";
 import { Dosis, Poppins } from "next/font/google";
 import { cookies } from "next/headers";
 
-import { AnalyticsProvider } from "@/components/app/analytics-provider";
 import { ThemeProvider } from "@/components/app/theme-provider";
 import { parseTheme, THEME_COOKIE } from "@/lib/theme";
 
@@ -43,7 +42,6 @@ export default async function RootLayout({ children }: LayoutProps<"/progress-pa
     <html lang="en" className={`${heading.variable} ${body.variable} h-full antialiased`} data-theme={theme}>
       <body className="min-h-full bg-background font-sans text-foreground">
         <ThemeProvider initialTheme={theme}>{children}</ThemeProvider>
-        <AnalyticsProvider />
       </body>
     </html>
   );

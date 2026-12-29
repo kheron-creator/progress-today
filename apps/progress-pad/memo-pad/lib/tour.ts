@@ -43,10 +43,10 @@ export function startTour(user: { id: string; created_at?: string }) {
     at = el; box = document.createElement('div'); box.className = 'tiphint tour'; box.setAttribute('role', 'status');
     STEPS[i].say().forEach(x => { const p = document.createElement('p'); p.textContent = x; box.appendChild(p); });
     box.insertAdjacentHTML('beforeend', `<div class="touract"><small>${i + 1} of ${STEPS.length}</small><button type="button" class="tskip">Skip tips</button><button type="button" class="tgo">Got it</button></div><i class="tharrow"></i>`);
-    (box.querySelector('.tskip') as HTMLElement).onclick = () => { track('Memo Pad: Skipped Welcome Tips', { step: i + 1 }); end(STEPS.length); };
-    (box.querySelector('.tgo') as HTMLElement).onclick = () => { end(i + 1); setTimeout(show, GAP); };
+    (box.querySelector('.tskip') as HTMLElement).onclick = () => { track('Welcome Tips Skipped', { step: i + 1 }); end(STEPS.length); };
+    (box.querySelector('.tgo') as HTMLElement).onclick = () => { if (i + 1 >= STEPS.length) track('Welcome Tips Finished'); end(i + 1); setTimeout(show, GAP); };
     document.body.appendChild(box); place(); requestAnimationFrame(() => box?.classList.add('in'));
-    sessionStorage.setItem(VISIT, String(inVisit() + 1)); track('Memo Pad: Saw Welcome Tip', { step: i + 1 });
+    sessionStorage.setItem(VISIT, String(inVisit() + 1)); track('Welcome Tip Seen', { step: i + 1 });
   }
   if (next() >= STEPS.length) clearInterval(watch); else setTimeout(show, FIRST);
 }

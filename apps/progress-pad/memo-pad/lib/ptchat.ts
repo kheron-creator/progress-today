@@ -1,4 +1,3 @@
-import { track } from './analytics';
 import type { El } from './base';
 import { at } from './base';
 // PT in the Pad panel (preview, practice mode). Two looks to try side by side:
@@ -91,13 +90,13 @@ export function ptMount() {
   const root = document.getElementById('ptRoot'); if (!root) return;
   root.querySelectorAll('[data-hist]').forEach(b => (b as El).onclick = e => { e.stopPropagation(); const v = (b as El).dataset.hist; if (v === 'open') openHist(); else if (v === 'close') { hist = null; rerender(); } else if (v === 'days') { hist = { days: hist.days }; rerender(); } else openDay(v); });
   root.querySelectorAll('[data-mem]').forEach(b => (b as El).onclick = async e => { e.stopPropagation(); const v = (b as El).dataset.mem;
-    if (v === 'open') { memView = true; mem = null; rerender(); await memLoad(); rerender(); autoTag(); } else if (v === 'close') { memView = false; rerender(); } else { if (await memForget(v)) track('Memo Pad: Deleted Memory Box Note'); rerender(); } });
+    if (v === 'open') { memView = true; mem = null; rerender(); await memLoad(); rerender(); autoTag(); } else if (v === 'close') { memView = false; rerender(); } else { await memForget(v); rerender(); } });
   const mq = root.querySelector('.ptmemq'); if (mq) (mq as El).oninput = () => { memQ = (mq as El).value; memFilter(root); };
   root.querySelectorAll('[data-mtag]').forEach(b => (b as El).onclick = e => { e.stopPropagation(); memTag = memTag === (b as El).dataset.mtag ? '' : (b as El).dataset.mtag; memFilter(root); });
   root.querySelectorAll('[data-pin]').forEach(b => (b as El).onclick = async e => { e.stopPropagation(); await memPin((b as El).dataset.pin); rerender(); });
   root.querySelector('[data-memcheck]')?.addEventListener('click', e => { e.stopPropagation(); localStorage.setItem(MEMCHECK, localDay()); memView = false; talk('Let’s do my Memory Box check.'); });
   if (memView) memFilter(root);
-  const mf = root.querySelector('.ptmemadd'); if (mf) (mf as El).onsubmit = async e => { e.preventDefault(); e.stopPropagation(); const t = mf.querySelector('input').value.trim(); if (t) { if ((await memSave([t])).length) track('Memo Pad: Added Memory Box Note'); rerender(); } };
+  const mf = root.querySelector('.ptmemadd'); if (mf) (mf as El).onsubmit = async e => { e.preventDefault(); e.stopPropagation(); const t = mf.querySelector('input').value.trim(); if (t) { await memSave([t]); rerender(); } };
   root.querySelectorAll('[data-pp]').forEach(b => (b as El).onclick = e => { e.preventDefault(); e.stopPropagation(); document.getElementById((b as El).dataset.pp)?.click(); });
   root.querySelector('[data-ptback]')?.addEventListener('click', e => { e.stopPropagation(); stopPt(); goBack(); });
   root.querySelector('[data-new]')?.addEventListener('click', e => { e.stopPropagation(); conv = []; convFresh = true; rerender(); });
@@ -314,7 +313,7 @@ async function doActions(acts) {
       if (a.type === 'add_trigger') {
         const name = String(a.name || '').trim().slice(0, 120); if (!name) continue;
         const L = await triggerLib(); let t = L.find(x => norm(x.name) === norm(name));
-        if (!t) { const r = await supabase.from('triggers').insert({ user_id: u, name, emoji: null }).select('id,name').single(); if (r.error) throw r.error; t = r.data; L.push(t); track('Memo Pad: Created Trigger', { via: 'pt' }); }
+        if (!t) { const r = await supabase.from('triggers').insert({ user_id: u, name, emoji: null }).select('id,name').single(); if (r.error) throw r.error; t = r.data; L.push(t); }
         const days = [...new Set((a.dates?.length ? a.dates : ['today']).map(d => dayFrom(d, today)).filter(Boolean))].slice(0, 31);
         let put = 0;
         for (const day of days) {
@@ -322,27 +321,24 @@ async function doActions(acts) {
           if ((q.data || []).some(x => x.trigger_id === t.id)) continue;
           const r = await supabase.from('date_assignments').insert({ user_id: u, on_date: day, kind: 'trigger', trigger_id: t.id, position: (q.data || []).reduce((m, x) => Math.max(m, x.position), -1) + 1 }); if (r.error) throw r.error; put++;
         }
-        if (put) track('Memo Pad: Added Triggers to Day', { count: put, via: 'pt' });
         done.push({ kind: 'trigger', text: `${t.name} · ${days.length === 1 ? (days[0] === today ? 'today' : days[0] === addDays(today, 1) ? 'tomorrow' : new Date(days[0] + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })) : days.length + ' days'}` });
       } else if (a.type === 'tick_trigger') {
         const L = await triggerLib(), t = L.find(x => norm(x.name) === norm(a.name)) || L.find(x => norm(x.name).includes(norm(a.name)) || norm(a.name).includes(norm(x.name))); if (!t) continue;
         const times = Math.max(1, Math.min(20, +a.value || 1));
         const r = await supabase.from('date_trigger_states').upsert({ user_id: u, on_date: today, trigger_id: t.id, status: 'achieved', times_done: times, updated_at: new Date().toISOString() }, { onConflict: 'user_id,on_date,trigger_id' }); if (r.error) throw r.error;
         const P = getPad(); if (P && !P.done.some(d => d.title === t.name)) await supabase.from('writing_entries').insert({ user_id: u, on_date: today, kind: 'done', title: t.name.slice(0, 500), notes: 'Trigger · MemoPad' });
-        track('Memo Pad: Completed Trigger', { on_date: today, via: 'pt' });
         done.push({ kind: 'tick', text: t.name + (times > 1 ? ` ×${times}` : '') });
       } else if (a.type === 'rate_pillar') {
         const p = norm(a.name).split(' ')[0], v = Math.round(+a.value); if (!PILL.includes(p) || !(v >= 1 && v <= 10)) continue;
         const r = await supabase.from('pillar_entries').upsert({ user_id: u, on_date: today, pillar_id: p, rating: v, updated_at: new Date().toISOString() }, { onConflict: 'user_id,on_date,pillar_id' }); if (r.error) throw r.error;
-        track('Memo Pad: Rated Life Pillar', { pillar: p, on_date: today, via: 'pt' });
         done.push({ kind: 'pillar', text: `${cap(p)} ${v}/10` });
       } else if (a.type === 'add_sweep' || a.type === 'move_sweep') {
         const day = dayFrom((a.dates || [])[0] || 'today', today) || today, P = getPad();
         if (a.type === 'add_sweep') {
-          const r = await supabase.from('mind_sweep_items').insert({ user_id: u, on_date: day, title: String(a.name).slice(0, 500), status: 'todo' }).select('id').single(); if (r.error) throw r.error; a.ref = { t: 'mind_sweep_items', id: r.data.id }; track('Memo Pad: Added Mind Sweep Item', { via: 'pt' });
+          const r = await supabase.from('mind_sweep_items').insert({ user_id: u, on_date: day, title: String(a.name).slice(0, 500), status: 'todo' }).select('id').single(); if (r.error) throw r.error; a.ref = { t: 'mind_sweep_items', id: r.data.id };
         } else {
           const open = (P?.sweep || []).filter(y => y.status === 'todo'), x = open.find(y => norm(y.title) === norm(a.name)) || open.find(y => norm(y.title).includes(norm(a.name)) || norm(a.name).includes(norm(y.title))); if (!x) continue;
-          const r = await supabase.from('mind_sweep_items').update({ on_date: day, updated_at: new Date().toISOString() }).eq('id', x.id).eq('user_id', u); if (r.error) throw r.error; a.name = x.title; track('Memo Pad: Moved Mind Sweep Item', { count: 1, via: 'pt' });
+          const r = await supabase.from('mind_sweep_items').update({ on_date: day, updated_at: new Date().toISOString() }).eq('id', x.id).eq('user_id', u); if (r.error) throw r.error; a.name = x.title;
         }
         done.push({ kind: 'sweep', text: `${a.name} · ${dayWord(day, today)}`, ...(a.ref ? { ref: a.ref, raw: String(a.name) } : {}) });
       } else if (a.type === 'sort_sweep') {
@@ -350,25 +346,21 @@ async function doActions(acts) {
         const q = QUADS.find(y => y[0] === norm(a.text)), k = norm(a.name); if (!q || !k) continue;
         const open = (getPad()?.sweep || []).filter(y => y.status === 'todo'), x = open.find(y => norm(y.title) === k) || open.find(y => norm(y.title).includes(k) || k.includes(norm(y.title))); if (!x) continue;
         const r = await supabase.from('mind_sweep_items').update({ priority: q[0], updated_at: new Date().toISOString() }).eq('id', x.id).eq('user_id', u); if (r.error) throw r.error;
-        track('Memo Pad: Sorted Mind Sweep Item', { box: q[0], via: 'pt' });
         done.push({ kind: 'sweep', text: `${x.title} · ${q[1]}` });
       } else if (a.type === 'add_note') {
         const title = String(a.name).slice(0, 200), body = String(a.text || '').trim();
         const r = await supabase.from('memopad_notes').insert({ user_id: u, title, body: body && norm(body) !== norm(title) ? body : null }).select('id').single(); if (r.error) throw r.error;
-        track('Memo Pad: Created Note', { via: 'pt' });
         done.push({ kind: 'notes', text: title, ref: { t: 'memopad_notes', id: r.data.id } });
       } else if (a.type === 'pillar_note') {
         const p = norm(a.name).split(' ')[0], t = String(a.text || '').trim(); if (!PILL.includes(p) || !t) continue;
         const q = await supabase.from('pillar_entries').select('rating,notes').eq('user_id', u).eq('on_date', today).eq('pillar_id', p).maybeSingle();
         const notes = [q.data?.notes, t].filter(Boolean).join('\n').slice(0, 4000);
         const r = await supabase.from('pillar_entries').upsert({ user_id: u, on_date: today, pillar_id: p, rating: q.data?.rating ?? 5, notes, updated_at: new Date().toISOString() }, { onConflict: 'user_id,on_date,pillar_id' }); if (r.error) throw r.error;
-        track('Memo Pad: Added Pillar Note', { pillar_count: 1, via: 'pt' });
         done.push({ kind: 'pillar', text: `${cap(p)}: ${t}` });
       } else if (a.type === 'add_sprint') {
         const name = String(a.name).slice(0, 120), steps = String(a.text || '').split('|').map(x => x.trim()).filter(Boolean).slice(0, 12);
         const id = (name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'sprint') + '-' + Date.now().toString(36);
         const r = await supabase.from('micro_sprints').insert({ user_id: u, id, data: { name, start: today, status: 'active', tasks: steps.map(x => ({ text: x.slice(0, 160) })), activity: [] } }); if (r.error) throw r.error;
-        track('Memo Pad: Started Sprint', { step_count: steps.length, via: 'pt' });
         done.push({ kind: 'sprint', text: `${name}${steps.length ? ` · ${steps.length} steps` : ''}` });
       } else if (a.type === 'add_sprint_step') {
         const t = String(a.text || '').trim(); if (!t) continue;
@@ -376,13 +368,12 @@ async function doActions(acts) {
         const x = L.find(y => norm(y.data?.name) === norm(a.name)) || L.find(y => norm(y.data?.name).includes(norm(a.name)) || norm(a.name).includes(norm(y.data?.name))); if (!x) continue;
         const d = x.data, tk = d.tasks || (d.tasks = []), at = tk.findIndex(y => y.draft); tk.splice(at < 0 ? tk.length : at, 0, { text: t.slice(0, 160) });
         const r = await supabase.from('micro_sprints').update({ data: d }).eq('user_id', u).eq('id', x.id); if (r.error) throw r.error;
-        track('Memo Pad: Updated Sprint', { change: 'step_added_by_pt' });
         done.push({ kind: 'sprint', text: `${d.name}: ${t}` });
       } else if (a.type === 'hold') {
         const t = String(a.text || a.name).trim(); if (!t) continue;
         // a to-do is never held (Kheron 2026-12-24): "I need to … ASAP" goes straight on today's To-do list
         if (looksTodo(t)) {
-          const r = await supabase.from('mind_sweep_items').insert({ user_id: u, on_date: today, title: t.slice(0, 500), status: 'todo' }).select('id').single(); if (r.error) throw r.error; track('Memo Pad: Added Mind Sweep Item', { via: 'pt' });
+          const r = await supabase.from('mind_sweep_items').insert({ user_id: u, on_date: today, title: t.slice(0, 500), status: 'todo' }).select('id').single(); if (r.error) throw r.error;
           done.push({ kind: 'sweep', text: `${t} · today`, ref: { t: 'mind_sweep_items', id: r.data.id }, raw: t }); continue;
         }
         const saved = await memSave(['⏳ ' + t.slice(0, 196)]); if (saved.length) done.push({ kind: 'memory', text: 'Kept to check: ' + t.slice(0, 80), ref: { t: 'memopad_pt_memory', id: saved[0].id } });
@@ -398,7 +389,6 @@ async function doActions(acts) {
         const P = getPad(), x = (P?.sweep || []).filter(y => y.status === 'todo').find(y => norm(y.title) === norm(a.name)) || (P?.sweep || []).filter(y => y.status === 'todo').find(y => norm(y.title).includes(norm(a.name))); if (!x) continue;
         const r = await supabase.from('mind_sweep_items').update({ status: 'achieved', updated_at: new Date().toISOString() }).eq('id', x.id).eq('user_id', u); if (r.error) throw r.error;
         await supabase.from('writing_entries').insert({ user_id: u, on_date: today, kind: 'done', title: x.title.slice(0, 500), notes: 'Ticked off in MemoPad' });
-        track('Memo Pad: Completed Mind Sweep Item', { via: 'pt' });
         done.push({ kind: 'tick', text: x.title });
       }
     } catch (e) { toast('PT could not do that: ' + (e.message || e), true); }
@@ -900,7 +890,6 @@ async function send(text) {
   text = String(text || '').trim(); if (!text || busy) return;
   if (chatRec) { try { chatRec.onend = null; chatRec.stop(); } catch {} chatRec = null; }
   msgs.push({ role: 'user', text }); draft = ''; busy = true; stick = true; rerender();
-  track('Memo Pad: Sent PT Chat Message');
   try {
     const r = await ask({ mode: 'chat', history: msgs.filter(m => !m.err).map(m => ({ role: m.role, text: m.text })) });
     const m = { role: 'assistant', text: r.reply || 'Done.', cards: r.cards, items: r.items, shown: '', typing: true, done: false };

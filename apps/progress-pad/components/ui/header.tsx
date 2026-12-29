@@ -40,7 +40,7 @@ export function Header({
   const logo = <Logo variant="auto" size="sm" className="h-8 w-auto md:h-auto md:w-24 min-[1000px]:w-32 xl:w-40" />;
 
   const brand = homeHref ? (
-    <Link href={homeHref} className="flex shrink-0 items-center" aria-label="Progress Today home" data-track="Logo in Header">
+    <Link href={homeHref} className="flex shrink-0 items-center" aria-label="Progress Today home">
       {logo}
     </Link>
   ) : (

@@ -1,4 +1,3 @@
-import { track } from './analytics';
 import type { El } from './base';
 // MemoPad Notes editor, Apple Notes style: full-screen page, saves as you type,
 // Aa for Title / Heading / Subheading / Body and bold, italic, underline, strike,
@@ -211,7 +210,6 @@ function docTitle(ed) {
 }
 
 // notes autosave while you type, so an edit counts once each time a note is opened (and not for a note just written)
-function logEdit(c) { if (!c.logged) { c.logged = true; track('Memo Pad: Edited Note'); } }
 
 async function save(c) {
   clearTimeout(c.timer);
@@ -229,7 +227,6 @@ async function save(c) {
     const r = await q.select(ctx.cols).single();
     if (r.error) throw r.error;
     const isNew = !c.note?.id; c.note = r.data; ctx.onSaved(r.data, isNew);
-    if (isNew) { c.logged = true; track('Memo Pad: Created Note', { via: 'typed' }); } else logEdit(c);
     if (st && cur === c) { st.textContent = 'Saved'; c.relPaint(); }
   })().catch(err => { c.dirty = true; if (st) st.textContent = 'Not saved'; ctx.toast('Could not save that note: ' + (err.message || err), true); throw err; }).finally(() => { c.saving = null; });
   return c.saving;
@@ -242,7 +239,7 @@ async function meta(c, patch) {
   if (!c.note.id) return true;
   const r = await c.ctx.supabase.from('memopad_notes').update(patch).eq('id', c.note.id).eq('user_id', c.ctx.user.id).select(c.ctx.cols).single();
   if (r.error) { Object.assign(c.note, old); c.head(); c.tagsPaint(); c.ctx.toast('Could not change that: ' + r.error.message, true); return false; }
-  c.note = r.data; c.ctx.onSaved(r.data, false); logEdit(c); return true;
+  c.note = r.data; c.ctx.onSaved(r.data, false); return true;
 }
 
 async function pin(c) {
@@ -251,7 +248,7 @@ async function pin(c) {
   if (!c.note?.id) { c.note = { ...(c.note || {}), pinned: on }; return; }
   const r = await c.ctx.supabase.from('memopad_notes').update({ pinned: on }).eq('id', c.note.id).eq('user_id', c.ctx.user.id).select(c.ctx.cols).single();
   if (r.error) { b.classList.toggle('on', !on); return c.ctx.toast('Could not pin that note: ' + r.error.message, true); }
-  c.note = r.data; c.ctx.onSaved(r.data, false); logEdit(c); c.ctx.toast(on ? 'Pinned to the top ✓' : 'Unpinned', false, 1400);
+  c.note = r.data; c.ctx.onSaved(r.data, false); c.ctx.toast(on ? 'Pinned to the top ✓' : 'Unpinned', false, 1400);
 }
 
 async function del(c) {
@@ -260,7 +257,7 @@ async function del(c) {
     await c.saving?.catch(() => {});
     const r = await c.ctx.supabase.from('memopad_notes').delete().eq('id', c.note.id).eq('user_id', c.ctx.user.id);
     if (r.error) return c.ctx.toast('Could not delete that note: ' + r.error.message, true);
-    c.ctx.onDeleted(c.note.id); track('Memo Pad: Deleted Note');
+    c.ctx.onDeleted(c.note.id);
     const ps = notePaths(c.note); if (ps.length) c.ctx.supabase.storage.from(PHOTO_BUCKET).remove(ps).catch(() => {});
   }
   c.ctx.toast('Note deleted', false, 1500);

@@ -12,7 +12,7 @@ type Beat = {
   el: HTMLAudioElement; has: () => boolean; title: () => string; group: () => string; url: () => string;
   playing: () => boolean; play: () => void; first: () => void; pause: () => void; vol: () => number; setVol: (v: number) => void; setIndependent: (on: boolean) => void;
 };
-type Opts = { audio: any; getCur: () => any; togglePlay: () => void; beat: Beat; bps: number; track?: (e: string) => void };
+type Opts = { audio: any; getCur: () => any; togglePlay: () => void; beat: Beat; bps: number };
 
 const FOLD = 'mp.lanesFold';
 const V = '#25DD5F', B = '#E10195';
@@ -24,7 +24,7 @@ const SPK = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" 
 const fmt = (t: number) => { t = Math.max(0, Math.floor(t || 0)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
 const esc = (s: string) => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-export function initLanes({ audio, getCur, togglePlay, beat, bps, track = () => {} }: Opts) {
+export function initLanes({ audio, getCur, togglePlay, beat, bps }: Opts) {
   const box = document.getElementById('lanes');
   if (!box) return { refresh: () => {} };
   const $ = (id: string) => document.getElementById(id) as any;
@@ -86,7 +86,7 @@ export function initLanes({ audio, getCur, togglePlay, beat, bps, track = () => 
     const at = (y: number) => { const r = tr.getBoundingClientRect(); volSet(k, 1 - (y - r.top) / r.height); };
     el.addEventListener('pointerdown', (e: PointerEvent) => { dn = true; try { el.setPointerCapture(e.pointerId); } catch {} at(e.clientY); e.preventDefault(); });
     el.addEventListener('pointermove', (e: PointerEvent) => { if (dn) at(e.clientY); });
-    const up = () => { if (dn) { dn = false; track(k === 'v' ? 'Memo Pad: Lanes Voice Volume' : 'Memo Pad: Lanes Beat Volume'); } };
+    const up = () => { if (dn) { dn = false; } };
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
     el.addEventListener('keydown', (e: KeyboardEvent) => { const d = e.key === 'ArrowUp' || e.key === 'ArrowRight' ? 0.05 : e.key === 'ArrowDown' || e.key === 'ArrowLeft' ? -0.05 : 0; if (!d) return; e.preventDefault(); e.stopPropagation(); volSet(k, volOf(k) + d); });
   });
@@ -105,7 +105,7 @@ export function initLanes({ audio, getCur, togglePlay, beat, bps, track = () => 
     };
     w.addEventListener('pointerdown', (e: PointerEvent) => { if (k === 'b' && !beat.has()) { pickBeat(); return; } dn = true; w.classList.add('drag'); try { w.setPointerCapture(e.pointerId); } catch {} seek(e.clientX); });
     w.addEventListener('pointermove', (e: PointerEvent) => { if (dn) seek(e.clientX); });
-    const up = () => { if (dn) { dn = false; w.classList.remove('drag'); track(k === 'v' ? 'Memo Pad: Lanes Voice Seek' : 'Memo Pad: Lanes Beat Seek'); } };
+    const up = () => { if (dn) { dn = false; w.classList.remove('drag'); } };
     w.addEventListener('pointerup', up); w.addEventListener('pointercancel', up);
     w.addEventListener('keydown', (e: KeyboardEvent) => {
       const d = e.key === 'ArrowRight' ? 5 : e.key === 'ArrowLeft' ? -5 : 0; if (!d) return; e.preventDefault(); e.stopPropagation();
@@ -182,11 +182,11 @@ export function initLanes({ audio, getCur, togglePlay, beat, bps, track = () => 
   $('lnbPlay').onclick = () => { if (!beat.has()) { beat.first(); setTimeout(paint, 360); return; } if (beat.playing()) beat.pause(); else beat.play(); setTimeout(paint, 360); };
   $('lnBoth').onclick = () => {
     const any = !audio.paused || beat.playing();
-    if (any) { if (!audio.paused) togglePlay(); if (beat.playing()) beat.pause(); track('Memo Pad: Lanes Pause Both'); }
-    else { if (beat.has()) beat.play(); else beat.first(); if (audio.paused) togglePlay(); track('Memo Pad: Lanes Play Both'); }
+    if (any) { if (!audio.paused) togglePlay(); if (beat.playing()) beat.pause(); }
+    else { if (beat.has()) beat.play(); else beat.first(); if (audio.paused) togglePlay(); }
     setTimeout(paint, 360);
   };
-  $('lnFold').onclick = () => { openVol(''); folded = !folded; localStorage.setItem(FOLD, folded ? '1' : '0'); paint(); requestAnimationFrame(() => paintTime('b')); track(folded ? 'Memo Pad: Lanes Beat Hidden' : 'Memo Pad: Lanes Beat Shown'); };
+  $('lnFold').onclick = () => { openVol(''); folded = !folded; localStorage.setItem(FOLD, folded ? '1' : '0'); paint(); requestAnimationFrame(() => paintTime('b')); };
 
   function paint() {
     folded = isFolded(); // the switches can load after the first drawing

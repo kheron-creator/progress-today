@@ -83,7 +83,6 @@ export function NavLinks({
             .replace(/\b\w/g, (char) => char.toUpperCase())
           : item.label;
         // Read by the analytics click listener, e.g. "Triggers in Nav Bar".
-        const trackLabel = `${item.label.toLowerCase().replace(/\b\w/g, (char) => char.toUpperCase())} in ${stacked ? "Menu" : "Nav Bar"}`;
         const content = (
           <>
             <span className={cn("inline-flex shrink-0 items-center justify-center", stacked && "size-5 text-primary [&_svg]:size-5")}>
@@ -149,7 +148,6 @@ export function NavLinks({
               href={item.href}
               aria-current={isSelected ? "page" : undefined}
               className={itemClassName}
-              data-track={trackLabel}
               onClick={() => onSelect?.(item.id)}
             >
               {content}
@@ -164,7 +162,6 @@ export function NavLinks({
             aria-current={isSelected ? "page" : undefined}
             onClick={() => onSelect?.(item.id)}
             className={itemClassName}
-            data-track={trackLabel}
           >
             {content}
           </button>

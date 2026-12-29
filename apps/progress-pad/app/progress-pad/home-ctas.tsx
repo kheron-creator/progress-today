@@ -11,14 +11,13 @@ type HomeCtasProps = {
 export function HomeCtas({ size = "lg", className, compact = false }: HomeCtasProps) {
   return (
     <div className={cn("flex flex-wrap items-center gap-3", className)}>
-      <Button size={size} href="/signup" data-track="Get Started on Landing Page">
+      <Button size={size} href="/signup">
         {LANDING.primaryCta}
       </Button>
       <Button
         size={size}
         look="outline"
         href="/login"
-        data-track="Sign In on Landing Page"
         className={cn(compact && "max-sm:hidden")}
       >
         {LANDING.secondaryCta}

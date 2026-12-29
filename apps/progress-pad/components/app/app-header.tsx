@@ -27,7 +27,6 @@ function MemoPadLink() {
   return (
     <a
       href={MEMOPAD_URL}
-      data-track="Memo Pad in Header"
       aria-label="Open MemoPad"
       title="Open MemoPad"
       className="type-label inline-flex h-9 items-center gap-1.5 rounded-full px-2 text-foreground hover:bg-background-subtle md:px-3"
@@ -143,7 +142,6 @@ function AccountMenu({
           <Link
             href="/profile"
             role="menuitem"
-            data-track="Profile in Account Menu"
             className="flex items-start gap-2 border-b border-border px-3 py-2 hover:bg-background-subtle"
             onClick={() => setOpen(false)}
           >
@@ -174,7 +172,6 @@ function AccountMenu({
             type="button"
             role="menuitem"
             className="type-label flex w-full items-center gap-2 px-3 py-2 text-left text-foreground hover:bg-background-subtle disabled:opacity-60"
-            data-track="Log Out in Account Menu"
             disabled={pending}
             onClick={() => {
               confirmLeave(() => {

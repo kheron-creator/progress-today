@@ -1,4 +1,3 @@
-import { track } from './analytics';
 import { at } from './base';
 // A small floating Mind Sweep: tick off, add and edit Progress Pad Mind Sweep items.
 // Same login and database as the Progress Pad website, so both stay in step.
@@ -63,9 +62,9 @@ export function mountSweep(doc, win) {
     if (pending) return;
     items = data || []; loaded = true; error = ''; render();
   }
-  async function save(fn, undo, msg, saved = () => {}) {
+  async function save(fn, undo, msg) {
     pending++; error = '';
-    try { const { error: e } = await fn(); if (e) throw e; saved(); }
+    try { const { error: e } = await fn(); if (e) throw e; }
     catch { undo(); error = msg; }
     finally { pending--; render(); }
   }
@@ -107,8 +106,7 @@ export function mountSweep(doc, win) {
     const it = items.find(i => i.id === id); if (!it) return;
     const prev = it.status; it.status = prev === 'achieved' ? 'todo' : 'achieved'; render();
     save(() => supabase.from('mind_sweep_items').update({ status: it.status, updated_at: new Date().toISOString() }).eq('id', id).eq('user_id', uid),
-      () => { it.status = prev; }, 'Could not save that tick. Try again.',
-      () => track(prev === 'achieved' ? 'Memo Pad: Reopened Mind Sweep Item' : 'Memo Pad: Completed Mind Sweep Item', { via: 'pop_out' }));
+      () => { it.status = prev; }, 'Could not save that tick. Try again.');
   }
   function add(title) {
     title = title.trim().slice(0, 500); if (!title || !uid) return;
@@ -120,8 +118,7 @@ export function mountSweep(doc, win) {
       const r = await supabase.from('mind_sweep_items').insert({ user_id: uid, on_date: t, title, status: 'todo', sort_order }).select('id,title,status,on_date,sort_order,created_at').single();
       if (!r.error) Object.assign(temp, r.data);
       return r;
-    }, () => { items = items.filter(i => i !== temp); doc.getElementById('swAdd').value = title; }, 'Could not add that. Try again.',
-      () => track('Memo Pad: Added Mind Sweep Item', { via: 'pop_out' }));
+    }, () => { items = items.filter(i => i !== temp); doc.getElementById('swAdd').value = title; }, 'Could not add that. Try again.');
   }
   function finishEdit(input, keep) {
     const id = input.dataset.ed, it = items.find(i => i.id === id); editing = null;
@@ -129,8 +126,7 @@ export function mountSweep(doc, win) {
     if (!it || !keep || !title || title === it.title) { render(); return; }
     const prev = it.title; it.title = title; render();
     save(() => supabase.from('mind_sweep_items').update({ title, updated_at: new Date().toISOString() }).eq('id', id).eq('user_id', uid),
-      () => { it.title = prev; }, 'Could not save that change. Try again.',
-      () => track('Memo Pad: Edited Pad Entry', { kind: 'mind_sweep' }));
+      () => { it.title = prev; }, 'Could not save that change. Try again.');
   }
 
   root.addEventListener('submit', e => { e.preventDefault(); add(doc.getElementById('swAdd').value); });

@@ -1,8 +1,10 @@
-import { LAUNCH, LIVE, flag, shown, loadFlags, launchTracks, LAUNCH_PLAYLIST_NAME, launchSub, adminTools, setting } from './flags'; // first: which features this site shows
+import { LAUNCH, LIVE, flag, shown, loadFlags, launchTracks, LAUNCH_PLAYLIST_NAME, launchSub, adminTools, setting, isAdmin } from './flags'; // first: which features this site shows
 import { rescueInit } from './rescue'; // first: watches every microphone recogniser (crash-safe copy into Notes › Recordings)
 import type { El } from './base';
 import { MEMO_AUTH, withMemoNext } from '@/lib/auth/memo-next';
-import { startAnalytics, track, trackWriting, type PadVia } from './analytics';
+import { markAdmin, rememberPrompt, startAnalytics, track, trackInfo, trackNow, type PromptReason } from './analytics';
+import type { PlaylistKind } from '@progress-today/analytics';
+import { watchListening } from './listening';
 startAnalytics('home');
 import { HOME, at } from './base';
 import { lineRepeater, RATES } from './linerep';
@@ -131,7 +133,7 @@ function showAuth(msg?, stay?) {
 }
 $('signOut').onclick = async () => {
   if (!confirm('Sign out of MemoPad on this device?')) return;
-  audio.pause(); await supabase.auth.signOut(); await cacheClear(); location.reload();
+  audio.pause(); trackNow('Signed Out'); await supabase.auth.signOut(); await cacheClear(); location.reload();
 };
 // delete account: typed confirmation, then the server removes the account, its data and its files
 {
@@ -158,7 +160,7 @@ $('signOut').onclick = async () => {
         : status === 401 ? 'Please sign in again, then try once more.' : "Couldn't delete your account. Please try again.";
       return;
     }
-    audio.pause(); track('Memo Pad: Deleted Account');
+    audio.pause(); trackNow('Account Deleted');
     try { await supabase.auth.signOut({ scope: 'local' }); } catch {}
     try { await cacheClear(); } catch {}
     // everything remembered on this device, including words not yet sent to Notes
@@ -173,16 +175,17 @@ async function start(u) {
   if (user && user.id === u.id) return;
   if (!u.guest) {
     carryGuestData(u.id); // playlists, loves and plays made as a guest on this device move into the account
-    if (localStorage.getItem('mp.fromTrial')) { localStorage.removeItem('mp.fromTrial'); track('signup_from_trial'); }
+    if (localStorage.getItem('mp.fromTrial')) { localStorage.removeItem('mp.fromTrial'); }
   }
   if (!u.guest) await Promise.race([loadFlags(u.id), new Promise(r => setTimeout(r, 2500))]); else loadFlags();
+  if (!u.guest) markAdmin(isAdmin());
   problemsSignedIn(!u.guest); setTimeout(problemBell, 1500);
   launchUi();
   user = u; document.documentElement.classList.toggle('guest', !!u.guest); setTimeout(() => { try { padData = null; if (vizStyle === 'pad') padLoad(); sideTab(localStorage.getItem('mp.side')); } catch {} }, 0);
   $('auth').hidden = true; $('app').hidden = false;
   $('whoTxt').textContent = u.guest ? 'Listening as a guest' : u.email || 'Signed in'; $('whoSide').textContent = u.guest ? '' : u.email || '';
   $('acctMore').hidden = !!u.guest;
-  if (u.guest) { $('signOut2').textContent = 'Sign up or sign in'; $('signOut2').onclick = () => openSignup(''); }
+  if (u.guest) { $('signOut2').textContent = 'Sign up or sign in'; $('signOut2').onclick = () => openSignup('', 'Account menu'); }
   // instant: show the offline cache, then refresh from Supabase
   const cached = (await cacheAll()).filter(t => (t.user_id === u.id || t.is_shared || (u.guest && t.is_public)) && listed(t));
   tracks = cached.map(t => ({ ...t, peaks: t.peaks ? Float32Array.from(t.peaks) : null })).sort((a, b) => b.added - a.added);
@@ -223,24 +226,24 @@ function launchUi() {
 }
 // ---------- play first, account optional: guests can listen to the launch playlist straight away ----------
 const SIGNUP = MEMO_AUTH.signup, SIGNIN = MEMO_AUTH.signin;
-function openSignup(why) {
+function openSignup(why: string, reason: PromptReason = ({ Chapters: 'Chapters', 'Loving a track': 'Loving a track', trial: 'Trial ended' } as Record<string, PromptReason>)[why] || 'After listening') {
   let d = $('suDlg');
+  const now = () => d.dataset.reason as PromptReason; // the box is made once and used for every reason
   if (!d) {
     document.body.insertAdjacentHTML('beforeend', `<div class="cv" id="suDlg"><div class="box small sudlg" role="dialog" aria-labelledby="suH"><h3 id="suH">Keep what you love</h3><p class="lead" id="suWhy"></p><p class="lead">Sign up free to save the tracks you love and your playlists. It takes a minute.</p><a class="pill" id="suGo" href="${SIGNUP}">SIGN UP FREE</a><p class="small">Already have an account? <a href="${SIGNIN}">Sign in</a></p><div class="acts"><button type="button" id="suSkip">Skip</button></div></div></div>`);
     d = $('suDlg');
-    $('suSkip').onclick = () => { if (d.dataset.noskip) return; if (d.dataset.why === TRIAL_WHY) sessionStorage.setItem('mp.trialSkip', '1'); d.classList.remove('open'); sessionStorage.setItem('mp.suSkip', '1'); track('Memo Pad: Skipped Sign Up Prompt'); };
+    $('suSkip').onclick = () => { if (d.dataset.noskip) return; if (d.dataset.why === TRIAL_WHY) sessionStorage.setItem('mp.trialSkip', '1'); d.classList.remove('open'); sessionStorage.setItem('mp.suSkip', '1'); track('Sign Up Prompt Skipped', { reason: now() }); };
     d.addEventListener('click', e => { if ((e.target as El).id === 'suDlg') $('suSkip').click(); });
-    $('suGo').addEventListener('click', () => { track('Memo Pad: Opened Sign Up', { from: d.dataset.why || 'prompt' }); if (d.dataset.why === TRIAL_WHY) localStorage.setItem('mp.fromTrial', '1'); });
-    d.querySelectorAll('a[href]').forEach(a => a.addEventListener('click', () => { if (d.dataset.why === TRIAL_WHY) localStorage.setItem('mp.fromTrial', '1'); }));
+    d.querySelectorAll('a[href]').forEach(a => a.addEventListener('click', () => { track('Sign Up Prompt Accepted', { reason: now(), to: a.id === 'suGo' ? 'Sign Up' : 'Sign In' }); rememberPrompt(now()); if (d.dataset.why === TRIAL_WHY) localStorage.setItem('mp.fromTrial', '1'); }));
   }
   const trial = why === TRIAL_WHY, skip = !trial || flag('trial_skip') !== 'off';
-  d.dataset.why = why || 'prompt'; d.classList.toggle('trialend', trial);
+  d.dataset.why = why || 'prompt'; d.dataset.reason = reason; d.classList.toggle('trialend', trial);
   $('suH').textContent = trial ? 'Your free minutes are up' : 'Keep what you love';
   $('suWhy').textContent = trial ? `Hope you enjoyed ${trialMinutes()} minutes of MemoPad. Sign up free to keep listening. Your playlists and where you got to come with you.` : why ? `${why} needs a free account.` : 'Enjoying the playlist?';
   $('suWhy').hidden = !why;
   ($('suWhy').nextElementSibling as HTMLElement).hidden = trial;
   $('suSkip').hidden = !skip; d.dataset.noskip = skip ? '' : '1';
-  d.classList.add('open'); track('Memo Pad: Saw Sign Up Prompt', { why: why || 'after listening' });
+  d.classList.add('open'); track('Sign Up Prompt Seen', { reason });
 }
 // loving a track (and adding chapters) is for people with an account: a guest who taps one sees the sign-up prompt
 // Kheron 26 Dec: guests can move between chapters freely (tap a chapter or the track outline); only adding a chapter still needs an account
@@ -267,7 +270,7 @@ initTrial({
     if (cur) localStorage.setItem('mp.trialResume', JSON.stringify({ id: cur.id, t: audio.currentTime, playing: !audio.paused }));
     await fadeAndPause(audio);
     if (cur) setPos(cur.id, audio.currentTime, true);
-    track('trial_end_prompt', { minutes: trialMinutes() }); openSignup(TRIAL_WHY);
+    openSignup(TRIAL_WHY);
   },
 });
 // resolves when the chapter playing now ends (or the track ends, or the listener pauses)
@@ -370,7 +373,7 @@ async function refreshStorage() {
 // ---------- adding audio ----------
 $('drop').onclick = e => { if ((e.target as El).id !== 'chooseBtn') $('file').click(); };
 $('chooseBtn').onclick = $('browse').onclick = () => $('file').click();
-$('libSearchBtn').onclick = () => { const w = $('libSearch'); w.hidden = !w.hidden; if (!w.hidden) $('libq').focus(); else if ($('libq').value) { $('libq').value = ''; renderLib(); } };
+$('libSearchBtn').onclick = () => { const w = $('libSearch'); w.hidden = !w.hidden; if (!w.hidden) { $('libq').focus(); track('Search Opened'); } else if ($('libq').value) { $('libq').value = ''; renderLib(); } };
 $('libSearchX').onclick = () => { $('libSearchBtn').click(); $('libSearchBtn').focus(); }; // clears and closes, like tapping the icon again
 // a document of affirmations (Word, PDF, text) goes to Create, where it becomes a voice track
 const isDoc = f => /\.(docx|pdf|rtf|txt|md|markdown|html?|pages|doc|odt)$/i.test(f.name) || /^(text\/|application\/(pdf|rtf|vnd\.openxml))/.test(f.type);
@@ -448,7 +451,6 @@ async function addFile(f, preCompressed?) {
     const saved = Math.max(0, Math.round((1 - out.size / before) * 100));
     toast(out === f ? `Added "${t.title}" (${mb(out.size)}).` : `Compressed ${mb(before)} → ${mb(out.size)}${saved ? ` (${saved}% smaller)` : ''}. Saved to MemoPad ✓`);
     storageUsed += out.size; refreshStorage();
-    track('Memo Pad: Uploaded Memo', { duration_s: Math.round(t.duration), size_mb: Math.round(out.size / MB * 10) / 10, compressed: out !== f });
     return t;
   } catch (err) {
     prog(null); status('');
@@ -720,7 +722,6 @@ function savePos(force) {
 audio.addEventListener('timeupdate', () => savePos(false));
 audio.addEventListener('pause', () => savePos(true));
 audio.addEventListener('ended', () => {
-  if (cur) track('Memo Pad: Finished Memo', { memo_id: cur.id, duration_s: Math.round(cur.duration || 0) });
   if (cur) setPos(cur.id, null, true);
   if (pl) { nextInPlaylist(); return; }
   if (sleep.chapter) return; // the sleep timer said stop here
@@ -804,9 +805,9 @@ async function shareLink(url, title) {
   if (navigator.share) { try { await navigator.share({ title, text: `${title} on MemoPad`, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   try { await navigator.clipboard.writeText(url); toast('Link copied. Paste it anywhere to share.'); } catch { prompt('Copy this link:', url); }
 }
-$('shMemo').onclick = () => { track('Memo Pad: Shared Memo', { memo_id: cur.id, public: !!cur.is_public, at: 'memo' }); shareLink(linkFor(cur, 0), cur.title); };
-$('shChap').onclick = () => { track('Memo Pad: Shared Memo', { memo_id: cur.id, public: !!cur.is_public, at: 'chapter' }); const c = cur.chapters[chapterAt(audio.currentTime)]; shareLink(linkFor(cur, c.t), `${cur.title} · ${c.title}`); };
-$('shHere').onclick = () => { track('Memo Pad: Shared Memo', { memo_id: cur.id, public: !!cur.is_public, at: 'moment' }); shareLink(linkFor(cur, audio.currentTime), cur.title); };
+$('shMemo').onclick = () => { track('Track Shared', { ...trackInfo(cur), what: 'Track' }); shareLink(linkFor(cur, 0), cur.title); };
+$('shChap').onclick = () => { track('Track Shared', { ...trackInfo(cur), what: 'Chapter' }); const c = cur.chapters[chapterAt(audio.currentTime)]; shareLink(linkFor(cur, c.t), `${cur.title} · ${c.title}`); };
+$('shHere').onclick = () => { track('Track Shared', { ...trackInfo(cur), what: 'Moment' }); shareLink(linkFor(cur, audio.currentTime), cur.title); };
 $('shClose').onclick = () => $('shDlg').classList.remove('open');
 $('shDlg').addEventListener('click', e => { if ((e.target as El).id === 'shDlg') $('shDlg').classList.remove('open'); });
 // opening a shared link: remember it through sign in, then jump there
@@ -837,7 +838,7 @@ function renderCatPick() {
 const BEAT_CAT = 'Beats', SONG_CAT = 'Songs';
 function setCatOf(t, c, msg?) { t.category = c || null; save(t, true).catch(() => {}); if (t === cur) renderMeta(); renderCats(); renderLib(); if (msg) toast(msg, false, 4000); }
 function toLibrary(t) {
-  const was = t.category; setCatOf(t, SONG_CAT); track('Memo Pad: Moved Beat to Library', { memo_id: t.id });
+  const was = t.category; setCatOf(t, SONG_CAT);
   toast(`"${t.title}" is in your library under Songs.`, false, 6000, { label: 'UNDO', run: () => setCatOf(t, was) });
 }
 function setCat(c) { cur.category = c || null; save(cur, true).catch(() => {}); renderMeta(); renderCats(); renderLib(); $('catDlg').classList.remove('open'); }
@@ -867,7 +868,6 @@ function deleteTrack(t) {
 }
 async function finishDelete(t) {
   pendingDel.delete(t.id);
-  track('Memo Pad: Deleted Memo', { memo_id: t.id });
   const st = await supabase.storage.from(BUCKET).remove([t.audio_path]);
   const del = await supabase.from(TABLE).delete().eq('id', t.id);
   if (del.error || st.error) { tracks.push(t); renderCats(); renderLib(); toast('Could not delete: ' + (del.error || st.error).message, true); return; }
@@ -891,8 +891,7 @@ $('closeSide').onclick = $('scrim').onclick = closeLib;
 // ---------- transport ----------
 function togglePlay() { if (!cur || !audio.src) return; if (each.inGap()) { each.cancel(); audio.dispatchEvent(new Event('pause')); return; } if (audio.paused) audio.play().catch(err => status('Tap play again to start (' + err.message + ').', true)); else audio.pause(); }
 $('play').onclick = togglePlay;
-let playedId = null;
-audio.onplay = () => { if (cur && playedId !== cur.id) { playedId = cur.id; track('Memo Pad: Played Memo', { memo_id: cur.id, own: isOwn(cur), duration_s: Math.round(cur.duration || 0), in_playlist: !!pl }); } markRecent(cur); $('playIcon').setAttribute('d', 'M16 10 h10 v44 h-10 Z M38 10 h10 v44 h-10 Z'); $('play').classList.add('on'); renderLib(); };
+audio.onplay = () => { markRecent(cur); $('playIcon').setAttribute('d', 'M16 10 h10 v44 h-10 Z M38 10 h10 v44 h-10 Z'); $('play').classList.add('on'); renderLib(); };
 ['play', 'pause'].forEach(ev => audio.addEventListener(ev, () => $('capView').classList.toggle('playing', !audio.paused)));
 ['play', 'pause'].forEach(ev => audio.addEventListener(ev, () => document.querySelectorAll('.ptplay .pp').forEach(b => { b.classList.toggle('on', !audio.paused); b.innerHTML = audio.paused ? PP_PLAY : PP_PAUSE; })));
 audio.onpause = () => { if (audio._gap) return; $('playIcon').setAttribute('d', 'M18 10 L54 32 L18 54 Z'); $('play').classList.remove('on'); renderLib(); };
@@ -910,10 +909,11 @@ async function relink(play) {
     return true;
   } finally { relinking = false; }
 }
+const cantPlay = () => { status('This audio could not play. Check your connection and try again.', true); if (cur) track('Playback Failed', trackInfo(cur)); };
 audio.onerror = () => {
   if (!cur || !audio.src) return;
-  if (srcUrl && !audio._relinked && navigator.onLine) { audio._relinked = true; relink(Date.now() - playReqAt < 8000).then(ok => { if (!ok) status('This audio could not play. Check your connection and try again.', true); }); return; }
-  status('This audio could not play. Check your connection and try again.', true);
+  if (srcUrl && !audio._relinked && navigator.onLine) { audio._relinked = true; relink(Date.now() - playReqAt < 8000).then(ok => { if (!ok) cantPlay(); }); return; }
+  cantPlay();
 };
 let playReqAt = 0;
 audio.addEventListener('playing', () => { audio._relinked = false; });
@@ -1022,7 +1022,7 @@ document.querySelectorAll('#vizSw button, #vfSw button').forEach(b => b.classLis
 // Kheron 26 Dec: the playlist version shows only Listen time and Captions (Circles removed)
 const VIZ_LOOKS = LAUNCH ? { time: 'Listen time', cap: 'Captions' } : { wave: 'Waves', time: 'Listen Time', cap: 'Captions', bars: 'Bars', circle: 'Circle' };
 // The looks under Visualiser, shown as a small row so each one is one tap away
-function vizSubUi() { const r = $('vizSub'); if (!r) return; const on = !!VIZ_LOOKS[vizStyle]; r.hidden = !on; if (!on) return; if (!r.childElementCount) { r.innerHTML = Object.entries(VIZ_LOOKS).map(([k, n]) => `<button type="button" data-sv="${k}"${VIZ_FF[k] ? ` data-ff="${VIZ_FF[k]}"` : ''}>${n}</button>`).join(''); r.querySelectorAll('button').forEach(b => b.onclick = e => { e.stopPropagation(); setViz(b.dataset.sv); }); } r.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.sv === vizStyle)); }
+function vizSubUi() { const r = $('vizSub'); if (!r) return; const on = !!VIZ_LOOKS[vizStyle]; r.hidden = !on; if (!on) return; if (!r.childElementCount) { r.innerHTML = Object.entries(VIZ_LOOKS).map(([k, n]) => `<button type="button" data-sv="${k}"${VIZ_FF[k] ? ` data-ff="${VIZ_FF[k]}"` : ''}>${n}</button>`).join(''); r.querySelectorAll('button').forEach(b => b.onclick = e => { e.stopPropagation(); const v = b.dataset.sv; if (v !== vizStyle && (v === 'time' || v === 'cap')) track('View Changed', { view: v === 'cap' ? 'Captions' : 'Listen time' }); setViz(v); }); } r.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.sv === vizStyle)); }
 function nextViz() { const k = Object.keys(VIZ_LOOKS).filter(vizOk); if (VIZ_LOOKS[vizStyle]) return k[(k.indexOf(vizStyle) + 1) % k.length]; const last = localStorage.getItem('mp.vizLast'); return VIZ_LOOKS[last] ? last : 'wave'; }
 document.querySelectorAll('#vizSw button, #vfSw button').forEach(b => (b as El).onclick = e => { e.stopPropagation(); if ((b as El).dataset.v === 'viz') { setViz(nextViz()); return; } if ((b as El).dataset.v === 'lofi' && vizStyle === 'lofi') nextLofiScene(); const was = vizStyle; setViz((b as El).dataset.v); padFull((b as El).dataset.v === 'pad', was === 'pad'); });
 // Pad fills the whole screen when tapped; scroll down for play, pause and chapters. Leaving the Pad brings the player back into view.
@@ -1290,13 +1290,13 @@ function capStUi() {
 }
 $('capSt').addEventListener('click', e => { e.stopPropagation(); const b = (e.target as El).closest('button[data-k]'); if (!b) return;
   if ((b as El).dataset.k === 'sync') { openCapSync(); return; }
-  if ((b as El).dataset.k === 'count') { capCount = !capCount; localStorage.setItem('mp.capcount', capCount ? '1' : '0'); } else { capSt = (b as El).dataset.k; localStorage.setItem('mp.caplook', capSt); track('Memo Pad: Changed Caption Look', { look: capSt }); } capStUi(); });
+  if ((b as El).dataset.k === 'count') { capCount = !capCount; localStorage.setItem('mp.capcount', capCount ? '1' : '0'); } else { capSt = (b as El).dataset.k; localStorage.setItem('mp.caplook', capSt); } capStUi(); });
 ['pointerdown', 'pointerup', 'dblclick'].forEach(t => $('capSt').addEventListener(t, e => e.stopPropagation()));
 capStUi();
 // the small Beta tag beside the date (switch "beta_notice"): a tap says what it means
 $('betaTag').onclick = () => toast('MemoPad is in beta. If anything looks off, just refresh the page.', false, 4000);
 ['pointerdown', 'pointerup', 'dblclick'].forEach(t => $('capHint').addEventListener(t, e => e.stopPropagation()));
-$('capHint').onclick = e => { e.stopPropagation(); location.reload(); };
+$('capHint').onclick = e => { e.stopPropagation(); if (cur) track('Caption Refresh Pressed', trackInfo(cur)); location.reload(); };
 const capEsc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // which affirmation (sentence) of the chapter is playing: counts sentence starts from the chapter's first word
 function capCounter(t, j) {
@@ -1407,7 +1407,7 @@ function muteVoicePaint() { const b = $('muteV'); if (!b) return; const m = audi
 // tapping the speaker mutes, and slides out a volume bar for a few seconds (Kheron 27 Dec); the bar drives #vVol, the same setting as Mix
 let muteHideT: any = 0;
 function muteVolShow() { const r = $('muteRow'), mv: any = $('muteVol'), v: any = $('vVol'); if (!r || !mv) return; if (v) mv.value = v.value; r.classList.add('open'); clearTimeout(muteHideT); muteHideT = setTimeout(() => r.classList.remove('open'), 4000); }
-$('muteV')?.addEventListener('click', e => { e.stopPropagation(); audio.muted = !audio.muted; try { BL?.voiceMute?.(audio.muted); } catch {} muteVoicePaint(); if (matchMedia('(hover: none)').matches) muteVolShow(); track(audio.muted ? 'Memo Pad: Voice Muted' : 'Memo Pad: Voice Unmuted'); });
+$('muteV')?.addEventListener('click', e => { e.stopPropagation(); audio.muted = !audio.muted; try { BL?.voiceMute?.(audio.muted); } catch {} muteVoicePaint(); if (matchMedia('(hover: none)').matches) muteVolShow(); track('Deck Muted', { deck: 'Voice', muted: audio.muted }); });
 $('muteVol')?.addEventListener('input', e => { e.stopPropagation(); const x = e.target as any, v: any = $('vVol'); if (v) { v.value = x.value; v.dispatchEvent(new Event('input')); } if (audio.muted && +x.value > 0) { audio.muted = false; try { BL?.voiceMute?.(false); } catch {} muteVoicePaint(); } muteVolShow(); });
 $('muteVol')?.addEventListener('click', e => e.stopPropagation());
 $('muteVol')?.closest('.mwrap')?.addEventListener('pointerenter', () => { const mv: any = $('muteVol'), v: any = $('vVol'); if (mv && v) mv.value = v.value; });
@@ -1427,7 +1427,7 @@ function renderChapters() {
     d.innerHTML = `<div class="n">${k + 1}</div><div style="flex:1;min-width:0"><div class="t"></div><div class="tm"><span class="tmt">${esc(cur.title)}</span><span class="tms">${short(c.t)}</span></div></div><button class="del add" title="Add to a playlist">+</button>`;
     const tt = d.querySelector('.t'); tt.textContent = c.title;
     (d.querySelector('.add') as El).onclick = e => { e.stopPropagation(); const nx = cur.chapters[k + 1]; openAddPl({ m: cur.id, t0: c.t, t1: nx ? nx.t : null, label: `${cur.title} · ${c.title}` }); };
-    d.onclick = () => { if ((tt as El).isContentEditable) return; voiceFront(); playFrom(c.t); };
+    d.onclick = () => { if ((tt as El).isContentEditable) return; track('Chapter Opened', { ...trackInfo(cur), chapter: k + 1 }); voiceFront(); playFrom(c.t); };
     if (own) {
       (tt as El).ondblclick = e => { e && e.stopPropagation && e.stopPropagation(); (tt as El).contentEditable = 'true'; (tt as El).focus(); document.getSelection().selectAllChildren(tt); };
       (tt as El).onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); (tt as El).blur(); } };
@@ -1632,7 +1632,7 @@ function transcribe(t, auto) {
         if (m.type === 'done') {
           let list = []; if (m.mode === 'word') list = m.chunks.map(c => ({ text: c.text.trim(), start: c.timestamp[0], end: c.timestamp[1] ?? c.timestamp[0] + 0.3 }));
           else m.chunks.forEach(c => list.push(...spread(c.text, c.timestamp[0], c.timestamp[1] ?? c.timestamp[0] + 3)));
-          setWords(t, list.filter(w => w.text && !/^[\[(].*[\])]$/.test(w.text)), true); track('Memo Pad: Created Transcript', { memo_id: t.id, source: 'speech' });
+          setWords(t, list.filter(w => w.text && !/^[\[(].*[\])]$/.test(w.text)), true);
           finish();
           const msg = t.words.length ? `Transcript ready: ${t.words.length} words in ${t.chapters.length} chapters ✓` : 'No speech found in this track.';
           if (here()) { status(msg); setTimeout(() => { if (!t._txMsg) status(''); }, 4000); if (!auto) setMode('tx'); }
@@ -1686,7 +1686,7 @@ function importSRT(txt) {
   if (!cur) return alert('Add the audio first, then the transcript.'); if (!isOwn(cur)) return alert('This memo is shared with you, so it is play only.');
   const list = []; const re = /(\d{1,2}:\d{2}(?::\d{2})?[.,]\d{1,3})\s*-->\s*(\d{1,2}:\d{2}(?::\d{2})?[.,]\d{1,3})[^\n]*\n([\s\S]*?)(?=\n\s*\n|$)/g; let m;
   while ((m = re.exec(txt.replace(/\r/g, '')))) list.push(...spread(m[3].replace(/<[^>]+>/g, '').replace(/\n/g, ' '), tsec(m[1]), tsec(m[2])));
-  if (list.length) { setWords(cur, list); setMode('tx'); track('Memo Pad: Created Transcript', { memo_id: cur.id, source: 'captions' }); } else alert('No captions found in that file.');
+  if (list.length) { setWords(cur, list); setMode('tx'); } else alert('No captions found in that file.');
 }
 $('rechapBtn').onclick = () => {
   if (!cur || !isOwn(cur)) return; $('pop').classList.remove('open');
@@ -1819,7 +1819,6 @@ async function cvRun(addToLib) {
       if (out.size > MAX_FILE) { msg.textContent += ' That is still over the 50 MB limit, so it cannot be added. Try a smaller preset.'; }
       else { $('cv').classList.remove('open'); const before = cvs.file.size; queue = queue.then(() => addFile(out, true)).then(() => {}); toast(`Compressed ${mb(before)} → ${mb(out.size)}. Adding…`); }
     } else dl(out, name);
-    track('Memo Pad: Converted File', { format: cvs.fmt, added_to_library: !!addToLib });
   } catch (err) { msg.textContent = 'Could not convert: ' + (err.message || err); }
   $('cvGo').disabled = $('cvAdd').disabled = false; setTimeout(() => bar.style.display = 'none', 1500);
 }
@@ -1863,7 +1862,7 @@ $('offBtn').onclick = async () => {
   else {
     if (!navigator.onLine && !t.blob) { toast('Connect to the internet to save this memo.', true); return; }
     toast('Saving for offline…', false, 20000);
-    try { const b = await getBlob(t); await audioPut(t.id, b); offline.add(t.id); navigator.storage?.persist?.(); track('Memo Pad: Saved Memo Offline', { memo_id: t.id }); toast('Saved. This memo now plays without signal.'); }
+    try { const b = await getBlob(t); await audioPut(t.id, b); offline.add(t.id); navigator.storage?.persist?.(); toast('Saved. This memo now plays without signal.'); }
     catch (e) { toast('Could not save: ' + e.message, true); }
   }
   updateOffBtn(); renderLib();
@@ -1948,7 +1947,7 @@ $('pmName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preven
 $('pmForm').addEventListener('submit', e => {
   e.preventDefault(); const name = ($('pmName').value as any).trim(); if (!name) { toast('Give your playlist a name first.', true, 2500); $('pmName').focus(); return; }
   const items = [...$('pmList').querySelectorAll('input:checked')].map(x => tracks.find(t => t.id === (x as El).value)).filter(Boolean).map(t => ({ m: t.id, label: t.title }));
-  const p = { id: crypto.randomUUID(), name, items }; playlists.push(p); openPl = p.id; savePlaylists(); closeMakePl(); $('lib').querySelector('.item.pl.open')?.scrollIntoView({ block: 'nearest' }); toast(`"${name}" added ✓`, false, 2000);
+  const p = { id: crypto.randomUUID(), name, items }; playlists.push(p); openPl = p.id; savePlaylists(); track('Playlist Created', { track_count: items.length }); closeMakePl(); $('lib').querySelector('.item.pl.open')?.scrollIntoView({ block: 'nearest' }); toast(`"${name}" added ✓`, false, 2000);
 });
 // add to one of your playlists, or to a new one named here. item null = a new playlist from scratch
 function openAddPl(item) {
@@ -1958,9 +1957,9 @@ function openAddPl(item) {
   playlists.forEach(p => { const b = document.createElement('button'); b.type = 'button'; b.className = 'plpick'; b.textContent = `${p.name}  ·  ${p.items.length}`; b.onclick = () => addTo(p); L.appendChild(b); });
   $('plNew').value = ''; $('plDlg').classList.add('open');
 }
-function addTo(p) {
+function addTo(p, isNew = false) {
   $('plDlg').classList.remove('open');
-  const add = [].concat(addItem); add.forEach(it => p.items.push({ ...it })); savePlaylists();
+  const add = [].concat(addItem); add.forEach(it => p.items.push({ ...it })); savePlaylists(); if (isNew) track('Playlist Created', { track_count: p.items.length }); else track('Playlist Edited', { change: 'Tracks added', track_count: p.items.length });
   toast(add.length > 1 ? `Added ${add.length} to "${p.name}".` : `Added to "${p.name}".`);
   if (add.length > 1) { selecting = false; sel.clear(); selPaint(); renderLib(); }
 }
@@ -1979,7 +1978,7 @@ $('selX').onclick = () => selToggle(false);
 $('selAll').onclick = () => { const L = selList(); if (sel.size === L.length) sel.clear(); else L.forEach(t => sel.add(t.id)); selPaint(); renderLib(); };
 $('selAdd').onclick = () => { const items = tracks.filter(t => sel.has(t.id)).map(t => ({ m: t.id, label: t.title })); if (items.length) openAddPl(items); };
 $('plNewGo').onclick = () => { const n = ($('plNew').value as any).trim(); if (!n) { $('plNew').focus(); return; }
-  const p = { id: crypto.randomUUID(), name: n, items: [] }; playlists.push(p); addTo(p); };
+  const p = { id: crypto.randomUUID(), name: n, items: [] }; playlists.push(p); addTo(p, true); };
 $('plNew').addEventListener('keydown', e => { if (e.key === 'Enter') $('plNewGo').click(); });
 $('plClose').onclick = () => $('plDlg').classList.remove('open');
 const keepName = () => $('peName').dispatchEvent(new Event('change'));
@@ -1988,7 +1987,7 @@ const GRIP = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor
 function movePl(p, from, to) {
   keepName(); const on = pl && pl.p === p ? p.items[pl.i] : null;
   p.items.splice(to, 0, p.items.splice(from, 1)[0]); if (on) { pl.i = p.items.indexOf(on); updatePlNow(); } // the one playing stays the one playing
-  savePlaylists(); openEditPl(p);
+  savePlaylists(); track('Playlist Edited', { change: 'Reordered', track_count: p.items.length }); openEditPl(p);
 }
 // drag a row by its handle. The other rows step around it; the row itself never leaves the page, or a phone would drop the touch
 function dragPl(e, p, row, from) {
@@ -2027,13 +2026,13 @@ function openEditPl(p) {
       e.preventDefault(); e.stopPropagation(); if (to < 0 || to >= p.items.length) return;
       movePl(p, i, to); (L.querySelectorAll('.pmgrip')[to] as El).focus();
     };
-    (r.querySelector('.pmx') as El).onclick = () => { keepName(); p.items.splice(i, 1); savePlaylists(); openEditPl(p); };
+    (r.querySelector('.pmx') as El).onclick = () => { keepName(); p.items.splice(i, 1); savePlaylists(); track('Playlist Edited', { change: 'Track removed', track_count: p.items.length }); openEditPl(p); };
     L.appendChild(r);
   });
   $('plEdit').classList.add('open'); L.scrollTop = at;
 }
 // rename: saved as you leave the box (or press Enter); an empty name keeps the old one
-$('peName').addEventListener('change', () => { const n = ($('peName').value as any).trim().slice(0, 40); if (!editPl) return; if (!n) { $('peName').value = editPl.name; return; } if (n !== editPl.name) { editPl.name = n; savePlaylists(); updatePlNow(); toast('Renamed ✓'); } });
+$('peName').addEventListener('change', () => { const n = ($('peName').value as any).trim().slice(0, 40); if (!editPl) return; if (!n) { $('peName').value = editPl.name; return; } if (n !== editPl.name) { editPl.name = n; savePlaylists(); track('Playlist Edited', { change: 'Renamed', track_count: editPl.items.length }); updatePlNow(); toast('Renamed ✓'); } });
 $('peName').addEventListener('keydown', e => { if (e.key === 'Enter') $('peName').blur(); });
 $('peUp').onclick = () => $('plFile').click();
 $('plFile').onchange = e => { const files = [...(e.target as El).files]; (e.target as El).value = ''; if (!files.length || !editPl) return; $('peName').dispatchEvent(new Event('change')); $('plEdit').classList.remove('open'); toast(`Uploading ${files.length} file${files.length === 1 ? '' : 's'} into "${editPl.name}"…`); queueFiles(files, editPl.id); };
@@ -2048,15 +2047,17 @@ $('pePick').onclick = () => {
 };
 $('pePickGo').onclick = () => {
   const p = editPl, ids = [...$('peList').querySelectorAll('input:checked')].map(x => (x as El).value); if (!ids.length) { toast('Tick at least one to add.', true, 2500); return; }
-  keepName(); ids.forEach(id => { const t = tracks.find(x => x.id === id); if (t) p.items.push({ m: t.id, label: t.title }); }); savePlaylists(); openEditPl(p); toast(`Added ${ids.length} to "${p.name}".`);
+  keepName(); ids.forEach(id => { const t = tracks.find(x => x.id === id); if (t) p.items.push({ m: t.id, label: t.title }); }); savePlaylists(); track('Playlist Edited', { change: 'Tracks added', track_count: p.items.length }); openEditPl(p); toast(`Added ${ids.length} to "${p.name}".`);
 };
 $('pePlay').onclick = () => { closePe(); if (editPl.items.length) { startPlaylist(editPl, 0); closeLib(); } };
-$('peDel').onclick = () => { if (!confirm(`Delete the playlist "${editPl.name}"? Your memos stay.`)) return; if (pl && pl.p === editPl) stopPlaylist(); playlists = playlists.filter(p => p !== editPl); savePlaylists(); $('plEdit').classList.remove('open'); };
+$('peDel').onclick = () => { if (!confirm(`Delete the playlist "${editPl.name}"? Your memos stay.`)) return; if (pl && pl.p === editPl) stopPlaylist(); playlists = playlists.filter(p => p !== editPl); savePlaylists(); track('Playlist Deleted'); $('plEdit').classList.remove('open'); };
 $('peClose').onclick = closePe;
 $('plDlg').addEventListener('click', e => { if ((e.target as El).id === 'plDlg') $('plDlg').classList.remove('open'); });
 $('plEdit').addEventListener('click', e => { if ((e.target as El).id === 'plEdit') closePe(); });
 audio.addEventListener('play', () => { if (!pl && launchOnly() && inLaunch(cur)) { const p = launchMine(), i = p ? p.items.findIndex(it => it.m === cur.id) : -1; if (i >= 0) { pl = { p, i }; updatePlNow(); } } });
-async function startPlaylist(p, i) { track('Memo Pad: Started Playlist', { item_count: p.items.length }); pl = { p, i }; audio.loop = false; await playItem(); }
+// which playlist, for Mixpanel: people's own names for them are never sent
+const plKind = (p): PlaylistKind => !p ? 'None' : p.src === 'launch' || p.id === 'launch' ? 'The Six Pillars' : 'Own playlist';
+async function startPlaylist(p, i) { track('Playlist Started', { playlist: plKind(p), track_count: p.items.length }); pl = { p, i }; audio.loop = false; await playItem(); }
 const loopPref = () => shown('mix_loop') && localStorage.getItem('mp.loop') === '1'; // while Loop is hidden, a choice made earlier can't get stuck on
 function stopPlaylist() { if (!pl) return; pl = null; audio.loop = loopPref(); updatePlNow(); renderLib(); }
 async function playItem() {
@@ -2122,7 +2123,7 @@ let otherRate = 1;
 // It is used every time that track starts; you can still change the speed while it plays.
 function bestRate(t) { if (!t) return null; const m = setting<Record<string, number>>('track_speeds', {}), v = m && +m[t.id]; return v > 0 ? v : isAcap(t) ? 0.9 : null; }
 function rateFor(t) { const v = bestRate(t) || otherRate; setTimeout(showOpts, 0); return v; }
-function setRate(v) { audio.playbackRate = v; if (!bestRate(cur)) otherRate = v; showOpts(); }
+function setRate(v) { const from = +audio.playbackRate.toFixed(2); if (+v !== from) track('Speed Changed', { from, to: +v }); audio.playbackRate = v; if (!bestRate(cur)) otherRate = v; showOpts(); }
 function bestPaint() {
   const b = bestRate(cur), el = $('bestHint'); if (!el) return; const off = !b || Math.abs((audio.playbackRate || 1) - b) < 0.001;
   el.hidden = true; // Kheron 27 Dec: the "Best at 0.9×" line is gone (the mute button sits there); the best speed still starts each track
@@ -2157,7 +2158,7 @@ document.addEventListener('click', e => { if ((e.target as El).closest?.('.besth
 const segClick = (id, f) => $(id).addEventListener('change', e => { f(+(e.target as El).value); showOpts(); });
 segClick('speed', setRate);
 segClick('eachSeg', v => { if (LIVE) return; each.set(v); localStorage.setItem('mp.each', v); });
-segClick('gapSeg', v => { each.gap(v); localStorage.setItem('mp.gap', v); });
+segClick('gapSeg', v => { track('Line Pause Changed', { seconds: v }); each.gap(v); localStorage.setItem('mp.gap', v); });
 // Kheron 26 Dec: Say each and Pause as tap buttons, so a change takes effect the moment you tap (no picker to close)
 ['eachSeg', 'gapSeg'].forEach(id => {
   const sel = $(id) as HTMLSelectElement; if (!sel || sel.dataset.tap) return; sel.dataset.tap = '1'; sel.classList.add('tapsel');
@@ -2271,6 +2272,7 @@ function toggleLove(t) {
   if (!t) return;
   if (stats.loved[t.id]) delete stats.loved[t.id]; else stats.loved[t.id] = 1;
   localStorage.setItem(statKey(), JSON.stringify(stats)); pushListen(t.id);
+  track(isLoved(t) ? 'Track Loved' : 'Track Unloved', trackInfo(t));
   renderLib(); renderLove(); toast(isLoved(t) ? 'Added to Loved ♥' : 'Removed from Loved', false, 1500);
 }
 function renderLove() {
@@ -2322,7 +2324,7 @@ function openDash() {
   $('dTop').innerHTML = top.length ? top.map(([t, v]) => `<div class="dt"><span>${esc(t.title)}</span><b>${mins(v)}</b></div>`).join('') : '<div class="dt"><span>Nothing yet. Press play to start your streak.</span></div>';
   $('dash').classList.add('open');
 }
-$('statRow').onclick = () => { closeLib(); openDash(); };
+$('statRow').onclick = () => { closeLib(); openDash(); track('Listening Stats Opened'); };
 $('dClose').onclick = () => $('dash').classList.remove('open');
 $('dash').addEventListener('click', e => { if ((e.target as El).id === 'dash') $('dash').classList.remove('open'); });
 $('signOut2').onclick = () => $('signOut').click();
@@ -2413,7 +2415,7 @@ $('peShare').onclick = () => {
   const code = b64e({ n: p.name, i: p.items.map(it => [it.m, it.t0 ?? null, it.t1 ?? null, it.label]) });
   const priv = p.items.some(it => { const t = tracks.find(x => x.id === it.m); return t && isOwn(t) && !t.is_shared; });
   if (priv) toast('Some memos in this playlist are not shared yet, so others will not hear them.', true, 6000);
-  track('Memo Pad: Shared Playlist', { item_count: p.items.length });
+  track('Playlist Shared', { track_count: p.items.length });
   shareLink(`${location.origin}${HOME}?pl=${code}`, p.name);
 };
 (() => { const q = new URLSearchParams(location.search); if (q.get('pl')) { sessionStorage.setItem('mp.plshare', q.get('pl')); history.replaceState(null, '', HOME); } })();
@@ -2423,7 +2425,7 @@ function importSharedPlaylist() {
   const items = (o.i || []).map(([m, t0, t1, label]) => ({ m, t0, t1, label })).filter(it => tracks.some(t => t.id === it.m));
   if (!items.length) { toast('None of the memos in that playlist are shared with you.', true); return; }
   let p = playlists.find(x => x.name === o.n && JSON.stringify(x.items) === JSON.stringify(items));
-  if (!p) { p = { id: crypto.randomUUID(), name: o.n || 'Shared playlist', items }; playlists.push(p); savePlaylists(); }
+  if (!p) { p = { id: crypto.randomUUID(), name: o.n || 'Shared playlist', items }; playlists.push(p); savePlaylists(); track('Shared Playlist Added', { track_count: items.length }); }
   const miss = (o.i || []).length - items.length;
   toast(`Playlist "${p.name}" added${miss ? ` (${miss} item${miss === 1 ? '' : 's'} not shared with you)` : ''}. Tap ▶ in your library to play.`, false, 6000);
 }
@@ -2555,11 +2557,11 @@ function pomoLoop() {
     const left = pomo.end - Date.now();
     document.querySelectorAll(`.ppomo[data-id="${pomo.id}"]`).forEach(b => { b.textContent = pomoFmt(left); });
     if (left > 0) return;
-    const { id, name, day } = pomo; track('Memo Pad: Finished Focus Timer', { minutes: pomoMins(name) }); pomo = null; localStorage.removeItem('mp.pomo'); clearInterval(pomoTm);
+    const { id, name, day } = pomo; pomo = null; localStorage.removeItem('mp.pomo'); clearInterval(pomoTm);
     pomoBeep(); toast(`⏰ Time's up · ${name}`, false, 8000);
     try {
       const t = padData && padData.day === day && padData.trig.find(x => x.id === id);
-      if (t) { if (t.done) { await padSetTimes(id, Math.min(999, (t.times || 1) + 1)); track('Memo Pad: Completed Trigger', { on_date: day, via: 'typed' }); } else await padTick('trig', id, false); }
+      if (t) { if (t.done) { await padSetTimes(id, Math.min(999, (t.times || 1) + 1)); } else await padTick('trig', id, false); }
     } catch (err) { toast('Could not tick it: ' + (err.message || err), true); }
     padRender();
   }, 1000);
@@ -2569,7 +2571,7 @@ function pomoToggle(id) {
   const t = padData?.trig.find(x => x.id === id); if (!t) return;
   if (pomo) toast('Switched the timer to this one', false, 1800);
   pomo = { id, name: t.name, day: padData.day, end: Date.now() + pomoMins(t.name) * 6e4 };
-  localStorage.setItem('mp.pomo', JSON.stringify(pomo)); track('Memo Pad: Started Focus Timer', { minutes: pomoMins(t.name) }); padRender(); pomoLoop();
+  localStorage.setItem('mp.pomo', JSON.stringify(pomo)); padRender(); pomoLoop();
 }
 if (pomo) setTimeout(pomoLoop, 0);
 // Reminders-style rows (Kheron, 19 Dec): only the circle ticks; tap the words to edit them; Enter adds a new row below;
@@ -2771,7 +2773,6 @@ async function calInsights() {
   const ahead = Array.from({ length: 7 }, (_, i) => dayShift(t, i + 1)).map(d => ({ d, planned: calPlanN(d) }));
   try {
     const j = await ptAsk({ mode: 'insights', month: C.m, days, ahead, streak: C.streak || 0 });
-    track('Memo Pad: Got Month Insights From PT');
     if (padCal === C) { C.ins = { text: j.reply || '', patterns: j.patterns || [] }; padRender(); }
   } catch (err) { if (padCal === C) { C.ins = null; padRender(); } toast(err.message || 'PT could not read your month.', true); }
 }
@@ -2801,7 +2802,6 @@ $('padList').addEventListener('click', async e => {
   if (a === 'mv') {
     (b as El).disabled = true; const r = await supabase.from('mind_sweep_items').update({ on_date: sel, updated_at: new Date().toISOString() }).eq('id', (b as El).dataset.id).eq('user_id', user.id);
     if (r.error) { (b as El).disabled = false; toast('Could not move it: ' + r.error.message, true); return; }
-    track('Memo Pad: Moved Mind Sweep Item', { count: 1, via: 'typed' });
     const x = padData.sweep.find(y => y.id === (b as El).dataset.id), old = x?.on_date; if (x) x.on_date = sel; C.due[sel] = (C.due[sel] || 0) + 1; padRender();
     undoToast(`Moved to ${padDay(sel)}`, async () => { await supabase.from('mind_sweep_items').update({ on_date: old || null }).eq('id', (b as El).dataset.id).eq('user_id', user.id); if (x) x.on_date = old; if (padCal) { padCal.due[sel]--; padRender(); } });
     return;
@@ -2815,7 +2815,6 @@ $('padList').addEventListener('click', async e => {
     const add = (s.data || []).filter(x => !have.has(x.kind + ':' + (x.trigger_id || x.scenario_id))).map((x, i) => ({ user_id: user.id, on_date: sel, kind: x.kind, trigger_id: x.trigger_id, scenario_id: x.scenario_id, position: base + i }));
     if (!add.length) { (b as El).disabled = false; toast((s.data || []).length ? `${padDay(sel)} already has everything from ${padDay(src)}.` : `Nothing was planned on ${padDay(src)}.`, false, 2600); return; }
     const r = await supabase.from('date_assignments').insert(add).select('id'); if (r.error) { (b as El).disabled = false; toast('Could not copy that day: ' + r.error.message, true); return; }
-    track('Memo Pad: Added Triggers to Day', { count: add.length, via: 'typed' });
     C.plan[sel] = (C.plan[sel] || 0) + add.length; padRender();
     undoToast(`Copied ${add.length} from ${padDay(src)} ✓`, async () => { await supabase.from('date_assignments').delete().in('id', r.data.map(x => x.id)).eq('user_id', user.id); if (padCal) { padCal.plan[sel] -= add.length; padRender(); } });
   }
@@ -2937,12 +2936,10 @@ async function checkinSave(b) {
   if (last && Date.now() - new Date(last.at).getTime() < 120000) { // a second tap within 2 minutes updates that check-in instead of adding a twin
     const u = await supabase.from('memopad_pillar_checkins').update({ ratings }).eq('id', last.id).eq('user_id', user.id).select('id,at,ratings').single();
     if (u.error) { b.disabled = false; toast('Could not save the check-in: ' + u.error.message, true); return; }
-    track('Memo Pad: Saved Pillar Check-In', { on_date: padData.day, rated_count: Object.keys(ratings).length });
     padData.checkins[padData.checkins.length - 1] = u.data; padRender(); toast(`Check-in updated · ${ckTime(u.data.at)} · ${ckAvg(ratings)}`, false, 1800); return;
   }
   const r = await supabase.from('memopad_pillar_checkins').insert({ user_id: user.id, on_date: padData.day, ratings }).select('id,at,ratings').single();
   if (r.error) { b.disabled = false; toast('Could not save the check-in: ' + r.error.message, true); return; }
-  track('Memo Pad: Saved Pillar Check-In', { on_date: padData.day, rated_count: Object.keys(ratings).length });
   padData.checkins.push(r.data); padRender();
   undoToast(`Check-in saved · ${ckTime(r.data.at)} · ${ckAvg(ratings)}`, async () => { await supabase.from('memopad_pillar_checkins').delete().eq('id', r.data.id).eq('user_id', user.id); padData.checkins = padData.checkins.filter(c => c.id !== r.data.id); padRender(); });
 }
@@ -2968,8 +2965,6 @@ $('padList').addEventListener('click', async e => {
     if (trig.length) { const base = padData.trig.length; const r = await supabase.from('date_assignments').insert(trig.map((t, i) => ({ user_id: u, on_date: padData.day, kind: 'trigger', trigger_id: t.id, position: base + i }))); if (r.error) throw r.error; }
     const ids = padData.sweep.filter(x => x.status === 'todo' && (x.on_date || '').slice(0, 10) === y).map(x => x.id);
     if (ids.length) { const r = await supabase.from('mind_sweep_items').update({ on_date: padData.day, updated_at: new Date().toISOString() }).in('id', ids).eq('user_id', u); if (r.error) throw r.error; }
-    if (trig.length) track('Memo Pad: Added Triggers to Day', { count: trig.length, via: 'typed' });
-    if (ids.length) track('Memo Pad: Moved Mind Sweep Item', { count: ids.length, via: 'typed' });
     toast(`Moved ${trig.length + ids.length} to today ✓`, false, 2200); padAt = 0; padLoad();
   } catch (err) { (b as El).disabled = false; toast('Could not move them: ' + (err.message || err), true); }
 });
@@ -3136,7 +3131,6 @@ async function eisSet(id, q) {
   const was = x.priority; x.priority = q || null; eisPick = ''; padRender(); navigator.vibrate?.(8);
   const r = await supabase.from('mind_sweep_items').update({ priority: q || null, updated_at: new Date().toISOString() }).eq('id', id).eq('user_id', user.id);
   if (r.error) { x.priority = was; padRender(); toast('Could not move it: ' + r.error.message, true); return; }
-  track('Memo Pad: Sorted Mind Sweep Item', { box: q || 'none', via: 'typed' });
   if (q) toast(`Moved to ${EIS.find(e => e[0] === q)[1]} ✓`, false, 1500);
 }
 function padPart1(k) {
@@ -3306,7 +3300,7 @@ function sideNotesPaint() {
   if (shown.some(x => notePaths(x).length)) setTimeout(() => noteThumbs(L), 0);
   if (!noteEd) setTimeout(() => import('./noteeditor').then(m => { noteEd = noteEd || m; }, () => {}), 400);
 }
-$('sideTabs').addEventListener('click', e => { const b = (e.target as El).closest('[data-st]') as El; if (b) sideTab(b.dataset.st); });
+$('sideTabs').addEventListener('click', e => { const b = (e.target as El).closest('[data-st]') as El; if (!b) return; if (b.dataset.st === 'mix' && !b.classList.contains('on')) track('Mix Opened'); sideTab(b.dataset.st); });
 $('sideNoteQ').addEventListener('input', e => { sideQ = (e.target as El).value; sideNotesPaint(); });
 $('sideNotes').addEventListener('click', e => {
   const b = (e.target as El).closest('[data-open],[data-sopen]') as El; if (!b || b.closest('#sideDock')) return;
@@ -3323,7 +3317,7 @@ async function sprLoad() {
   const r = await supabase.from('micro_sprints').select('id,data,updated_at').eq('user_id', user.id).order('updated_at', { ascending: false });
   spr = { ...spr, loading: false, err: r.error ? r.error.message : '', list: r.data || [] }; padRender(); sprPlanRestore();
 }
-async function sprSave(x, change = '') { const r = await supabase.from('micro_sprints').update({ data: x.data }).eq('user_id', user.id).eq('id', x.id); if (r.error) toast('Could not save the sprint: ' + r.error.message, true); else if (change === 'finished') track('Memo Pad: Finished Sprint', { step_count: spWork(x.data).length }); else if (change) track('Memo Pad: Updated Sprint', { change }); return !r.error; }
+async function sprSave(x, change = '') { const r = await supabase.from('micro_sprints').update({ data: x.data }).eq('user_id', user.id).eq('id', x.id); if (r.error) toast('Could not save the sprint: ' + r.error.message, true); else if (change === 'finished') {} return !r.error; }
 function sprLine(d) {
   const t = d.tasks || [], w = spWork(d), all = w.length && w.every(spDone) && !t.some(x => x.draft);
   const dot = (x, i) => x.cp ? `<b class="spms${x.draft ? ' dr' : spIsDone(t, i) ? ' d' : ''}"></b>` : `<b class="spdot${x.draft ? ' dr' : x.done ? ' d' : ''}"></b>`;
@@ -3481,7 +3475,6 @@ async function sprPlan() {
   try {
     const j = await ptAsk({ mode: 'plan', sweep: items.map(x => ({ title: x.title, priority: x.priority || '', on_date: (x.on_date || '').slice(0, 10) })), sprints: spr.list.filter(x => x.data.status !== 'done').map(x => x.data.name) });
     const n = await sprAddIdeas((j.sprints || []).map(p => ({ ...p, items: [...new Set(p.from as string[])].map(k => items[k]).filter(Boolean) })));
-    if (n) track('Memo Pad: Got Sprint Ideas From PT', { count: n });
     spr.msg = j.reply || (n ? 'Here’s how I’d draw your sweep as sprints.' : 'Nothing on your sweep needs a sprint right now.');
   } catch (err) { toast(err.message || 'PT could not plan sprints.', true); }
   spr.planBusy = false; padRender();
@@ -3491,7 +3484,6 @@ async function sprStartPlan(id, quiet?) {
   x.data.status = 'active'; x.data.start = dayOf(); padRender();
   const r = await supabase.from('micro_sprints').update({ data: x.data }).eq('user_id', user.id).eq('id', id);
   if (r.error) { x.data.status = 'idea'; padRender(); toast('Could not start the sprint: ' + r.error.message, true); return; }
-  track('Memo Pad: Started Sprint', { step_count: spWork(x.data).length, via: 'pt' });
   if (!quiet) { spr.open = id; padRender(); toast(`Sprint started: ${x.data.name} ✓`, false, 2000); }
 }
 async function sprSkipIdea(id) {
@@ -3499,7 +3491,6 @@ async function sprSkipIdea(id) {
   spr.list.splice(i, 1); padRender();
   const r = await supabase.from('micro_sprints').delete().eq('user_id', user.id).eq('id', id);
   if (r.error) { spr.list.splice(i, 0, x); padRender(); toast('Could not remove it: ' + r.error.message, true); return; }
-  track('Memo Pad: Deleted Sprint Idea');
   undoToast(`Removed idea: ${x.data.name}`, async () => { const q = await supabase.from('micro_sprints').insert({ user_id: user.id, id: x.id, data: x.data }).select('id,data,updated_at').single(); if (q.error) { toast('Could not bring it back: ' + q.error.message, true); return; } spr.list.splice(Math.min(i, spr.list.length), 0, q.data); padRender(); toast('Back ✓', false, 1400); });
 }
 $('padList').addEventListener('click', e => { if (!(e.target as El).closest('.sptalk')) return; e.stopPropagation(); ptMiniOpen(); }, true);
@@ -3655,7 +3646,7 @@ async function sprTick(x, st, offerUndo) {
   const d = x.data; st.done = !st.done; st.doneAt = st.done ? dayOf() : undefined; padRender();
   if (st.done && !st.logged && padData) { const w = await supabase.from('writing_entries').insert({ user_id: user.id, on_date: dayOf(), kind: 'done', title: st.text.slice(0, 500), notes: `Micro sprint: ${d.name}` }).select('id,title,created_at').single(); if (!w.error) { st.logged = true; st.doneId = w.data.id; padData.done.unshift(w.data); } }
   if (!st.done && st.doneId) { await supabase.from('writing_entries').delete().eq('id', st.doneId).eq('user_id', user.id); if (padData) padData.done = padData.done.filter(z => z.id !== st.doneId); delete st.doneId; delete st.logged; }
-  if (await sprSave(x)) track(st.done ? 'Memo Pad: Completed Sprint Step' : 'Memo Pad: Reopened Sprint Step');
+  await sprSave(x);
   if (st.done && offerUndo) { const t = d.tasks || [], k = spNext(t); if (k >= 0) { spr.rise = x.id + ':' + k; padRender(); setTimeout(() => { if (spr.rise === x.id + ':' + k) spr.rise = ''; }, 1600); } }
   if (offerUndo && st.done) impCheck(st.text, 'sp:' + x.id + ':' + (d.tasks || []).indexOf(st));
   if (offerUndo) { const was = st.done, nx = (d.tasks || [])[spNext(d.tasks || [])]; undoToast(was ? (nx ? `Done ✓ · Next: ${nx.text}${nx.mins ? ` · ${nx.mins} min` : ''}` : `Done ✓ ${st.text}`) : `Unticked: ${st.text}`, () => sprTick(x, st, false).then(() => toast(was ? 'Unticked ✓' : 'Ticked again ✓', false, 1500))); }
@@ -3664,7 +3655,6 @@ async function sprCreate(name, more?) {
   const id = (name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'sprint') + '-' + Date.now().toString(36);
   const data = { name, start: dayOf(), status: 'active', tasks: [], activity: [], ...(more || {}) };
   const r = await supabase.from('micro_sprints').insert({ user_id: user.id, id, data }).select('id,data,updated_at').single(); if (r.error) throw r.error;
-  track('Memo Pad: Started Sprint', { step_count: spWork(data).length, via: 'typed' });
   spr.list.unshift(r.data); spr.open = id; if (!more) sprGuess(spr.list[0]); else padRender();
 }
 function padKeep(L, html, keep) {
@@ -3784,7 +3774,7 @@ $('padList').addEventListener('submit', e => {
   const name = (f.querySelector('input').value || '').trim().replace(/\s+/g, ' ').slice(0, 24); if (!name) { toast('Give your practice a name.', true); return; }
   let a = []; try { a = JSON.parse(localStorage.getItem(PR_KEY) || '[]'); } catch {}
   if (a.some(x => x.name.toLowerCase() === name.toLowerCase()) || WK.some(k => WK_N[k].toLowerCase() === name.toLowerCase())) { toast('You already have that practice.', true); return; }
-  a.push({ name, color: jNew.color, every: jNew.every, day: dayOf() }); localStorage.setItem(PR_KEY, JSON.stringify(a)); track('Memo Pad: Added Journal Practice', { every_day: !!jNew.every });
+  a.push({ name, color: jNew.color, every: jNew.every, day: dayOf() }); localStorage.setItem(PR_KEY, JSON.stringify(a));
   jOn.add(name); jNew = null; toast(`${name} added. PT will file into it too ✓`, false, 2400); padRender();
 }, true);
 $('padList').addEventListener('click', e => { const i = (e.target as El).closest('.pdate')?.querySelector('.pdi'); if (i && e.target === i) { try { (i as El).showPicker(); } catch {} } });
@@ -3794,7 +3784,6 @@ $('padList').addEventListener('change', async e => {
   const was = x.on_date; x.on_date = (i as El).value; padRender();
   const q = await supabase.from('mind_sweep_items').update({ on_date: (i as El).value, updated_at: new Date().toISOString() }).eq('id', x.id).eq('user_id', user.id);
   if (q.error) { x.on_date = was; padRender(); toast('Could not move it: ' + q.error.message, true); return; }
-  track('Memo Pad: Moved Mind Sweep Item', { count: 1, via: 'typed' });
   const back = async () => { const to = x.on_date; x.on_date = was; padRender(); const z = await supabase.from('mind_sweep_items').update({ on_date: was, updated_at: new Date().toISOString() }).eq('id', x.id).eq('user_id', user.id); if (z.error) { x.on_date = to; padRender(); toast('Could not undo: ' + z.error.message, true); } };
   toast((i as El).value === padData.day ? 'Moved to today ✓' : `Moved to ${padDay((i as El).value)} ✓`, false, 6000, { label: 'UNDO', run: back });
 });
@@ -3880,8 +3869,6 @@ async function padDelMany(keys) {
       padData.sweep = padData.sweep.filter(y => !sIds.includes(y.id));
     }
     const tUndo = tIds.length ? await padUnplan(tIds) : null;
-    if (sIds.length) track('Memo Pad: Deleted Mind Sweep Item', { count: sIds.length });
-    if (tIds.length) track('Memo Pad: Removed Triggers From Day', { count: tIds.length });
     padRender(); const n = sIds.length + tIds.length;
     if (!n) return;
     undoToast(`Deleted ${n} item${n === 1 ? '' : 's'}`, async () => {
@@ -3942,7 +3929,7 @@ async function rrCreate(rk, v, after) {
   if (rk === 'sweep') {
     const a = padData.sweep.find(x => x.id === after);
     const r = await supabase.from('mind_sweep_items').insert({ user_id: user.id, on_date: String(a?.on_date || padData.day).slice(0, 10), title: v.slice(0, 500), status: 'todo', priority: a?.priority || null }).select('id,title,status,on_date,sort_order,priority,updated_at').single();
-    if (r.error) throw r.error; track('Memo Pad: Added Mind Sweep Item', { via: 'typed' });
+    if (r.error) throw r.error;
     const i = padData.sweep.findIndex(x => x.id === after); padData.sweep.splice(i < 0 ? 0 : i + 1, 0, r.data); await rrSaveOrder('sweep'); return r.data.id;
   }
   const r = await padSaveText(rk, v, true); if (!r || r.moved) return null; padNewQ = '';
@@ -3950,19 +3937,18 @@ async function rrCreate(rk, v, after) {
 }
 async function rrUpdate(rk, id, v) {
   const x = rrItem(rk, id); if (!x) return; const u = user.id;
-  if (rk === 'trig') { const name = v.slice(0, 120), q = await supabase.from('triggers').update({ name, updated_at: new Date().toISOString() }).eq('id', id).eq('user_id', u); if (q.error) throw q.error; track('Memo Pad: Edited Pad Entry', { kind: 'trigger' });
+  if (rk === 'trig') { const name = v.slice(0, 120), q = await supabase.from('triggers').update({ name, updated_at: new Date().toISOString() }).eq('id', id).eq('user_id', u); if (q.error) throw q.error;
     x.name = name; const l = padData.lib?.find(t => t.id === id); if (l) l.name = name; return; }
-  if (rk === 'sweep') { const q = await supabase.from('mind_sweep_items').update({ title: v.slice(0, 500), updated_at: new Date().toISOString() }).eq('id', id).eq('user_id', u); if (q.error) throw q.error; track('Memo Pad: Edited Pad Entry', { kind: 'mind_sweep' }); x.title = v.slice(0, 500); return; }
+  if (rk === 'sweep') { const q = await supabase.from('mind_sweep_items').update({ title: v.slice(0, 500), updated_at: new Date().toISOString() }).eq('id', id).eq('user_id', u); if (q.error) throw q.error; x.title = v.slice(0, 500); return; }
   let row: any = { title: v.slice(0, 500) };
   if (rk === 'journal') { const first = v.split('\n')[0].trim(), title = first.length > 120 ? first.slice(0, 120).replace(/\s+\S*$/, '') + '…' : first; row = { title, notes: v !== title ? v : null }; }
-  const q = await supabase.from('writing_entries').update(row).eq('id', id).eq('user_id', u); if (q.error) throw q.error; track('Memo Pad: Edited Pad Entry', { kind: rk }); Object.assign(x, row);
+  const q = await supabase.from('writing_entries').update(row).eq('id', id).eq('user_id', u); if (q.error) throw q.error; Object.assign(x, row);
 }
 async function rrDelete(rk, id) {
   if (rk === 'trig' || rk === 'sweep') return padDel(rk, id);
   const L = rrList(rk), i = L.findIndex(x => x.id === id); if (i < 0) return; const u = user.id;
   const full = await supabase.from('writing_entries').select('*').eq('id', id).eq('user_id', u).single();
   const q = await supabase.from('writing_entries').delete().eq('id', id).eq('user_id', u); if (q.error) throw q.error;
-  track('Memo Pad: Deleted Writing Entry');
   const [x] = L.splice(i, 1); padRender();
   undoToast(`Deleted: ${x.title}`, async () => {
     const r = await supabase.from('writing_entries').insert(full.data || { id: x.id, user_id: u, on_date: x.on_date || padData.day, kind: rk, title: x.title, notes: x.notes ?? null }).select('id,title,notes,on_date,created_at,kind').single();
@@ -3974,7 +3960,7 @@ async function rrDelete(rk, id) {
 async function rrPilSave(p, ul, undoMsg?) {
   const was = pilNotes(p).join('\n'), lines = []; let i = 0;
   [...ul.querySelectorAll(':scope > li.rr')].forEach(li => { const t = li.querySelector('.rin'); if (!t || li.dataset.id === 'new') return; const v = rrClean(p, t.value); if (!v) return; lines.push(v.slice(0, 500)); li.dataset.id = t.dataset.id = String(i); const x = li.querySelector('.pilx'); if (x) x.dataset.i = String(i); i++; });
-  await pilSaveNotes({ [p]: lines.join('\n') }, {}); track('Memo Pad: Edited Pad Entry', { kind: 'pillar_note' });
+  await pilSaveNotes({ [p]: lines.join('\n') }, {});
   if (undoMsg) undoToast(undoMsg, async () => { try { await pilSaveNotes({ [p]: was }, {}); padRender(); toast('Back ✓', false, 1400); } catch (er) { toast('Could not bring it back: ' + (er.message || er), true); } });
 }
 // one save at a time, so a quick "words ⏎ words ⏎" lands in the right order
@@ -4126,13 +4112,13 @@ async function padDel(k, id, quiet?) {
       const i = padData.sweep.findIndex(y => y.id === id), x = padData.sweep[i]; if (!x) return;
       const full = await supabase.from('mind_sweep_items').select('*').eq('id', id).eq('user_id', u).single();
       const q = await supabase.from('mind_sweep_items').delete().eq('id', id).eq('user_id', u); if (q.error) throw q.error;
-      padData.sweep.splice(i, 1); track('Memo Pad: Deleted Mind Sweep Item', { count: 1 }); padRender();
+      padData.sweep.splice(i, 1); padRender();
       undoToast(`Deleted: ${x.title}`, async () => { const row = full.data || { id: x.id, user_id: u, on_date: x.on_date, title: x.title, status: x.status, sort_order: x.sort_order, priority: x.priority };
         const r = await supabase.from('mind_sweep_items').insert(row).select('id,title,status,on_date,sort_order,priority,updated_at').single(); if (r.error) { toast('Could not bring it back: ' + r.error.message, true); return; }
         padData.sweep.splice(Math.min(i, padData.sweep.length), 0, r.data); padRender(); toast('Back ✓', false, 1400); });
     } else {
       const t = padData.trig.find(y => y.id === id); if (!t) return;
-      const undo = await padUnplan([id]); track('Memo Pad: Removed Triggers From Day', { count: 1 }); padRender();
+      const undo = await padUnplan([id]); padRender();
       undoToast(`Removed from ${day === dayOf() ? 'today' : 'this day'}: ${t.name}`, async () => { try { await undo(); padRender(); toast('Back ✓', false, 1400); } catch (er) { toast('Could not bring it back: ' + (er.message || er), true); } });
     }
   } catch (err) { padRender(); toast('Could not delete that: ' + (err.message || err), true); }
@@ -4195,7 +4181,6 @@ async function padTick(k, id, offerUndo) {
     const t = padData.trig.find(x => x.id === id); if (!t) return;
     const next = !t.done, row = { user_id: u, on_date: day, trigger_id: id, status: next ? 'achieved' : 'todo', times_done: 1, updated_at: new Date().toISOString() };
     const q = await supabase.from('date_trigger_states').upsert(row, { onConflict: 'user_id,on_date,trigger_id' }); if (q.error) throw q.error;
-    track(next ? 'Memo Pad: Completed Trigger' : 'Memo Pad: Unticked Trigger', { on_date: day, via: 'typed' });
     t.done = next; t.times = next ? 1 : 0; name = t.name; now = next;
     // Kheron: whatever you actually do goes on the Done list too (untick takes it off again)
     const dk = 't:' + id;
@@ -4205,7 +4190,6 @@ async function padTick(k, id, offerUndo) {
     const x = padData.sweep.find(y => y.id === id); if (!x) return;
     const next = x.status === 'todo' ? 'achieved' : 'todo';
     const q = await supabase.from('mind_sweep_items').update({ status: next, updated_at: new Date().toISOString() }).eq('id', id).eq('user_id', u); if (q.error) throw q.error;
-    track(next === 'achieved' ? 'Memo Pad: Completed Mind Sweep Item' : 'Memo Pad: Reopened Mind Sweep Item', { via: 'typed' });
     x.status = next; name = x.title; now = next === 'achieved';
     if (now) { const w = await supabase.from('writing_entries').insert({ user_id: u, on_date: day, kind: 'done', title: x.title.slice(0, 500), notes: 'Ticked off in MemoPad' }).select('id,title,created_at').single(); if (!w.error) { padDone[id] = w.data.id; padData.done.unshift(w.data); } }
     else if (padDone[id]) { await supabase.from('writing_entries').delete().eq('id', padDone[id]).eq('user_id', u); padData.done = padData.done.filter(d => d.id !== padDone[id]); delete padDone[id]; }
@@ -4221,7 +4205,7 @@ async function padCount(id, n, offerUndo) {
   const was = { done: t.done, times: t.times };
   if (!t.done) await padTick('trig', id, false);
   const to = Math.min(999, (was.done ? was.times : 0) + (was.done ? n - 1 : n));
-  await padSetTimes(id, to); if (was.done) track('Memo Pad: Completed Trigger', { on_date: padData.day, via: 'typed' });
+  await padSetTimes(id, to);
   if (offerUndo) undoToast(`Done ✓ ${t.name} ×${to}`, async () => {
     try { if (was.done) await padSetTimes(id, was.times); else await padTick('trig', id, false); toast('Put back ✓', false, 1500); }
     catch (err) { toast('Could not undo: ' + (err.message || err), true); }
@@ -4298,7 +4282,7 @@ $('padList').addEventListener('click', async e => {
     const ids = [...P.sel].filter(id => !P.rows.some(r => r.kind === 'trigger' && r.trigger_id === id)); let pos = P.rows.reduce((m, x) => Math.max(m, x.position), -1);
     try {
       const r = await supabase.from('date_assignments').insert(ids.map(id => ({ user_id: user.id, on_date: P.day, kind: 'trigger', trigger_id: id, position: ++pos }))).select('id,kind,trigger_id,scenario_id,position');
-      if (r.error) throw r.error; track('Memo Pad: Added Triggers to Day', { count: ids.length, via: 'typed' }); P.rows.push(...(r.data || [])); P.sel = new Set(); P.q = ''; navigator.vibrate?.(10);
+      if (r.error) throw r.error; P.rows.push(...(r.data || [])); P.sel = new Set(); P.q = ''; navigator.vibrate?.(10);
       toast(`${ids.length} trigger${ids.length === 1 ? '' : 's'} added ✓`, false, 1800);
     } catch (err) { toast('Could not add those: ' + (err.message || err), true); }
     P.busy = false; padRender(); return;
@@ -4306,8 +4290,8 @@ $('padList').addEventListener('click', async e => {
   const P = padPick; if (!P || P.busy) return; P.busy = true; (b as El).disabled = true; const u = user.id, id = (b as El).dataset.id;
   try {
     const kind = a === 'sc' ? 'scenario' : 'trigger', col = a === 'sc' ? 'scenario_id' : 'trigger_id', ex = P.rows.find(r => r.kind === kind && r[col] === id);
-    if (ex) { const r = await supabase.from('date_assignments').delete().eq('id', ex.id).eq('user_id', u); if (r.error) throw r.error; P.rows = P.rows.filter(x => x !== ex); if (kind === 'scenario') track('Memo Pad: Removed Scenario From Day'); else track('Memo Pad: Removed Triggers From Day', { count: 1 }); }
-    else { const pos = P.rows.reduce((m, x) => Math.max(m, x.position), -1) + 1; const r = await supabase.from('date_assignments').insert({ user_id: u, on_date: P.day, kind, [col]: id, position: pos }).select('id,kind,trigger_id,scenario_id,position').single(); if (r.error) throw r.error; P.rows.push(r.data); navigator.vibrate?.(8); if (kind === 'scenario') track('Memo Pad: Added Scenario to Day'); else track('Memo Pad: Added Triggers to Day', { count: 1, via: 'typed' }); }
+    if (ex) { const r = await supabase.from('date_assignments').delete().eq('id', ex.id).eq('user_id', u); if (r.error) throw r.error; P.rows = P.rows.filter(x => x !== ex); if (kind === 'scenario') {} }
+    else { const pos = P.rows.reduce((m, x) => Math.max(m, x.position), -1) + 1; const r = await supabase.from('date_assignments').insert({ user_id: u, on_date: P.day, kind, [col]: id, position: pos }).select('id,kind,trigger_id,scenario_id,position').single(); if (r.error) throw r.error; P.rows.push(r.data); navigator.vibrate?.(8); if (kind === 'scenario') {} }
   } catch (err) { toast('Could not change that: ' + (err.message || err), true); }
   P.busy = false; padRender(); const q = $('padList').querySelector('.pkq'); if (q && P.q) q.dispatchEvent(new Event('input', { bubbles: true }));
 }, true);
@@ -4372,31 +4356,29 @@ $('padList').addEventListener('click', e => {
 function doneFlash() { toast('Done ✓', false, 1500); }
 // save one line into a section (used by hold-to-talk). quiet = no toast (Save all shows its own)
 // add one trigger to the day shown: picks it from your library if the name matches, otherwise saves it as a new trigger
-async function padAddTrig(text, via: PadVia = 'typed') {
+async function padAddTrig(text, via = 'typed') {
   const u = user.id, day = padData.day, name = text.trim().slice(0, 120), lib = padData.lib || (padData.lib = []);
   let t = lib.find(x => x.name.trim().toLowerCase() === name.toLowerCase());
-  if (!t) { const r = await supabase.from('triggers').insert({ user_id: u, name, emoji: null }).select('id,name').single(); if (r.error) throw r.error; t = r.data; track('Memo Pad: Created Trigger', { via }); lib.push(t); lib.sort((a, b) => a.name.localeCompare(b.name)); }
+  if (!t) { const r = await supabase.from('triggers').insert({ user_id: u, name, emoji: null }).select('id,name').single(); if (r.error) throw r.error; t = r.data; lib.push(t); lib.sort((a, b) => a.name.localeCompare(b.name)); }
   if (padData.trig.some(x => x.id === t.id)) { toast(`${t.name} is already on ${dayWord()}`, false, 2000); return; }
   const r = await supabase.from('date_assignments').insert({ user_id: u, on_date: day, kind: 'trigger', trigger_id: t.id, position: padData.trig.length }).select('kind,trigger_id,scenario_id,position').single(); if (r.error) throw r.error;
   (padData.asg || (padData.asg = [])).push(r.data); // the day's plan too, so deleting or reordering it right away is saved
-  track('Memo Pad: Added Triggers to Day', { count: 1, via });
   padData.trig.push({ id: t.id, name: t.name, done: false, times: 0 }); toast(`Added to ${dayWord()} ✓`, false, 1800);
 }
 // a line typed in Done, Gratitude or Reflect that is wrapped in quote marks (optionally "– who said it") is a quote, so it goes to Quotes
 const QUOTE_RE = /^\s*["“”‘’'](.{3,}?)["“”‘’']\s*(?:[-–—~,]\s*[^\n]{1,80})?\s*$/s;
 const asQuote = (kind, text) => ['done', 'gratitude', 'reflections'].includes(kind) && QUOTE_RE.test(String(text || ''));
 // via: null = saved by the app itself, so it is not an event
-async function padSaveText(kind, text, quiet, via: PadVia | null = 'typed') {
+async function padSaveText(kind, text, quiet, via: string | null = 'typed') {
   if (kind === 'trig') { await padAddTrig(text, via ?? 'typed'); return; }
   if (!padData || !user) throw new Error('Sign in first');
   text = String(text || '').trim(); if (!text) return; const day = padData.day, u = user.id;
-  if (kind === 'sweep') { const r = await supabase.from('mind_sweep_items').insert({ user_id: u, on_date: day, title: text.slice(0, 500), status: 'todo' }).select('id,title,status,on_date,sort_order,priority,updated_at').single(); if (r.error) throw r.error; if (via) track('Memo Pad: Added Mind Sweep Item', { via }); padData.sweep.unshift(r.data); if (!quiet) toast('Added to your Mind Sweep ✓', false, 2200); return { t: 'mind_sweep_items', id: r.data.id }; }
+  if (kind === 'sweep') { const r = await supabase.from('mind_sweep_items').insert({ user_id: u, on_date: day, title: text.slice(0, 500), status: 'todo' }).select('id,title,status,on_date,sort_order,priority,updated_at').single(); if (r.error) throw r.error; padData.sweep.unshift(r.data); if (!quiet) toast('Added to your Mind Sweep ✓', false, 2200); return { t: 'mind_sweep_items', id: r.data.id }; }
   if (!PAD_WRITE[kind]) throw new Error('Unknown section');
   const moved = asQuote(kind, text); if (moved) kind = 'quotes';
   let title = text.slice(0, 500), notes = kind === 'quotes' ? 'Added in MemoPad' : null;
   if (kind === 'journal') { const first = text.split('\n')[0].trim(); title = first.length > 120 ? first.slice(0, 120).replace(/\s+\S*$/, '') + '…' : first; notes = text !== title ? text : null; }
   const r = await supabase.from('writing_entries').insert({ user_id: u, on_date: day, kind, title, notes }).select('id,title,notes,on_date,created_at').single(); if (r.error) throw r.error;
-  if (via) trackWriting(kind, day, via);
   padData[kind].unshift(r.data); if (IMP_KINDS.has(kind)) impCheck(text); if (kind !== 'done') padNewQ = r.data.id; if (kind === 'done') doneFlash(); if (!quiet && kind !== 'done') toast((kind === 'done' ? 'Nice one. ' : '') + PAD_WRITE[kind] + ' ✓', false, 2200);
   if (moved) toast('That looks like a quote, so it’s in your Quotes ✓', false, 2600);
   return { t: 'writing_entries', id: r.data.id, moved };
@@ -4407,7 +4389,7 @@ $('padList').addEventListener('click', e => {
   if (m) { e.preventDefault(); e.stopPropagation(); const p = (m as El).dataset.pm; padMicStop(); pilPt.open = pilPt.open === p ? '' : p; padRender();
     if (pilPt.open) { const f = $('padList').querySelector(`.pilone[data-p="${p}"]`); const mic = f?.querySelector('.pmic'); if (mic) (mic as El).click(); else f?.querySelector('input')?.focus(); } return; }
   const x = (e.target as El).closest('[data-px]'); if (!x || !padData || !user) return; e.preventDefault(); e.stopPropagation();
-  const p = (x as El).dataset.px, ns = pilNotes(p); ns.splice(+(x as El).dataset.i, 1); pilSaveNotes({ [p]: ns.join('\n') }, {}).then(() => { track('Memo Pad: Deleted Pillar Note'); padRender(); }).catch(err => toast('Could not remove that: ' + (err.message || err), true));
+  const p = (x as El).dataset.px, ns = pilNotes(p); ns.splice(+(x as El).dataset.i, 1); pilSaveNotes({ [p]: ns.join('\n') }, {}).then(() => { padRender(); }).catch(err => toast('Could not remove that: ' + (err.message || err), true));
 }, true);
 async function pilSaveNotes(notes, ratings) {
   const now = new Date().toISOString(), ps = [...new Set([...Object.keys(notes), ...Object.keys(ratings)])];
@@ -4426,14 +4408,12 @@ async function pilAsk(text, focus) {
     const by = {}; Object.keys(notes).forEach(p => { notes[p] = notes[p].join('\n'); });
     if (Object.keys(notes).length || Object.keys(ratings).length) {
       await pilSaveNotes(notes, ratings);
-      if (Object.keys(notes).length) track('Memo Pad: Added Pillar Note', { pillar_count: Object.keys(notes).length, via: 'pt' });
-      Object.keys(ratings).forEach(p => track('Memo Pad: Rated Life Pillar', { pillar: p, on_date: padData.day, via: 'pt' }));
     }
     // anything that also belongs elsewhere (a journal thought, a win, an idea…) is filed there too
     const AK = { journal: 'journal', reflections: 'reflections', gratitude: 'gratitude', quotes: 'quotes', done: 'done', todo: 'sweep' }, alsoTo = [];
     for (const a of j.also || []) {
       try {
-        if (a.kind === 'idea') { const r = await supabase.from('memopad_notes').insert({ user_id: user.id, title: a.text.slice(0, 200), body: a.text.length > 200 ? a.text : null }); if (r.error) throw r.error; track('Memo Pad: Created Note', { via: 'pt' }); alsoTo.push('Notes'); }
+        if (a.kind === 'idea') { const r = await supabase.from('memopad_notes').insert({ user_id: user.id, title: a.text.slice(0, 200), body: a.text.length > 200 ? a.text : null }); if (r.error) throw r.error; alsoTo.push('Notes'); }
         else if (AK[a.kind]) { await padSaveText(AK[a.kind], a.text, true, 'pt'); alsoTo.push(a.kind === 'todo' ? 'To-do list' : ({ journal: 'Journal', reflections: 'Reflections', gratitude: 'Gratitude', quotes: 'Quotes', done: 'Done list' })[a.kind]); }
       } catch {}
     }
@@ -4455,7 +4435,7 @@ $('padList').addEventListener('submit', async e => {
   e.preventDefault(); e.stopImmediatePropagation(); padMicStop();
   const inp = f.querySelector('input'), text = inp.value.trim(), w = pilWhy; if (!text || !w || !padData || !user) return; inp.disabled = true;
   const line = `${w.to > w.from ? '↑' : '↓'} ${w.from}→${w.to} · ${ckTime(Date.now())} · ${text.slice(0, 300)}`;
-  try { await pilSaveNotes({ [w.p]: [...pilNotes(w.p), line].join('\n') }, {}); track('Memo Pad: Added Pillar Note', { pillar_count: 1, via: 'typed' }); pilWhy = null; padRender(); toast(`Saved to ${pLbl(w.p)} ✓`, false, 1600); }
+  try { await pilSaveNotes({ [w.p]: [...pilNotes(w.p), line].join('\n') }, {}); pilWhy = null; padRender(); toast(`Saved to ${pLbl(w.p)} ✓`, false, 1600); }
   catch (err) { inp.disabled = false; toast('Could not save that: ' + (err.message || err), true); }
 });
 $('padList').addEventListener('submit', async e => {
@@ -4478,7 +4458,7 @@ $('padList').addEventListener('submit', async e => {
     const inp = ed.querySelector('input'), text = inp.value.trim().slice(0, 500), k = (ed as El).dataset.k, id = (ed as El).dataset.id; if (!text) return; inp.disabled = true;
     const q = k === 'sweep' ? await supabase.from('mind_sweep_items').update({ title: text, updated_at: new Date().toISOString() }).eq('id', id).eq('user_id', user.id) : await supabase.from('writing_entries').update({ title: text }).eq('id', id).eq('user_id', user.id);
     if (q.error) { toast('Could not save that change: ' + q.error.message, true); inp.disabled = false; return; }
-    const list = k === 'sweep' ? padData.sweep : padData[k] || [], it = list.find(x => x.id === id); if (it) it.title = text; track('Memo Pad: Edited Pad Entry', { kind: k === 'sweep' ? 'mind_sweep' : k });
+    const list = k === 'sweep' ? padData.sweep : padData[k] || [], it = list.find(x => x.id === id); if (it) it.title = text;
     padEdit = null; padRender(); toast('Saved ✓', false, 1500); return;
   }
   padMicStop();
@@ -4488,10 +4468,10 @@ $('padList').addEventListener('submit', async e => {
   let kind = (f as El).dataset.k; const day = padData.day, u = user.id, moved = asQuote(kind, text); if (moved) kind = 'quotes'; (inp as El).disabled = true;
   try {
     if (kind === 'trig') { await padAddTrig(text); (inp as El).value = ''; (inp as El).disabled = false; padFocus = true; padRender(); return; }
-    if (kind === 'sweep') { const r = await supabase.from('mind_sweep_items').insert({ user_id: u, on_date: day, title: text.slice(0, 500), status: 'todo' }).select('id,title,status,on_date,sort_order,priority,updated_at').single(); if (r.error) throw r.error; track('Memo Pad: Added Mind Sweep Item', { via: 'typed' }); padData.sweep.unshift(r.data); toast('Added to your Mind Sweep ✓', false, 2200); }
+    if (kind === 'sweep') { const r = await supabase.from('mind_sweep_items').insert({ user_id: u, on_date: day, title: text.slice(0, 500), status: 'todo' }).select('id,title,status,on_date,sort_order,priority,updated_at').single(); if (r.error) throw r.error; padData.sweep.unshift(r.data); toast('Added to your Mind Sweep ✓', false, 2200); }
     else { let title = text.slice(0, 500), notes = kind === 'quotes' ? 'Added in MemoPad' : null;
       if (kind === 'journal') { const first = text.split('\n')[0].trim(); title = first.length > 120 ? first.slice(0, 120).replace(/\s+\S*$/, '') + '…' : first; notes = text !== title ? text : null; }
-      const r = await supabase.from('writing_entries').insert({ user_id: u, on_date: day, kind, title, notes }).select('id,title,notes,on_date,created_at').single(); if (r.error) throw r.error; trackWriting(kind, day, 'typed'); padData[kind].unshift(r.data); if (IMP_KINDS.has(kind)) impCheck(text); if (kind !== 'done') padNewQ = r.data.id; if (kind === 'done') doneFlash(); else toast(moved ? 'That looks like a quote, so it’s in your Quotes ✓' : PAD_WRITE[kind] + ' ✓', false, 2600); }
+      const r = await supabase.from('writing_entries').insert({ user_id: u, on_date: day, kind, title, notes }).select('id,title,notes,on_date,created_at').single(); if (r.error) throw r.error; padData[kind].unshift(r.data); if (IMP_KINDS.has(kind)) impCheck(text); if (kind !== 'done') padNewQ = r.data.id; if (kind === 'done') doneFlash(); else toast(moved ? 'That looks like a quote, so it’s in your Quotes ✓' : PAD_WRITE[kind] + ' ✓', false, 2600); }
     (inp as El).value = ''; padFocus = true; padRender();
   } catch (err) { toast('Could not save to Progress Pad: ' + (err.message || err), true); (inp as El).disabled = false; }
 });
@@ -4519,7 +4499,6 @@ function pilFinish(p, v, quietToast?) {
   if (was != null && was !== v) pilWhy = { p, from: was, to: v };
   { pilDirty = false; padRender(); if (pilWhy?.p === p) ($('padList').querySelector('.pilwhy input') as El)?.focus({ preventScroll: true }); }
   if (quietToast) return;
-  track('Memo Pad: Rated Life Pillar', { pillar: p, on_date: padData.day, via: 'typed' });
   if (was != null && was - v >= 3) toast(`${p[0].toUpperCase() + p.slice(1)} dropped ${was - v} points. Be gentle with yourself today.`, false, 4000);
   else toast(`${p[0].toUpperCase() + p.slice(1)}: ${v} saved ✓`, false, 1800);
 }
@@ -4605,7 +4584,7 @@ function setCapFull(on: boolean) {
   if (on && canFull) goFull($('waveWrap')); else if (!on && fsEl()) { try { (document.exitFullscreen || (document as any).webkitExitFullscreen)?.call(document); } catch {} }
   capShown = null; requestAnimationFrame(() => { try { drawCap(); } catch {} }); vzPoke();
 }
-$('vizFs').onclick = e => { e.stopPropagation(); if (document.body.classList.contains('capfull')) setCapFull(false); else if (vizStyle === 'cap') setCapFull(true); else openVizFull(); };
+$('vizFs').onclick = e => { e.stopPropagation(); if (document.body.classList.contains('capfull')) { setCapFull(false); return; } track('Full Screen Opened'); if (vizStyle === 'cap') setCapFull(true); else openVizFull(); };
 document.addEventListener('fullscreenchange', () => { if (!fsEl() && document.body.classList.contains('capfull')) setCapFull(false); });
 document.addEventListener('webkitfullscreenchange', () => { if (!fsEl() && document.body.classList.contains('capfull')) setCapFull(false); });
 addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('capfull')) { e.preventDefault(); setCapFull(false); } });
@@ -4656,11 +4635,14 @@ BL = initBeatLayer({ audio, getTracks: () => launchOnly() ? tracks.filter(listed
   signedUrl: async t => { const { data, error } = await signAudio(t, SIGN_SECS); if (error) throw error; return data.signedUrl; } });
 // X3-2 voice and beat lanes under the main player (Kheron 28 Dec 2026, switch "lanes")
 // 29 Dec: replaced by D1 Twin decks (lib/decks.ts): one play button, tap a record to switch a track in or out, volume knobs, ⏮ ⏭
-const LANES = initDecks({ audio, getCur: () => cur, togglePlay, beat: BL.beat, track: (e, p) => (track as any)(e, p || {}),
+const LANES = initDecks({ audio, getCur: () => cur, togglePlay, beat: BL.beat,
   // voice ⏮ ⏭: after 3 s, ⏮ goes back to the start of this track first, like a music app
   skipVoice: d => { if (d < 0 && audio.currentTime > 3) { const it = pl?.p.items[pl.i]; plJump = Date.now(); audio.currentTime = it && cur && it.m === cur.id ? it.t0 || 0 : 0; return; } skipMemo(d); } });
 audio.addEventListener('loadstart', () => setTimeout(() => LANES.refresh(), 0));
 addEventListener('mp:flags', () => LANES.refresh());
+// Mixpanel: tracks and beats starting, how far people get, and the seconds heard with each mix
+if (!EMBED) watchListening({ audio, getCur: () => cur, getPlaylist: () => plKind(pl?.p), voiceVol: () => vVol, beat: BL.beat });
+([['vVol', 'Voice'], ['beatVol', 'Beat']] as const).forEach(([id, deck]) => $(id).addEventListener('change', e => track('Volume Changed', { deck, percent: +(e.target as El).value })));
 
 // ---------- pop out the Progress Pad Mind Sweep as a small floating window ----------
 $('sweepPop').addEventListener('click', () => { popOutSweep(); });
@@ -4689,7 +4671,7 @@ function autoSync(t) {
     syncing('align', true);
     try {
       const r = realign(t.words, t.peaks, BPS, t.chapters);
-      if (r) { t.words = r.words; cachePut(t); track('Memo Pad: Captions Re-Synced', { before_s: +r.before.toFixed(2), after_s: +r.after.toFixed(2) }); reportProblem('captions', `Captions were ${r.before.toFixed(1)} s out, fixed on the device`, { track: t.id, detail: 'Re-time the saved captions for this track so every device starts in sync.' }); if (cur === t) { renderTranscript(); capShown = null; } }
+      if (r) { t.words = r.words; cachePut(t); reportProblem('captions', `Captions were ${r.before.toFixed(1)} s out, fixed on the device`, { track: t.id, detail: 'Re-time the saved captions for this track so every device starts in sync.' }); if (cur === t) { renderTranscript(); capShown = null; } }
     } catch {} finally { setTimeout(() => syncing('align', false), 600); }
   }, 50);
 }
@@ -4762,7 +4744,7 @@ async function capRefresh() {
     const h: any = await supabase.from(TABLE).select('id,words').eq('id', t.id).maybeSingle();
     if (h.data?.words?.length) { const r = { id: t.id, words: h.data.words }; if (inLaunch(t)) await capFile(r, true); t.words = r.words; (autoSync as any).d?.delete(t.id); cachePut(t); }
     if (cur === t) { renderTranscript(); capShown = null; lastW = -2; updateTranscript(); }
-    toast('Captions refreshed and lined up with the voice.', false, 2200); track('Memo Pad: Refreshed Captions', { track_id: t.id });
+    toast('Captions refreshed and lined up with the voice.', false, 2200);
   } catch { toast('Could not refresh the captions. Check your connection.', true); }
   finally { syncing('refresh', false); }
 }

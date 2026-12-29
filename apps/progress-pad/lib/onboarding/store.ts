@@ -7,7 +7,6 @@ import { appPathForComplete } from "@/lib/auth/paths";
 import { ensureOnboardingTriggers } from "@/lib/triggers/store";
 
 import { isOnboardingComplete, parseOnboardingDraft, type CheckInTime, type OnboardingDraft } from "./draft";
-import { track } from "@/lib/analytics";
 
 type Client = SupabaseClient<Database>;
 
@@ -108,15 +107,6 @@ export async function saveOnboarding(
       parseOnboardingDraft({ ...previous, ...draft }).triggerIds,
     );
   }
-  if (options?.complete) {
-    track("Progress Pad: Completed Onboarding", {
-      reasons: draft.reasons,
-      space_for: draft.spaceFor,
-      routine: draft.routine,
-      trigger_count: draft.triggerIds.length,
-      check_in: draft.checkIn,
-    });
-  }
 }
 
 export async function saveFullName(supabase: Client, fullName: string) {
@@ -166,7 +156,6 @@ export async function saveCheckIn(supabase: Client, checkIn: CheckInTime | null)
   if (error) {
     throw error;
   }
-  track("Progress Pad: Set Check-In Time", { check_in: checkIn });
 }
 
 export type StoredAvatar = {

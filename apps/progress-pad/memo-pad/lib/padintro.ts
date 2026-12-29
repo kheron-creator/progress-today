@@ -1,5 +1,4 @@
 import type { El } from './base';
-import { track } from './analytics';
 import { HOME } from './base';
 // Progress Pad introduction (first time the Pad opens) and Tutorial mode (one quiet line per tab while you learn).
 // Intro: 1 welcome, 2 tick triggers you like (grouped), 3 say what you want to hear → MemoPad prompts saved to Notes, 4 tutorial on/off.
@@ -110,7 +109,7 @@ function onClick(e) {
   const ch = e.target.closest('.ppinch button');
   if (ch) { const n = ch.dataset.n; picks.has(n) ? picks.delete(n) : picks.add(n); ch.classList.toggle('on', picks.has(n)); ch.setAttribute('aria-pressed', picks.has(n)); const c = dlg.querySelector('.ppinn'); if (c) c.textContent = `${picks.size} picked`; return; }
   const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
-  if (a === 'skip') { localStorage.setItem(K.intro(ctx.uid), 'skipped'); track('Memo Pad: Skipped Pad Introduction'); close(); ctx.toast?.('No problem. Start the introduction again any time from ☰ More settings.'); }
+  if (a === 'skip') { localStorage.setItem(K.intro(ctx.uid), 'skipped'); close(); ctx.toast?.('No problem. Start the introduction again any time from ☰ More settings.'); }
   if (a === 'next') { step++; paint(); }
   if (a === 'back') { step = Math.max(0, step - 1); paint(); }
   if (a === 'finish') finish(true);
@@ -155,7 +154,6 @@ async function finish(andClose) {
   if (err) { if (btn) { btn.disabled = false; btn.textContent = 'Try again'; } ctx.toast?.('Could not finish setting up: ' + err, true); return; }
   localStorage.setItem(K.intro(uid), 'done'); setTutorial(tutPick);
   savePrompts(uid, prompts(), day);
-  track('Memo Pad: Completed Pad Introduction', { triggers_created: made, triggers_planned: planned, prompt_count: prompts().length, tutorial_on: tutPick });
   if (andClose) close();
   const bits = [picks.size ? `${picks.size} trigger${picks.size > 1 ? 's' : ''} in your library` : '', planned ? `${planned} on today to try` : '', note ? 'your prompts are pinned in Notes' : ''].filter(Boolean);
   ctx.toast?.(bits.length ? `Your Pad is ready: ${bits.join(', ')}.` : 'Your Pad is ready.');

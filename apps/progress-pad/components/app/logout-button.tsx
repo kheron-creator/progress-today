@@ -5,7 +5,6 @@ import { useRouter } from "@/lib/navigation";
 
 import { clearRememberPreference } from "@/lib/auth/remember";
 import { createClient } from "@/lib/supabase/client";
-import { track } from "@/lib/analytics";
 
 export function useSignOut() {
   const router = useRouter();
@@ -18,7 +17,6 @@ export function useSignOut() {
 
     try {
       const supabase = createClient();
-      track("Progress Pad: Signed Out");
       const { error: signOutError } = await supabase.auth.signOut();
 
       if (signOutError) {
