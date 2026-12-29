@@ -66,7 +66,7 @@ export const FLAGS: FlagDef[] = [
   { key: 'nudge_milestone', name: '"One more minute gets you to 10" when today is just short of a round number', where: 'Nudges', launch: 'off' },
   { key: 'nudge_share', name: '"Know someone who needs this?" when someone is enjoying a track', where: 'Nudges', launch: 'off' },
   { key: 'mix_chip', name: 'Mix chip under the two records, with the beat picked (opens the Mix tab)', where: 'Player', launch: 'off' },
-  { key: 'track_drag', name: 'Drag the affirmations into your own order (⠿ in the list)', where: 'Left side', launch: 'off' },
+  { key: 'track_drag', name: 'Drag the affirmations into your own order (⠿ in the list)', where: 'Left side', launch: 'on' },
   { key: 'tour', name: 'Welcome tips for new accounts (four small tips, spread over their first visits)', where: 'Help', launch: 'on' },
   { key: 'beta_notice', name: 'Beta tag beside the date, and "Captions out of sync?" under the captions', where: 'Help', launch: 'on' },
 ];

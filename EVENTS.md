@@ -182,6 +182,7 @@ The full list is in [`apps/progress-pad/memo-pad/lib/analytics.ts`](apps/progres
 | `Saw Sign Up Prompt` | A guest saw the sign-up prompt (launch mode) | `why` |
 | `Skipped Sign Up Prompt` | A guest pressed Skip on it | |
 | `Saw Nudge` / `Followed Nudge` | A small card in the corner showed / its button was pressed | `kind` (`sign up` / `milestone` / `share`) |
+| `Reordered Tracks` | Affirmations are dragged into a new order in the list, or reset | `change` (`Moved` / `Reset`) |
 | `Opened Sign Up` | A guest pressed Sign up free on it | `from` |
 | `Updated Sprint` | Sprint steps, dates, order, name or pin changed, or the sprints put in a new order | `change` |
 | `Completed Sprint Step` / `Reopened Sprint Step` | Sprint step ticked or unticked | — |

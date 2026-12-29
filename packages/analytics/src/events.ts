@@ -186,6 +186,8 @@ export type EventCatalog = {
   /** A small card in the corner: "sign up", "milestone" or "share". */
   "Memo Pad: Saw Nudge": { kind: string };
   "Memo Pad: Followed Nudge": { kind: string };
+  /** Affirmations dragged into a new order in the list, or put back. */
+  "Memo Pad: Reordered Tracks": { change: "Moved" | "Reset" };
   "Memo Pad: Opened Sign Up": { from: string };
   /** Playlist version: a listener switched the captions look (drift, card or glow). */
   "Memo Pad: Changed Caption Look": { look: string };

@@ -232,9 +232,9 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
     SIMPLE = withMine(); if (simpleGenre) simpleGenre = SIMPLE.find(g => g.id === simpleGenre.id) || null; if (curBeat && simple()) curBeat = byId(curBeat.id) || curBeat; label(); // no redraw: the tap that ended the typing may be on another button
   });
   function renderSimple() {
-    if (editSet && own()) { $('beatTitle').textContent = 'Beat'; $('beatLead').textContent = ''; renderEdit(); return; }
+    if (editSet && own()) { $('beatTitle').textContent = 'Beats'; $('beatLead').textContent = ''; renderEdit(); return; }
     const vr = ''; // Kheron 26 Dec: no affirmation tracks in Mix, the beats sit right at the top (voice tracks stay in the playlist)
-    $('beatTitle').textContent = vr ? 'Voice' : 'Beat';
+    $('beatTitle').textContent = vr ? 'Voice' : 'Beats';
     $('beatLead').textContent = vr ? 'Pick a voice track, or No voice. The beat keeps playing.' : 'Pick a genre, then a beat. It plays straight away, and the next beat in the genre follows on.';
     if (!simpleGenre && curBeat) simpleGenre = simpleOf(curBeat.id) || null;
     const none = `<button type="button" class="${!curBeat && !simpleGenre ? 'on' : ''}" data-beat="" data-art="none"><i class="bart"></i><b>No beat</b><small>voice only</small></button>`;
