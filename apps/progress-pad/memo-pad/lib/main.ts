@@ -3512,8 +3512,8 @@ function mixDock(on) {
   D.classList.toggle('docked', on); D.classList.toggle('open', on);
   if (on) { try { BL?.render(); } catch {} }
 }
-// wide screens: the Mix button opens the Mix tab; phones keep the sheet
-addEventListener('mp:beatmode', () => { try { if (innerWidth > 820 && !EMBED && $('sideTabs')?.offsetParent) sideTab('mix'); else BL?.openSheet?.(); } catch {} });
+// wide screens: the Mix button opens the Mix tab; phones scroll down to it, or get the sheet when another tab is open there
+addEventListener('mp:beatmode', () => { try { if (innerWidth > 820 && !EMBED && $('sideTabs')?.offsetParent) sideTab('mix'); else if ($('beatDlg').classList.contains('docked')) $('beatDlg').scrollIntoView({ behavior: 'smooth', block: 'start' }); else BL?.openSheet?.(); } catch {} });
 document.addEventListener('click', e => { const b = (e.target as El).closest?.('#beatBtn'); if (!b) return; if (!shown('all_genres')) return; // simple mode: the Mix button switches the player to the beat player (beatlayer)
   if (innerWidth <= 820 || EMBED || !$('sideTabs')?.offsetParent) { if ($('beatDlg').classList.contains('docked')) sideTab('ch'); return; } e.stopPropagation(); e.preventDefault(); sideTab('mix'); }, true);
 function sideTab(t) {

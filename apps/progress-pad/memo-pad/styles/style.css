@@ -2928,11 +2928,12 @@ html.ffno-cap_looks .caphint{bottom:14px} /* the caption options are hidden, so 
 .shlead{margin:0;padding:12px 24px 0;border-top:1px solid #2a2a30;font-size:14px;line-height:1.4;color:#b4b4bb}
 #shDlg .acts{border-top:0}
 #shCopy:not(.go){background:#fff;color:#111}
-/* the Mix chip under the two records */
-.dkmix{align-self:center;display:flex;flex-direction:column;align-items:center;max-width:240px;margin:2px auto;padding:5px 20px 6px;border:1px solid #f0506e80;border-radius:18px;background:linear-gradient(120deg,#e1019526,#eb710026);color:#fff;line-height:1.2;cursor:pointer}
+/* the Mix chip under the two records, in the beat's pink */
+.dkmix{align-self:center;display:flex;flex-direction:column;align-items:center;max-width:240px;margin:2px auto;padding:5px 20px 6px;border:1px solid var(--mag);border-radius:18px;background:#e1019526;color:#fff;line-height:1.2;cursor:pointer}
+.dkmix[hidden]{display:none}
 .dkmix b{font:700 14px/1.25 var(--head)}
-.dkmix small{max-width:100%;font-size:12.5px;font-weight:600;color:#ffb39c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-@media (hover:hover){.dkmix:hover{border-color:#ff8a5c}}
+.dkmix small{max-width:100%;font-size:12.5px;font-weight:600;color:#e4e4e8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (hover:hover){.dkmix:hover{background:#e1019540}}
 /* drag ⠿ on each affirmation: the same handle, outline and hint as the beats, in the voice's green */
 .item.vm:has(>.bdrag){padding-right:38px}
 .item.vm>.bdrag{position:absolute;right:2px;top:50%;transform:translateY(-50%);margin:0;width:30px;min-height:40px}
