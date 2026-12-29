@@ -3,6 +3,7 @@
 import { useEffect, useState, type SubmitEvent } from "react";
 
 import { GoogleMark } from "@/components/auth/google-mark";
+import { leavingForGoogle } from "@/lib/auth/google";
 import { MEMO_AUTH, safeMemoNext, withMemoNext } from "@/lib/auth/memo-next";
 import { setRememberPreference } from "@/lib/auth/remember";
 import {
@@ -139,7 +140,8 @@ export function AccountScreen({ mode }: { mode: Mode }) {
         provider: "google",
         options: { redirectTo: callback(next), queryParams: { prompt: "select_account" } },
       });
-      return failed ? mapAuthError(failed).message : undefined;
+      if (failed) return mapAuthError(failed).message;
+      await leavingForGoogle();
     });
 
   const resend = () =>
