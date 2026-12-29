@@ -5,12 +5,13 @@ import { track } from './analytics';
 
 const NEW_FOR = 30 * 864e5, PER_VISIT = 2, FIRST = 6e3, GAP = 60e3, VISIT = 'mp.tourVisit';
 const phone = () => innerWidth <= 820;
+const shows = (id: string) => !!document.querySelector<HTMLElement>(id)?.offsetWidth; // the buttons under the players can be hidden (switch "lane_btns")
 const STEPS: { el: () => string; say: () => string[] }[] = [
   { el: () => (innerWidth > 1180 ? '.libtitle' : '#moreBtn'), say: () => ['Here are your affirmations.'] },
   { el: () => (document.body.classList.contains('lanes') ? '#lanes' : '#play'), say: () => document.body.classList.contains('lanes')
     ? ['Voice: This is where you play your affirmation.', 'Beat: This is where you play your beat.'] : ['This is where you play your affirmation.'] },
-  { el: () => '#setBtn', say: () => ['Adjust the speed to your liking here.'] },
-  { el: () => (phone() ? '#beatBtn' : '#mixTab'), say: () => [`Here’s ${phone() ? 'Mix' : 'the Mix tab'}, where you can explore beat options, run a beat on loop or shuffle them.`] },
+  { el: () => (shows('#setBtn') ? '#setBtn' : '#mixTab'), say: () => [shows('#setBtn') ? 'Adjust the speed to your liking here.' : 'Adjust the speed to your liking here, in the Mix tab.'] },
+  { el: () => (phone() && shows('#beatBtn') ? '#beatBtn' : '#mixTab'), say: () => [`Here’s ${phone() && shows('#beatBtn') ? 'Mix' : 'the Mix tab'}, where you can explore beat options, run a beat on loop or shuffle them.`] },
 ];
 
 let started = false;

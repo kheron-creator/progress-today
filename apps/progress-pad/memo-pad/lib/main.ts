@@ -602,7 +602,6 @@ function peekBox(t) {
   return x;
 }
 function renderLib() {
-  plSidePaint();
   if (libEditing || document.querySelector('#lib .vmenu')) return;
   const L = $('lib'); L.innerHTML = '';
   const q = norm(($('libq').value as any).trim());
@@ -1112,11 +1111,15 @@ function drawListenTime(cv, wx, d, band, e, now) {
   glow(wx, W * (0.82 + 0.06 * Math.cos(now * 0.35)), H * (0.7 + 0.08 * Math.sin(now * 0.27)), M * 0.8, '#00e5ff', b * 0.85);
   glow(wx, W * 0.5, H * (0.95 + 0.04 * Math.sin(now * 0.5)), M * 0.6, '#7c4dff', b * 0.8);
   // the ring
-  const cx = W / 2, cy = H * 0.4, r0 = M * 0.2 + e * M * 0.02, N = 90, rot = now * 0.15;
+  // it sits halfway between the Listen time / Captions tabs and the tiles, with the same space above and below, and never touches either
+  const pad = W * 0.05, gap = W * 0.03, tw = (W - pad * 2 - gap * 2) / 3, th = Math.min(H * 0.17, tw * 0.62), ty = H - th - H * 0.05;
+  const tabs = $('vizSub'), cr = cv.getBoundingClientRect(), tb = tabs?.offsetHeight && cr.height && tabs.parentElement.contains(cv) ? tabs.getBoundingClientRect().bottom : 0;
+  const top = tb > cr.top && tb < cr.top + cr.height / 2 ? (tb - cr.top) * H / cr.height : 0, most = Math.max(20 * d, (ty - top) / 2 - 8 * d);
+  const cx = W / 2, cy = (top + ty) / 2, r0 = Math.min(M * 0.2, most * 0.7) + e * M * 0.02, N = 90, rot = now * 0.15;
   wx.lineCap = 'round'; wx.lineWidth = Math.max(2.5 * d, (2 * Math.PI * r0 / N) * 0.5);
   wx.shadowBlur = 14 * d;
   for (let k = 0; k < N; k++) {
-    const a = k / N * Math.PI * 2 - Math.PI / 2 + rot, kk = k < N / 2 ? k : N - k, len = band(Math.min(31, Math.round(kk / (N / 2) * 31))) * M * 0.14 + 3 * d, col = lerpCol(NEON, k / N);
+    const a = k / N * Math.PI * 2 - Math.PI / 2 + rot, kk = k < N / 2 ? k : N - k, len = Math.max(2 * d, Math.min(most - r0 - 4 * d, band(Math.min(31, Math.round(kk / (N / 2) * 31))) * M * 0.14 + 3 * d)), col = lerpCol(NEON, k / N);
     wx.strokeStyle = col; wx.shadowColor = col; wx.beginPath();
     wx.moveTo(cx + Math.cos(a) * (r0 + 4 * d), cy + Math.sin(a) * (r0 + 4 * d)); wx.lineTo(cx + Math.cos(a) * (r0 + 4 * d + len), cy + Math.sin(a) * (r0 + 4 * d + len)); wx.stroke();
   }
@@ -1131,7 +1134,6 @@ function drawListenTime(cv, wx, d, band, e, now) {
   wx.fillStyle = '#ffffff80'; wx.font = font(600, r0 * 0.12); wx.fillText('listening', cx, cy + r0 * 0.42);
   // glass tiles
   const tiles = [[L.today, 'Today', '#ff7a3d'], [L.week, 'This week', '#00e5ff'], [L.month, 'This month', '#b388ff']];
-  const pad = W * 0.05, gap = W * 0.03, tw = (W - pad * 2 - gap * 2) / 3, th = Math.min(H * 0.17, tw * 0.62), ty = Math.min(H - th - H * 0.05, cy + r0 + M * 0.2);
   tiles.forEach(([v, lab, col], i) => {
     const x = pad + i * (tw + gap), rad = Math.min(16 * d, th * 0.25);
     const tg = wx.createLinearGradient(x, ty, x, ty + th); tg.addColorStop(0, '#ffffff22'); tg.addColorStop(1, '#ffffff0a');
@@ -1291,9 +1293,8 @@ $('capSt').addEventListener('click', e => { e.stopPropagation(); const b = (e.ta
   if ((b as El).dataset.k === 'count') { capCount = !capCount; localStorage.setItem('mp.capcount', capCount ? '1' : '0'); } else { capSt = (b as El).dataset.k; localStorage.setItem('mp.caplook', capSt); track('Memo Pad: Changed Caption Look', { look: capSt }); } capStUi(); });
 ['pointerdown', 'pointerup', 'dblclick'].forEach(t => $('capSt').addEventListener(t, e => e.stopPropagation()));
 capStUi();
-// beta notice (switch "beta_notice"): closing it keeps it closed on this device
-if (localStorage.getItem('mp.betaSeen') !== '1') $('betaBar').hidden = false;
-$('betaX').onclick = () => { $('betaBar').hidden = true; localStorage.setItem('mp.betaSeen', '1'); };
+// the small Beta tag beside the date (switch "beta_notice"): a tap says what it means
+$('betaTag').onclick = () => toast('MemoPad is in beta. If anything looks off, just refresh the page.', false, 4000);
 ['pointerdown', 'pointerup', 'dblclick'].forEach(t => $('capHint').addEventListener(t, e => e.stopPropagation()));
 $('capHint').onclick = e => { e.stopPropagation(); location.reload(); };
 const capEsc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1904,38 +1905,32 @@ function renderPlaylists(L, q) {
   const h = document.createElement('h4'); h.className = 'plh'; h.innerHTML = 'Playlists <button type="button" class="plnew">＋ New playlist</button>'; L.appendChild(h);
   (h.querySelector('.plnew') as El).onclick = e => { e.stopPropagation(); openAddPl(null); };
   list.forEach(p => {
-    const d = document.createElement('div'); d.className = 'item pl' + (pl && pl.p.id === p.id ? ' playing' : '') + (sidePl === p.id ? ' on' : '');
+    const d = document.createElement('div'); d.className = 'item pl' + (pl && pl.p.id === p.id ? ' playing' : '') + (openPl === p.id ? ' open' : '');
     const len = (p.items as any[]).reduce((a, it) => a + itemLen(it), 0);
     d.innerHTML = `<span class="dot"></span><div style="min-width:0;flex:1"><div class="nm">${esc(p.name)}</div><div class="mt"><span>${p.items.length} item${p.items.length === 1 ? '' : 's'}</span><span>· ${short(len)}</span></div></div><div class="placts"><button class="idel iup" title="Upload files into it" aria-label="Upload files into ${esc(p.name)}">⬆</button><button class="idel iplay" title="Play" aria-label="Play ${esc(p.name)}">▶</button></div>`;
-    d.onclick = () => openPlSide(p);
+    d.onclick = () => togglePl(p); d.setAttribute('aria-expanded', String(openPl === p.id));
     (d.querySelector('.iplay') as El).onclick = e => { e.stopPropagation(); startPlaylist(p, 0); closeLib(); };
     (d.querySelector('.iup') as El).onclick = e => { e.stopPropagation(); editPl = p; $('plFile').click(); };
     if (p.builtin || !shown('create')) d.querySelector('.iup')?.remove();
     if (p.builtin) d.classList.add('builtin');
-    L.appendChild(d);
+    L.appendChild(d); if (openPl === p.id) L.appendChild(plItems(p));
   });
 }
-// ---------- a playlist opened in the right-hand section: its affirmations, each with its own play button ----------
-var sidePl = ''; // the id of the one showing (var: the list is first drawn before this line runs)
-const plShown = (): any => !sidePl ? null : sidePl === 'launch' ? launchMine() : playlists.find(p => p.id === sidePl) || null;
-function openPlSide(p) {
-  sidePl = p.id; sideTab('pl'); renderLib(); closeLib();
-  if (innerWidth <= 820) $('sideTabs').scrollIntoView({ block: 'start', behavior: 'smooth' }); // phones: the section is under the player
-}
-function plSidePaint() {
-  const tab = $('plTab'), S = $('sidePl'); if (!tab || !sidePl) return;
-  const p = plShown(); tab.hidden = !p; if (!p) { sidePl = ''; if (!S.hidden) sideTab('ch'); return; } // it was deleted
-  const now = i => !!pl && pl.p.id === p.id && pl.i === i && cur?.id === p.items[i].m, len = p.items.reduce((a, it) => a + itemLen(it), 0);
-  S.innerHTML = `<div class="sphd"><div><h4>${esc(p.name)}</h4><small>${p.items.length} item${p.items.length === 1 ? '' : 's'} · ${short(len)}</small></div>${p.builtin ? '' : '<button type="button" class="spedit">Edit</button>'}</div><div class="splist"></div>`;
-  S.querySelector('.spedit')?.addEventListener('click', () => openEditPl(p));
-  const L = S.querySelector('.splist'); if (!p.items.length) L.innerHTML = '<div class="none">Empty. Tap Edit to add affirmations.</div>';
+// ---------- a playlist opened in the list: its affirmations right under its title, each with its own play button ----------
+var openPl = ''; // the id of the open one (var: the list is first drawn before this line runs)
+function togglePl(p) { openPl = openPl === p.id ? '' : p.id; renderLib(); }
+function plItems(p) {
+  const box = document.createElement('div'); box.className = 'plitems';
+  const now = i => !!pl && pl.p.id === p.id && pl.i === i && cur?.id === p.items[i].m;
+  if (!p.items.length) box.innerHTML = '<div class="none">Empty. Tap Edit playlist to add affirmations.</div>';
   p.items.forEach((it, i) => {
-    const t = tracks.find(x => x.id === it.m), on = now(i), playing = on && !audio.paused, r = document.createElement('div'); r.className = 'sprow' + (on ? ' on' : '');
+    const t = tracks.find(x => x.id === it.m), on = now(i), playing = on && !audio.paused, r = document.createElement('div'); r.className = 'sprow' + (on ? ' on' : '') + (t ? '' : ' gone');
     r.innerHTML = `<button type="button" class="spplay" aria-label="${playing ? 'Pause' : 'Play'} ${esc(it.label)}"${t ? '' : ' disabled'}>${playing ? IC.pause : IC.play}</button><div><b>${esc(it.label)}</b><small>${esc(t ? launchSub(t.id) : 'Not available')}</small></div><span>${t ? short(itemLen(it)) : ''}</span>`;
-    (r.querySelector('.spplay') as El).onpointerdown = () => { if (t) prepAudio(t); };
-    (r.querySelector('.spplay') as El).onclick = () => { if (now(i)) togglePlay(); else startPlaylist(p, i); };
-    L.appendChild(r);
+    if (t) { r.onpointerdown = () => prepAudio(t); r.onclick = () => { if (now(i)) togglePlay(); else { startPlaylist(p, i); closeLib(); } }; }
+    box.appendChild(r);
   });
+  if (!p.builtin) { const b = document.createElement('button'); b.type = 'button'; b.className = 'spedit'; b.textContent = 'Edit playlist'; b.onclick = () => openEditPl(p); box.appendChild(b); }
+  return box;
 }
 // ---------- a new playlist, all in one view: its name, what goes in it, Add playlist ----------
 function openMakePl() {
@@ -1951,7 +1946,7 @@ $('pmName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preven
 $('pmForm').addEventListener('submit', e => {
   e.preventDefault(); const name = ($('pmName').value as any).trim(); if (!name) { toast('Give your playlist a name first.', true, 2500); $('pmName').focus(); return; }
   const items = [...$('pmList').querySelectorAll('input:checked')].map(x => tracks.find(t => t.id === (x as El).value)).filter(Boolean).map(t => ({ m: t.id, label: t.title }));
-  const p = { id: crypto.randomUUID(), name, items }; playlists.push(p); savePlaylists(); closeMakePl(); openPlSide(p); toast(`"${name}" added ✓`, false, 2000);
+  const p = { id: crypto.randomUUID(), name, items }; playlists.push(p); openPl = p.id; savePlaylists(); closeMakePl(); $('lib').querySelector('.item.pl.open')?.scrollIntoView({ block: 'nearest' }); toast(`"${name}" added ✓`, false, 2000);
 });
 // add to one of your playlists, or to a new one named here. item null = a new playlist from scratch
 function openAddPl(item) {
@@ -3238,10 +3233,9 @@ document.addEventListener('click', e => { const b = (e.target as El).closest?.('
 function sideTab(t) {
   if ((t === 'notes' && !shown('side_notes')) || (t === 'pad' && !shown('side_pad'))) t = 'ch';
   if (t === 'soon') t = shown('side_notes') ? 'notes' : shown('notes_soon') ? t : 'ch'; // the teaser gives way to the real tab
-  if (t === 'pl' && !plShown()) t = 'ch';
-  t = t === 'soon' || t === 'pl' ? t : t === 'notes' ? 'notes' : t === 'mix' ? 'mix' : t === 'pad' && !EMBED && innerWidth > 820 ? 'pad' : 'ch'; localStorage.setItem('mp.side', t === 'soon' || t === 'pl' ? 'ch' : t);
+  t = t === 'soon' ? t : t === 'notes' ? 'notes' : t === 'mix' ? 'mix' : t === 'pad' && !EMBED && innerWidth > 820 ? 'pad' : 'ch'; localStorage.setItem('mp.side', t === 'soon' ? 'ch' : t);
   $('sideTabs').querySelectorAll('[data-st]').forEach(b => { const on = (b as El).dataset.st === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
-  $('sideCh').hidden = t !== 'ch'; $('sideNotes').hidden = t !== 'notes'; $('sidePad').hidden = t !== 'pad'; $('sideSoon').hidden = t !== 'soon'; $('sidePl').hidden = t !== 'pl'; mixDock(t === 'mix');
+  $('sideCh').hidden = t !== 'ch'; $('sideNotes').hidden = t !== 'notes'; $('sidePad').hidden = t !== 'pad'; $('sideSoon').hidden = t !== 'soon'; mixDock(t === 'mix');
   if (t === 'ch') requestAnimationFrame(drawOverview); else if (t === 'notes') sideNotesPaint(); else if (t === 'pad') sidePadOpen();
 }
 // the side window: a second MemoPad showing just the Pad, so any Pad tab (To-do list, Done list, Journal…) opens beside the main view.
@@ -4719,7 +4713,7 @@ let outLat = 0, latCtx: any = null;
 function readLat() { try { const v = latCtx ? (latCtx.outputLatency || 0) + (latCtx.baseLatency || 0) : 0; outLat = v > 0.03 && v < 1.5 ? v : 0; } catch { outLat = 0; } }
 audio.addEventListener('play', () => { try { if (!latCtx) { const AC = (window as any).AudioContext || (window as any).webkitAudioContext; if (!AC) return; latCtx = new AC(); setInterval(readLat, 5000); } if (latCtx.state !== 'running') latCtx.resume().catch(() => {}); setTimeout(readLat, 800); } catch {} });
 (navigator as any).mediaDevices?.addEventListener?.('devicechange', () => setTimeout(readLat, 800));
-function capUser() { return +(localStorage.getItem('mp.capoff') || 0) || 0; }
+function capUser() { return flag('cap_looks') === 'off' ? 0 : +(localStorage.getItem('mp.capoff') || 0) || 0; }
 function capOff() { return capUser() + outLat; }
 async function capRefresh() {
   if (!cur) return; const t = cur; syncing('refresh', true);
