@@ -30,7 +30,7 @@ export type PlaylistKind = "The Six Pillars" | "Own playlist" | "None";
 export type Deck = "Voice" | "Beat";
 export type SignUpMethod = "Password" | "Google";
 /** What made the sign-up prompt appear. */
-export type PromptReason = "After listening" | "Loving a track" | "Chapters" | "Account menu" | "Trial ended";
+export type PromptReason = "After listening" | "Loving a track" | "Chapters" | "Account menu" | "Notes" | "Trial ended";
 
 export type EventCatalog = {
   // ---------- Overview: what people do ----------

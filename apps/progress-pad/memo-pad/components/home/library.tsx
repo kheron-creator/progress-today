@@ -89,7 +89,8 @@ export function Library() {
             </button>
           </span>
           <div className="acctmenu" id="acctMenu" role="menu" hidden>
-            <button id="delAcct" type="button" role="menuitem">Delete account</button>
+            <button id="setOpen" type="button" role="menuitem">Settings</button>
+            <button className="del" id="delAcct" type="button" role="menuitem">Delete account</button>
           </div>
         </div>
       </aside>

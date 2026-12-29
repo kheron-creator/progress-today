@@ -54,14 +54,14 @@ Mixpanel adds the device, browser and time itself.
 
 | Event | When | Details |
 |---|---|---|
-| `Sign Up Prompt Seen` | The "Keep what you love" box opens | `reason`: After listening, Loving a track, Chapters, Account menu |
+| `Sign Up Prompt Seen` | The "Keep what you love" box opens | `reason`: After listening, Loving a track, Chapters, Notes, Account menu |
 | `Sign Up Prompt Skipped` | It is skipped or closed | `reason` |
 | `Sign Up Prompt Accepted` | Sign up or Sign in is pressed in it | `reason`, `to`: Sign Up, Sign In |
 | `Sign Up Submitted` | The form is sent, or Google is opened | `method`: Password, Google |
 | `Sign Up Failed` | It didn't work | `method`, `problem` (a short code) |
 | `Signed Up` | The account exists | `method`, `prompt` (the reason that led here, or None) |
 | `Signed In` / `Sign In Failed` | Signing in worked / didn't | `method`, `problem` (failed only) |
-| `Welcome Tip Seen` | A welcome tip shows | `step` (1 to 4) |
+| `Welcome Tip Seen` | A welcome tip shows | `step` (1 to 5) |
 | `Welcome Tips Skipped` / `Welcome Tips Finished` | Skip tips / Got it on the last one | `step` (skipped only) |
 | `Signed Out` / `Account Deleted` | | none |
 

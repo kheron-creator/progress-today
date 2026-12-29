@@ -14,7 +14,7 @@ import { shown } from './flags';
 
 type Beat = {
   el: HTMLAudioElement; has: () => boolean; title: () => string; group: () => string; url: () => string;
-  playing: () => boolean; play: () => void; first: () => void; pause: () => void; hold: (v: boolean) => void; vol: () => number; setVol: (v: number) => void; setIndependent: (on: boolean) => void;
+  playing: () => boolean; play: () => void; first: () => void; firstTitle: () => string; pause: () => void; hold: (v: boolean) => void; vol: () => number; setVol: (v: number) => void; setIndependent: (on: boolean) => void;
   muted: () => boolean; setMuted: (m: boolean) => void; skip: (d: number) => void;
 };
 type Opts = { audio: any; getCur: () => any; togglePlay: () => void; skipVoice: (d: number) => void; beat: Beat };
@@ -137,14 +137,14 @@ export function initDecks({ audio, getCur, togglePlay, skipVoice, beat }: Opts) 
     const t = k === 'v' ? audio.currentTime || 0 : beat.el.currentTime || 0, d = k === 'v' ? vDur() : bDur(), f = d ? Math.min(1, t / d) : 0;
     const w = $(`dk${k}Seek`); if (!w) return;
     w.style.setProperty('--f', String(f)); w.setAttribute('aria-valuenow', String(Math.round(f * 100)));
-    $(`dk${k}Time`).textContent = k === 'b' && !beat.has() ? 'Afro sunrise' : `${fmt(t)} / ${d ? fmt(d) : '–:––'}`;
+    $(`dk${k}Time`).textContent = k === 'b' && !beat.has() ? beat.firstTitle() : `${fmt(t)} / ${d ? fmt(d) : '–:––'}`;
   }
 
   // ---------- hide tracks ----------
   $('dkFold').onclick = () => { st.fold = !st.fold; save(); paint(); };
 
   function status() {
-    const v = vOn(), b = bOn(), bn = beat.has() ? beat.title() : 'Afro sunrise';
+    const v = vOn(), b = bOn(), bn = beat.has() ? beat.title() : beat.firstTitle();
     if (v && b) return `Playing both · ${bn}`;
     if (v) return st.b ? 'Playing the voice' : 'Voice only · beat switched out';
     if (b) return st.v ? `Playing ${bn}` : `Beat only · ${bn}`;

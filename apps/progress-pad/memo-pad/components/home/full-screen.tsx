@@ -12,8 +12,9 @@ export function FullScreenViews() {
           <div className="vizsw vfsw" id="vfSw">
             <button type="button" data-v="wave" data-ff="view_waves">Waves</button>
             <button type="button" data-v="bars" data-ff="view_bars">Bars</button>
-            <button type="button" data-v="circle">Circle</button>
+            <button type="button" data-v="circle" data-ff="view_circle">Circle</button>
             <button type="button" data-v="time">Listen Time</button>
+            <button type="button" data-v="cap" data-ff="view_captions">Captions</button>
             <button type="button" data-v="lofi" data-ff="lofi">🌧 Lofi</button>
           </div>
           <button className="rclose" id="vfClose" aria-label="Close full screen">✕</button>

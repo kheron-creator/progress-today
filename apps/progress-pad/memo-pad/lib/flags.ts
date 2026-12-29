@@ -21,7 +21,7 @@ export type FlagDef = { key: string; name: string; where: string; launch: FlagSt
 
 // launch = the default on the live site; staging = the default everywhere else (on, unless given)
 export const FLAGS: FlagDef[] = [
-  { key: 'side_notes', name: 'Notes tab', where: 'Right side', launch: 'off' },
+  { key: 'side_notes', name: 'Notes tab', where: 'Right side', launch: 'on' },
   { key: 'notes_soon', name: 'Notes tab with its "Coming soon" screen (only while the Notes tab is off)', where: 'Right side', launch: 'off', staging: 'off' },
   { key: 'side_pad', name: 'Pad tab', where: 'Right side', launch: 'off' },
   { key: 'create', name: 'Make your own affirmations (Reader, Play, add audio)', where: 'Left side', launch: 'off' },
@@ -37,6 +37,7 @@ export const FLAGS: FlagDef[] = [
   { key: 'pad_view', name: 'Pad tab', where: 'Centre', launch: 'off' },
   { key: 'view_waves', name: 'Waves view', where: 'Centre', launch: 'off' },
   { key: 'view_bars', name: 'Bars view', where: 'Centre', launch: 'off' },
+  { key: 'view_circle', name: 'Circle view (full screen)', where: 'Centre', launch: 'off' },
   { key: 'view_captions', name: 'Captions view (the words, read along)', where: 'Centre', launch: 'on' },
   { key: 'lofi', name: 'Lofi scenes', where: 'Centre', launch: 'off', staging: 'off' },
   { key: 'transcript_btn', name: 'Transcript button', where: 'Centre, bottom left', launch: 'off' },
@@ -56,6 +57,7 @@ export const FLAGS: FlagDef[] = [
   { key: 'guest_play', name: 'Play without an account (off: MemoPad and its shared links ask people to sign up first)', where: 'Sign-up', launch: 'on' },
   { key: 'mix_loop', name: 'Loop (repeats the affirmation)', where: 'Beat panel', launch: 'off', staging: 'off' },
   { key: 'mix_sleep', name: 'Sleep timer', where: 'Beat panel', launch: 'off', staging: 'off' },
+  { key: 'own_beats', name: 'Your own genres and beats: rename, mute, archive or delete them just for yourself (Edit in Mix, and Settings)', where: 'Beat panel', launch: 'on' },
   { key: 'beat_mute', name: 'Mute a beat so the playlist skips it (🔊 on each beat in Mix)', where: 'Beat panel', launch: 'off' },
   { key: 'cap_looks', name: 'Caption options under the captions: Lyric drift, Card, Glow and ↻ timing (off: everyone sees the look picked below)', where: 'Player', launch: 'off' },
   { key: 'guest_trial', name: 'Free trial: guests get everything for a set time, then the sign-up prompt', where: 'Sign-up', launch: 'off', staging: 'off' },
