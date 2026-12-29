@@ -43,6 +43,7 @@ const CLICKS: Record<string, string> = {
   playLink: 'Play in Make Menu',
   statRow: 'Listening Dashboard',
   signOut2: 'Sign Out in Library',
+  notesSoon: 'Notes Coming Soon Tab',
   signOut: 'Sign Out in Settings',
   logoPad: 'Progress Pad Logo',
   ppTop: 'Progress Pad in Header',
@@ -77,10 +78,12 @@ const CLICKS: Record<string, string> = {
   // ---------- home: dialogs ----------
   scriptGo: 'Use This Script',
   plNewGo: 'Create Playlist',
+  pmAdd: 'Add Playlist',
   trgNewGo: 'Create Trigger Link',
   favCopyAll: 'Copy All Favourites',
   peUp: 'Upload Into Playlist',
-  pePick: 'Add Memos to Playlist',
+  pePick: 'Pick Memos for Playlist',
+  pePickGo: 'Add Memos to Playlist',
   peDel: 'Delete Playlist',
   // ---------- reader ----------
   load: 'Ready to Read Button',
