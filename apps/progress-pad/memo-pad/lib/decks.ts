@@ -142,7 +142,11 @@ export function initDecks({ audio, getCur, togglePlay, skipVoice, beat, track = 
   }
 
   // the Mix chip: what beat is on, and the way to pick another (the beat's record still pauses it)
-  $('dkMix').onclick = () => window.dispatchEvent(new CustomEvent('mp:beatmode'));
+  $('dkMix').onclick = () => {
+    window.dispatchEvent(new CustomEvent('mp:beatmode'));
+    // Mix is often open already: a pink flash shows where the beats are
+    $('beatDlg').animate([{ boxShadow: 'inset 0 0 0 2px #E10195' }, { boxShadow: 'inset 0 0 0 2px #E1019500' }], 1100);
+  };
 
   // ---------- hide tracks ----------
   $('dkFold').onclick = () => { st.fold = !st.fold; save(); paint(); track(st.fold ? 'Memo Pad: Lanes Beat Hidden' : 'Memo Pad: Lanes Beat Shown'); };
