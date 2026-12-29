@@ -77,7 +77,8 @@ const CLICKS: Record<string, string> = {
   pmAdd: 'Add Playlist',
   trgNewGo: 'Create Trigger Link',
   peUp: 'Upload Into Playlist',
-  pePick: 'Add Memos to Playlist',
+  pePick: 'Pick Memos for Playlist',
+  pePickGo: 'Add Memos to Playlist',
   peDel: 'Delete Playlist',
   // ---------- reader ----------
   load: 'Ready to Read Button',

@@ -2715,4 +2715,46 @@ html.ffno-cap_looks .caphint{bottom:14px} /* the caption options are hidden, so 
 .touract .tgo{background:#151517;color:#fff}
 /* tick rows in the playlist boxes: plain rows, not the dashed "choose a file" box */
 .cv .perow.pick{border:0;padding:10px 12px;margin:0;text-align:left;border-radius:12px;flex:none}
-#pmName{margin-bottom:12px;padding:10px 12px;font-size:18px;border-style:solid;background:#101013}
+/* the New playlist and Edit playlist windows: heading, name, then one plain list. Only the list scrolls */
+:is(#plMake,#plEdit) .box{display:flex;flex-direction:column;width:min(460px,100%);padding:24px 0 0;max-height:min(720px,90dvh);overflow:hidden}
+:is(#plMake,#plEdit) h3{margin:0;padding:0 64px 0 24px;font:800 22px/1.25 var(--head);text-align:left;color:#fff}
+:is(#plMake,#plEdit) .pmlab{display:flex;justify-content:space-between;align-items:baseline;margin:20px 24px 8px;font-size:14px;font-weight:700;color:#b4b4bb}
+#pmCount{color:var(--green)}
+#pmName,#peName{box-sizing:border-box;width:auto;margin:0 24px;height:48px;flex:none;padding:0 14px;border:1px solid #3a3a42;border-radius:12px;background:#101013;color:#fff;font-size:16px;font-weight:600}
+#pmName::placeholder,#peName::placeholder{color:#85858d;font-weight:500}
+#pmName:focus,#peName:focus{outline:none;border-color:var(--green)}
+#pmList,#peList{flex:1 1 auto;min-height:0;overflow-y:auto;border-top:1px solid #2a2a30}
+#pmList .none,#peList .none{padding:20px 24px}
+.pmrow{display:flex;align-items:center;gap:14px;padding:11px 24px;cursor:pointer}
+.pmrow+.pmrow{border-top:1px solid #242429}
+.pmrow input{appearance:none;-webkit-appearance:none;flex:none;width:22px;height:22px;margin:0;border:2px solid #62626b;border-radius:7px;display:grid;place-items:center;cursor:pointer}
+.pmrow input::after{content:"";width:10px;height:5px;margin-top:-3px;border:solid #06140b;border-width:0 0 2.5px 2.5px;transform:rotate(-45deg);opacity:0}
+.pmrow input:checked{background:var(--green);border-color:var(--green)}
+.pmrow input:checked::after{opacity:1}
+.pmrow input:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.pmrow.set{cursor:default;gap:10px;padding:9px 24px}
+.pmn{flex:none;width:18px;font-size:14px;font-weight:700;color:#9a9aa2}
+.pmrow button{flex:none;width:36px;height:36px;border:0;border-radius:50%;background:none;color:#c4c4ca;font-size:15px;cursor:pointer}
+.pmrow button:hover:not(:disabled){background:#ffffff14;color:#fff}
+.pmrow button:disabled{opacity:.25;cursor:default}
+.pmrow .pmx{margin-right:-10px}
+.pmrow .pmgrip{width:32px;margin:0 -4px 0 -10px;display:grid;place-items:center;color:#85858d;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none}
+.pmrow.lift{position:relative;z-index:2;background:#26262c;border-color:transparent;box-shadow:0 8px 22px #0009}
+.pmrow.lift .pmgrip{cursor:grabbing;color:#fff}
+.pmacts{display:flex;gap:16px}
+.pmacts button{position:relative;border:0;padding:0;background:none;color:var(--green);font:inherit;cursor:pointer}
+.pmacts button::after{content:"";position:absolute;inset:-12px -8px} /* easier to tap */
+#peActs{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#peActs[hidden]{display:none}
+#peActs .go{grid-column:1/-1}
+#peActs #peShare{color:#fff}
+#peActs .danger{background:#2a2a30;color:#ff8a94}
+:is(#peActs,#pePickActs) button{min-width:0;letter-spacing:.2px}
+.pmt{flex:1;min-width:0}
+.pmt b,.pmt small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pmt b{font-size:16px;font-weight:700;color:#fff}
+.pmt small{margin-top:1px;font-size:13px;color:#9a9aa2}
+.pmt small:empty{display:none}
+.pmd{font-size:13px;color:#9a9aa2;font-variant-numeric:tabular-nums}
+@media (hover:hover){.pmrow:hover{background:#1f1f24}}
+:is(#plMake,#plEdit) .acts{flex:none;margin:0;padding:16px 24px 20px;border-top:1px solid #2a2a30}
