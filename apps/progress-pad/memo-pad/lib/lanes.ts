@@ -10,7 +10,7 @@ import { shown } from './flags';
 
 type Beat = {
   el: HTMLAudioElement; has: () => boolean; title: () => string; group: () => string; url: () => string;
-  playing: () => boolean; play: () => void; pause: () => void; vol: () => number; setVol: (v: number) => void; setIndependent: (on: boolean) => void;
+  playing: () => boolean; play: () => void; first: () => void; pause: () => void; vol: () => number; setVol: (v: number) => void; setIndependent: (on: boolean) => void;
 };
 type Opts = { audio: any; getCur: () => any; togglePlay: () => void; beat: Beat; bps: number; track?: (e: string) => void };
 
@@ -179,11 +179,11 @@ export function initLanes({ audio, getCur, togglePlay, beat, bps, track = () => 
   // ---------- play / pause ----------
   const pickBeat = () => window.dispatchEvent(new CustomEvent('mp:beatmode')); // opens the beat list (Mix), same as the Mix button
   $('lnvPlay').onclick = () => { togglePlay(); };
-  $('lnbPlay').onclick = () => { if (!beat.has()) { pickBeat(); return; } if (beat.playing()) beat.pause(); else beat.play(); setTimeout(paint, 360); };
+  $('lnbPlay').onclick = () => { if (!beat.has()) { beat.first(); setTimeout(paint, 360); return; } if (beat.playing()) beat.pause(); else beat.play(); setTimeout(paint, 360); };
   $('lnBoth').onclick = () => {
     const any = !audio.paused || beat.playing();
     if (any) { if (!audio.paused) togglePlay(); if (beat.playing()) beat.pause(); track('Memo Pad: Lanes Pause Both'); }
-    else { if (beat.has()) beat.play(); if (audio.paused) togglePlay(); track('Memo Pad: Lanes Play Both'); }
+    else { if (beat.has()) beat.play(); else beat.first(); if (audio.paused) togglePlay(); track('Memo Pad: Lanes Play Both'); }
     setTimeout(paint, 360);
   };
   $('lnFold').onclick = () => { openVol(''); folded = !folded; localStorage.setItem(FOLD, folded ? '1' : '0'); paint(); requestAnimationFrame(() => paintTime('b')); track(folded ? 'Memo Pad: Lanes Beat Hidden' : 'Memo Pad: Lanes Beat Shown'); };
@@ -201,7 +201,7 @@ export function initLanes({ audio, getCur, togglePlay, beat, bps, track = () => 
     $('lnFold').innerHTML = folded ? `${UP} Show beat` : `${DOWN} Hide beat`;
     $('lnFold').setAttribute('aria-expanded', String(!folded));
     box.classList.toggle('folded', folded);
-    $('lnbName').textContent = has ? [beat.group(), beat.title()].filter(Boolean).join(' · ') : 'No beat yet: tap to pick one';
+    $('lnbName').textContent = has ? [beat.group(), beat.title()].filter(Boolean).join(' · ') : 'No beat yet: press play for Afro sunrise';
     box.querySelector('[data-k="b"]')?.classList.toggle('nobeat', !has);
     paintVol('v'); paintVol('b'); paintTime('v'); paintTime('b');
     loadPeaks('v'); if (has) loadPeaks('b');
