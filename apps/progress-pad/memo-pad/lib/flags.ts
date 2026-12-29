@@ -43,6 +43,7 @@ export const FLAGS: FlagDef[] = [
   { key: 'lanes', name: 'Voice and beat lanes (X3-2): two players under the main one, each with play, a waveform to drag and its own volume, plus Play both', where: 'Player', launch: 'on' },
   { key: 'lane_fold', name: '"Hide beat" button (folds the beat player away)', where: 'Player', launch: 'off', staging: 'off' },
   { key: 'lane_btns', name: 'Speed and Mix buttons under the two players (off: both are in the Mix tab)', where: 'Player', launch: 'off', staging: 'off' },
+  { key: 'pl_edit_play', name: 'Play button inside Edit playlist', where: 'Playlists', launch: 'off', staging: 'off' },
   { key: 'pl_line', name: 'Playlist line under the title ("Playlist · name · 2 of 6" with ‹ › ✕)', where: 'Player', launch: 'off', staging: 'off' },
   { key: 'beat_chip', name: '"Add a beat" button under the player', where: 'Player', launch: 'on' },
   { key: 'old_tracks', name: 'All shared tracks (off: only the launch playlist)', where: 'Library', launch: 'off' },

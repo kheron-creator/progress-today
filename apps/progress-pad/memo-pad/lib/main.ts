@@ -1936,9 +1936,11 @@ function plItems(p) {
 function openMakePl() {
   const L = $('pmList'), T = tracks.filter(t => listed(t) && t.category !== BEAT_CAT); if (launchOnly()) T.sort(launchOrder);
   $('pmName').value = ''; L.innerHTML = T.length ? '' : '<div class="none">No affirmations yet.</div>'; L.scrollTop = 0;
-  T.forEach(t => { const r = document.createElement('label'); r.className = 'perow pick'; r.innerHTML = `<input type="checkbox" value="${t.id}"><span class="pt">${esc(t.title)}</span><span class="pm">${short(t.duration)}</span>`; L.appendChild(r); });
-  $('plMake').classList.add('open'); setTimeout(() => $('pmName').focus(), 50);
+  T.forEach(t => { const r = document.createElement('label'); r.className = 'pmrow'; r.innerHTML = `<input type="checkbox" value="${t.id}"><span class="pmt"><b>${esc(t.title)}</b><small>${esc(launchSub(t.id) || '')}</small></span><span class="pmd">${short(t.duration)}</span>`; L.appendChild(r); });
+  pmCount(); $('plMake').classList.add('open'); setTimeout(() => $('pmName').focus(), 50);
 }
+function pmCount() { const n = $('pmList').querySelectorAll('input:checked').length; $('pmCount').textContent = n ? `${n} selected` : ''; }
+$('pmList').addEventListener('change', pmCount);
 const closeMakePl = () => $('plMake').classList.remove('open');
 $('pmClose').onclick = closeMakePl;
 $('plMake').addEventListener('click', e => { if ((e.target as El).id === 'plMake') closeMakePl(); });
@@ -1982,20 +1984,53 @@ $('plNew').addEventListener('keydown', e => { if (e.key === 'Enter') $('plNewGo'
 $('plClose').onclick = () => $('plDlg').classList.remove('open');
 const keepName = () => $('peName').dispatchEvent(new Event('change'));
 function closePe() { keepName(); picking = false; $('plEdit').classList.remove('open'); }
+const GRIP = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.7"/><circle cx="15" cy="6" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="18" r="1.7"/><circle cx="15" cy="18" r="1.7"/></svg>';
+function movePl(p, from, to) {
+  keepName(); const on = pl && pl.p === p ? p.items[pl.i] : null;
+  p.items.splice(to, 0, p.items.splice(from, 1)[0]); if (on) { pl.i = p.items.indexOf(on); updatePlNow(); } // the one playing stays the one playing
+  savePlaylists(); openEditPl(p);
+}
+// drag a row by its handle. The other rows step around it; the row itself never leaves the page, or a phone would drop the touch
+function dragPl(e, p, row, from) {
+  if (e.button || p.items.length < 2) return; e.preventDefault();
+  const L = $('peList'), id = e.pointerId, grab = e.clientY - row.getBoundingClientRect().top; let y = e.clientY, dy = 0, raf = 0;
+  row.classList.add('lift');
+  const place = () => {
+    const box = L.getBoundingClientRect(), h = row.offsetHeight; let top = row.getBoundingClientRect().top - dy; const want = Math.max(box.top, Math.min(box.bottom - h, y - grab)); // a neighbour steps aside once the row covers half of it
+    for (let s; (s = row.previousElementSibling) && want < top - s.offsetHeight / 2;) { L.insertBefore(s, row.nextSibling); top -= s.offsetHeight; }
+    for (let s; (s = row.nextElementSibling) && want > top + s.offsetHeight / 2;) { L.insertBefore(s, row); top += s.offsetHeight; }
+    dy = want - top; row.style.transform = `translateY(${dy}px)`;
+  };
+  const roll = () => { const b = L.getBoundingClientRect(), v = y < b.top + 30 ? -6 : y > b.bottom - 30 ? 6 : 0; if (v) { const was = L.scrollTop; L.scrollTop += v; if (L.scrollTop !== was) place(); } raf = requestAnimationFrame(roll); };
+  const move = ev => { if (ev.pointerId !== id) return; y = ev.clientY; place(); };
+  const end = ev => {
+    if (ev.pointerId !== id) return; cancelAnimationFrame(raf); removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end);
+    const to = [...L.children].indexOf(row); if (to !== from && ev.type === 'pointerup') movePl(p, from, to); else openEditPl(p);
+  };
+  addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end); raf = requestAnimationFrame(roll);
+}
+// ticking affirmations to add takes over the window's list: its heading, link and button follow
+function pePickMode(v) {
+  picking = v; $('peUp').hidden = v; $('peActs').hidden = v; $('pePickActs').hidden = !v;
+  $('pePick').textContent = v ? 'Cancel' : '+ Add'; $('pePick').setAttribute('aria-label', v ? 'Cancel adding' : 'Add affirmations'); $('peSub').textContent = v ? 'Tick the ones to add' : 'Affirmations';
+}
 function openEditPl(p) {
-  editPl = p; $('peName').value = p.name; const L = $('peList'); L.innerHTML = '';
-  picking = false; $('pePick').textContent = '＋ Add my affirmations'; $('peUp').hidden = false;
-  if (!p.items.length) L.innerHTML = '<div class="none">Empty. Add affirmations to it below.</div>';
+  const L = $('peList'), at = editPl === p && !picking && $('plEdit').classList.contains('open') ? L.scrollTop : 0; // moving or removing one keeps your place
+  editPl = p; $('peName').value = p.name; L.innerHTML = ''; pePickMode(false);
+  if (!p.items.length) L.innerHTML = '<div class="none">Nothing in it yet. Press + Add to choose affirmations.</div>';
   p.items.forEach((it, i) => {
-    const r = document.createElement('div'); r.className = 'perow';
-    r.innerHTML = `<span class="pn">${i + 1}</span><span class="pt"></span><span class="pm">${short(itemLen(it))}</span><button type="button" title="Move up" ${i ? '' : 'disabled'}>↑</button><button type="button" title="Remove">✕</button>`;
-    r.querySelector('.pt').textContent = it.label;
-    const [up, rm] = r.querySelectorAll('button');
-    up.onclick = () => { [p.items[i - 1], p.items[i]] = [p.items[i], p.items[i - 1]]; savePlaylists(); openEditPl(p); };
-    rm.onclick = () => { p.items.splice(i, 1); savePlaylists(); openEditPl(p); };
+    const r = document.createElement('div'); r.className = 'pmrow set';
+    r.innerHTML = `<button type="button" class="pmgrip" title="Drag to reorder" aria-label="Move ${esc(it.label)}: drag, or use the up and down arrow keys"${p.items.length > 1 ? '' : ' disabled'}>${GRIP}</button><span class="pmn">${i + 1}</span><span class="pmt"><b>${esc(it.label)}</b><small>${esc(launchSub(it.m) || '')}</small></span><span class="pmd">${short(itemLen(it))}</span><button type="button" class="pmx" title="Remove" aria-label="Remove ${esc(it.label)}">✕</button>`;
+    (r.querySelector('.pmgrip') as El).onpointerdown = e => dragPl(e, p, r, i);
+    (r.querySelector('.pmgrip') as El).onkeydown = e => {
+      const to = i + (e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0); if (to === i) return;
+      e.preventDefault(); e.stopPropagation(); if (to < 0 || to >= p.items.length) return;
+      movePl(p, i, to); (L.querySelectorAll('.pmgrip')[to] as El).focus();
+    };
+    (r.querySelector('.pmx') as El).onclick = () => { keepName(); p.items.splice(i, 1); savePlaylists(); openEditPl(p); };
     L.appendChild(r);
   });
-  $('plEdit').classList.add('open');
+  $('plEdit').classList.add('open'); L.scrollTop = at;
 }
 // rename: saved as you leave the box (or press Enter); an empty name keeps the old one
 $('peName').addEventListener('change', () => { const n = ($('peName').value as any).trim().slice(0, 40); if (!editPl) return; if (!n) { $('peName').value = editPl.name; return; } if (n !== editPl.name) { editPl.name = n; savePlaylists(); updatePlNow(); toast('Renamed ✓'); } });
@@ -2005,12 +2040,15 @@ $('plFile').onchange = e => { const files = [...(e.target as El).files]; (e.targ
 // tick several memos you already have and add them in one go
 let picking = false;
 $('pePick').onclick = () => {
-  const p = editPl, L = $('peList');
-  if (picking) { const ids = [...L.querySelectorAll('input:checked')].map(x => (x as El).value); ids.forEach(id => { const t = tracks.find(x => x.id === id); if (t) p.items.push({ m: t.id, label: t.title }); }); savePlaylists(); openEditPl(p); if (ids.length) toast(`Added ${ids.length} to "${p.name}".`); return; }
-  picking = true; $('peUp').hidden = true; $('pePick').textContent = 'Add the ticked ones';
-  const have = new Set(p.items.map(it => it.m)), mine = tracks.filter(t => listed(t) && t.category !== BEAT_CAT);
-  L.innerHTML = mine.length ? '' : '<div class="none">No affirmations yet.</div>';
-  mine.forEach(t => { const r = document.createElement('label'); r.className = 'perow pick'; r.innerHTML = `<input type="checkbox" value="${t.id}"><span class="pt"></span><span class="pm">${have.has(t.id) ? 'in it' : short(t.duration)}</span>`; r.querySelector('.pt').textContent = t.title; L.appendChild(r); });
+  const p = editPl, L = $('peList'); keepName(); if (picking) { openEditPl(p); return; }
+  pePickMode(true);
+  const have = new Set(p.items.map(it => it.m)), mine = tracks.filter(t => listed(t) && t.category !== BEAT_CAT); if (launchOnly()) mine.sort(launchOrder);
+  L.innerHTML = mine.length ? '' : '<div class="none">No affirmations yet.</div>'; L.scrollTop = 0;
+  mine.forEach(t => { const r = document.createElement('label'); r.className = 'pmrow'; r.innerHTML = `<input type="checkbox" value="${t.id}"><span class="pmt"><b>${esc(t.title)}</b><small>${esc(launchSub(t.id) || '')}</small></span><span class="pmd">${have.has(t.id) ? 'Already in it' : short(t.duration)}</span>`; L.appendChild(r); });
+};
+$('pePickGo').onclick = () => {
+  const p = editPl, ids = [...$('peList').querySelectorAll('input:checked')].map(x => (x as El).value); if (!ids.length) { toast('Tick at least one to add.', true, 2500); return; }
+  keepName(); ids.forEach(id => { const t = tracks.find(x => x.id === id); if (t) p.items.push({ m: t.id, label: t.title }); }); savePlaylists(); openEditPl(p); toast(`Added ${ids.length} to "${p.name}".`);
 };
 $('pePlay').onclick = () => { closePe(); if (editPl.items.length) { startPlaylist(editPl, 0); closeLib(); } };
 $('peDel').onclick = () => { if (!confirm(`Delete the playlist "${editPl.name}"? Your memos stay.`)) return; if (pl && pl.p === editPl) stopPlaylist(); playlists = playlists.filter(p => p !== editPl); savePlaylists(); $('plEdit').classList.remove('open'); };

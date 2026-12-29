@@ -14,10 +14,15 @@ export function PlaylistDialogs() {
         </div>
       </div>
       <div className="cv" id="plMake">
-        <form className="box small" id="pmForm" role="dialog" aria-label="New playlist">
+        <form className="box small" id="pmForm" role="dialog" aria-labelledby="pmHead">
           <button type="button" className="dlgx" id="pmClose" title="Close" aria-label="Close">✕</button>
-          <input id="pmName" className="pename" maxLength={40} aria-label="Playlist name" placeholder="Playlist name" autoComplete="off" />
-          <div className="pllist" id="pmList" />
+          <h3 id="pmHead">New playlist</h3>
+          <label className="pmlab" htmlFor="pmName">Name</label>
+          <input id="pmName" maxLength={40} placeholder="e.g. Morning routine" autoComplete="off" />
+          <div className="pmlab" id="pmPick">
+            Affirmations <span id="pmCount" aria-live="polite" />
+          </div>
+          <div id="pmList" role="group" aria-labelledby="pmPick" />
           <div className="acts"><button className="go" id="pmAdd" type="submit">Add playlist</button></div>
         </form>
       </div>
@@ -141,26 +146,27 @@ export function PlaylistDialogs() {
         </div>
       </div>
       <div className="cv" id="plEdit">
-        <div className="box small" role="dialog" aria-label="Playlist">
+        <div className="box small" role="dialog" aria-labelledby="peHead">
           <button type="button" className="dlgx" id="peClose" title="Close" aria-label="Close">✕</button>
-          <input
-            id="peName"
-            className="pename"
-            maxLength={40}
-            aria-label="Playlist name"
-            placeholder="Playlist name"
-            title="Tap to rename"
-          />
-          <div className="pllist" id="peList" />
-          <div className="peadd" id="peAdd">
-            <button type="button" className="go" id="peUp" data-ff="create">⬆ Upload files into it</button>
-            <button type="button" id="pePick">＋ Add my affirmations</button>
+          <h3 id="peHead">Edit playlist</h3>
+          <label className="pmlab" htmlFor="peName">Name</label>
+          <input id="peName" maxLength={40} placeholder="Playlist name" autoComplete="off" />
+          <div className="pmlab">
+            <span id="peSub">Affirmations</span>
+            <span className="pmacts">
+              <button type="button" id="peUp" data-ff="create">Upload files</button>
+              <button type="button" id="pePick">+ Add</button>
+            </span>
           </div>
+          <div id="peList" role="group" aria-labelledby="peSub" />
           <input type="file" id="plFile" accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.mov,.mp4" multiple hidden />
           <div className="acts" id="peActs">
-            <button className="danger" id="peDel" type="button">DELETE</button>
-            <button className="solid" id="peShare" type="button">SHARE</button>
-            <button className="go" id="pePlay" type="button">PLAY</button>
+            <button className="go" id="pePlay" type="button" data-ff="pl_edit_play">Play</button>
+            <button id="peShare" type="button">Share</button>
+            <button className="danger" id="peDel" type="button">Delete</button>
+          </div>
+          <div className="acts" id="pePickActs" hidden>
+            <button className="go" id="pePickGo" type="button">Add to playlist</button>
           </div>
         </div>
       </div>
