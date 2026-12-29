@@ -2879,3 +2879,9 @@ html.ffno-cap_looks .caphint{bottom:14px} /* the caption options are hidden, so 
 #lib.sorting{cursor:grabbing}
 .item.vm.dragging{opacity:.85;background:#1b1b20;border-radius:12px;outline:2px dashed #25DD5F;outline-offset:-2px;box-shadow:0 8px 26px #0008;z-index:2}
 #lib .ordhint .lnkbtn{color:#25DD5F;padding:0}
+/* the Mix chip under the two records, in the beat's pink */
+.dkmix{align-self:center;display:flex;flex-direction:column;align-items:center;max-width:240px;margin:2px auto;padding:5px 20px 6px;border:1px solid var(--mag);border-radius:18px;background:#e1019526;color:#fff;line-height:1.2;cursor:pointer}
+.dkmix[hidden]{display:none}
+.dkmix b{font:700 14px/1.25 var(--head)}
+.dkmix small{max-width:100%;font-size:12.5px;font-weight:600;color:#e4e4e8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (hover:hover){.dkmix:hover{background:#e1019540}}
