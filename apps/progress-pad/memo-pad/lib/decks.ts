@@ -55,6 +55,7 @@ export function initDecks({ audio, getCur, togglePlay, skipVoice, beat }: Opts) 
       <span class="dktm" id="dk${k}Time">0:00</span></div>`;
   box.innerHTML = `
     <div class="dkrow">${deck('v')}<button type="button" class="dkplay" id="dkPlay" aria-label="Play">${PLAY}</button>${deck('b')}</div>
+    <button type="button" class="dkmix" id="dkMix"><b>Mix</b><small id="dkMixB"></small></button>
     <div class="dkst"><span id="dkSt"></span><button type="button" class="dkfold" id="dkFold"></button></div>
     <div class="dklines">${line('v')}${line('b')}</div>`;
   box.classList.add('decks');
@@ -140,6 +141,14 @@ export function initDecks({ audio, getCur, togglePlay, skipVoice, beat }: Opts) 
     $(`dk${k}Time`).textContent = k === 'b' && !beat.has() ? beat.firstTitle() : `${fmt(t)} / ${d ? fmt(d) : '–:––'}`;
   }
 
+  // the Mix chip: what beat is on, and the way to pick another (the beat's record still pauses it)
+  $('dkMix').onclick = () => {
+    const open = $('beatDlg').classList.contains('docked'); if (!open) track('Mix Opened');
+    window.dispatchEvent(new CustomEvent('mp:beatmode'));
+    // Mix is often open already: a pink flash shows where the beats are
+    $('beatDlg').animate([{ boxShadow: 'inset 0 0 0 2px #E10195' }, { boxShadow: 'inset 0 0 0 2px #E1019500' }], 1100);
+  };
+
   // ---------- hide tracks ----------
   $('dkFold').onclick = () => { st.fold = !st.fold; save(); paint(); };
 
@@ -162,6 +171,7 @@ export function initDecks({ audio, getCur, togglePlay, skipVoice, beat }: Opts) 
       r.setAttribute('aria-label', `${k === 'v' ? 'Voice' : 'Beat'} ${st[k] ? 'switched in' : 'switched out'}: tap to switch it ${st[k] ? 'out' : 'in'}`);
       paintKnob(k); paintTime(k);
     });
+    $('dkMix').hidden = !shown('mix_chip'); $('dkMixB').textContent = beat.has() ? beat.title() : 'No beat';
     $('dkSt').textContent = status();
     $('dkFold').innerHTML = st.fold ? `${UP} Show tracks` : `${DOWN} Hide tracks`;
     $('dkFold').setAttribute('aria-expanded', String(!st.fold));

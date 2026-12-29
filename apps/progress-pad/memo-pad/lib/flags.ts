@@ -47,6 +47,7 @@ export const FLAGS: FlagDef[] = [
   { key: 'lane_btns', name: 'Speed and Mix buttons under the two players (off: both are in the Mix tab)', where: 'Player', launch: 'off', staging: 'off' },
   { key: 'pl_edit_play', name: 'Play button inside Edit playlist', where: 'Playlists', launch: 'off', staging: 'off' },
   { key: 'pl_line', name: 'Playlist line under the title ("Playlist · name · 2 of 6" with ‹ › ✕)', where: 'Player', launch: 'off', staging: 'off' },
+  { key: 'mix_chip', name: 'Mix chip under the two records, with the beat picked (opens the Mix tab)', where: 'Player', launch: 'on' },
   { key: 'beat_chip', name: '"Add a beat" button under the player', where: 'Player', launch: 'on' },
   { key: 'old_tracks', name: 'All shared tracks (off: only the launch playlist)', where: 'Library', launch: 'off' },
   { key: 'youtube', name: 'YouTube beats, search and links', where: 'Beat panel', launch: 'off' },
