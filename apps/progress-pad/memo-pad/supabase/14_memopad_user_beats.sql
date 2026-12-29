@@ -20,3 +20,4 @@ create table if not exists public.memopad_delete_reasons (
 );
 alter table public.memopad_delete_reasons enable row level security;
 revoke all on public.memopad_delete_reasons from anon, authenticated;
+grant select, insert on public.memopad_delete_reasons to service_role;
