@@ -2682,7 +2682,7 @@ function pomoToggle(id) {
 if (pomo) setTimeout(pomoLoop, 0);
 // Reminders-style rows (Kheron, 19 Dec): only the circle ticks; tap the words to edit them; Enter adds a new row below;
 // Backspace on an empty row deletes it; hold a row about half a second and drag to move it (hold and let go = select several)
-const padRow = (kind, id, text, done, extra = '') => `<div class="prw">${(kind === 'trig' || kind === 'sweep') && id !== 'new' ? '<button type="button" class="pswdel" aria-label="Delete">Delete</button>' : ''}<div class="prow rr${done ? ' done' : ''}" data-k="${kind}" data-rk="${kind}" data-id="${id}"><button type="button" class="ptk rrtk" aria-label="${done ? 'Untick' : 'Tick'}"${id === 'new' ? ' disabled' : ''}></button>${rrIn(kind, id, text)}${extra}</div><!--cal-->${kind === 'trig' && id !== 'new' && isPomo(text) ? pomoBtn(id, text) : ''}${kind === 'trig' && id !== 'new' ? `<button type="button" class="ptdel" data-id="${id}" aria-label="Delete" title="Delete">×</button>` : ''}</div>`;
+const padRow = (kind, id, text, done, extra = '') => `<div class="prw">${(kind === 'trig' || kind === 'sweep') && id !== 'new' ? '<button type="button" class="pswdel" aria-label="Delete">Delete</button>' : ''}<div class="prow rr${done ? ' done' : ''}" data-k="${kind}" data-rk="${kind}" data-id="${id}"><button type="button" class="ptk rrtk" aria-label="${done ? 'Untick' : 'Tick'}"${id === 'new' ? ' disabled' : ''}></button>${rrIn(kind, id, text)}${extra}</div><!--cal-->${kind === 'trig' && id !== 'new' && isPomo(text) ? pomoBtn(id, text) : ''}${(kind === 'trig' || kind === 'sweep') && id !== 'new' ? `<button type="button" class="ptdel" data-k="${kind}" data-id="${id}" aria-label="Delete" title="${kind === 'sweep' ? 'Delete to-do (not done)' : 'Delete'}">×</button>` : ''}</div>`;
 const padText = (kind, x, sub = '') => `<div class="pq rr${kind === 'done' ? ' pdone' : ''}${x.id === padNewQ ? ' new' : ''}" data-rk="${kind}" data-id="${x.id}"><div class="pqt">${rrIn(kind, x.id, x.title)}${sub}</div></div>`;
 const RR_PH = { trig: 'New trigger', sweep: 'New to-do', done: 'Another win', gratitude: 'I’m also grateful for…', reflections: 'Another thought…', quotes: 'Another quote…', journal: 'Write…' };
 const rrIn = (rk, id, text, ml?) => `<textarea class="rin${ml ? ' rml pjt' : ''}" rows="1" data-rk="${rk}" data-id="${id}" maxlength="${ml ? 20000 : 500}" enterkeyhint="${ml ? 'enter' : 'next'}" autocomplete="off" aria-label="Edit"${id === 'new' ? ` placeholder="${RR_PH[rk] || 'Another note…'}"` : ''}>${esc(text || '')}</textarea>`;
@@ -3935,6 +3935,7 @@ $('padList').addEventListener('click', async e => {
   catch (err) { toast('Could not save to Progress Pad: ' + (err.message || err), true); (tk as El).disabled = false; }
 });
 // ---------- swipe left to delete a trigger (from this day) or a to-do (Kheron) ----------
+// Every trigger and to-do row also has a small × (Kheron 2026-12-29: "I want to be able to delete tasks on the Mind Sweep"; swipe was hard to find and needs touch).
 // Swipe a little to show Delete, swipe far to delete at once. Every delete offers UNDO.
 let padSw = null, padSwAt = 0;
 const swClose = (except?) => $('padList').querySelectorAll('.prw.swo').forEach(w => { if (w !== except) { w.classList.remove('swo'); (w as El).style.removeProperty('--sx'); } });
@@ -4206,7 +4207,7 @@ $('padList').addEventListener('contextmenu', e => { if ((e.target as El).closest
 document.addEventListener('click', e => { if (Date.now() - padSwAt < 450 && !(e.target as El).closest('.pswdel')) { e.preventDefault(); e.stopPropagation(); } }, true);
 // one-tap delete on trigger rows (Kheron: no need to slide; works for scenario triggers too, that day only, with Undo)
 $('padList').addEventListener('click', e => { const b = (e.target as El).closest('.ppomo'); if (!b || padMulti) return; e.preventDefault(); e.stopPropagation(); pomoToggle((b as El).dataset.id); }, true);
-$('padList').addEventListener('click', e => { const b = (e.target as El).closest('.ptdel'); if (!b || padMulti) return; e.preventDefault(); e.stopPropagation(); padDel('trig', (b as El).dataset.id); }, true);
+$('padList').addEventListener('click', e => { const b = (e.target as El).closest('.ptdel'); if (!b || padMulti) return; e.preventDefault(); e.stopPropagation(); padDel((b as El).dataset.k || 'trig', (b as El).dataset.id); }, true);
 $('padList').addEventListener('click', e => { const b = (e.target as El).closest('.pswdel'); if (!b) return; e.preventDefault(); e.stopPropagation(); const r = b.closest('.prw')?.querySelector('.prow'); if (r) padDel((r as El).dataset.k, (r as El).dataset.id); }, true);
 // Take triggers off the shown day. A trigger that came with a scenario: the scenario is swapped for its other
 // triggers one by one on that day only (the saved scenario itself is untouched). Returns an undo.
