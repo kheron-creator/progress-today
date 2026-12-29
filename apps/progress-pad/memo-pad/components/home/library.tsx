@@ -97,7 +97,15 @@ export function Library() {
         <div className="lib" id="lib" />
         <div className="ptby">
           <a className="pplink" data-ff="left_pp_link" href="/progress-pad/home">Open Progress Pad <span aria-hidden>↗</span></a>
-          <span className="acct"><span id="whoSide" /><button id="signOut2" type="button">Sign out</button></span>
+          <span className="acct"><span id="whoSide" /><button id="signOut2" type="button">Sign out</button>
+            <button className="acctmore" id="acctMore" type="button" aria-label="More account options" title="More" aria-haspopup="menu" aria-expanded="false" aria-controls="acctMenu">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="12" cy="19" r="2" /></svg>
+            </button>
+          </span>
+          <div className="acctmenu" id="acctMenu" role="menu" hidden>
+            <button id="setOpen" type="button" role="menuitem">Settings</button>
+            <button className="del" id="delAcct" type="button" role="menuitem">Delete account</button>
+          </div>
         </div>
       </aside>
       <div className="scrim" id="scrim" />

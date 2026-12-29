@@ -16,6 +16,9 @@ import { displayStarts } from './sync';
 import { LOFI_DRAW } from './lofi';
 import { pushDays, otherDays } from './listentime';
 import { loadBeatOrder } from './beatorder';
+import { loadPrefs, trackOrder, setTrackOrder } from './beatprefs';
+import { initNudges } from './nudges';
+import { initAccount } from './account';
 import { posOf, setPos, loadPositions, flushPositions, adoptLocal } from './positions';
 import { initTrial, trialOn, trialOver, fadeAndPause, carryGuestData, TRIAL_MINUTES_DEFAULT } from './trial';
 import { initBeatLayer, MIX_NAME } from './beatlayer';
@@ -127,6 +130,29 @@ $('signOut').onclick = async () => {
   audio.pause(); await supabase.auth.signOut(); await cacheClear(); location.reload();
 };
 
+// ⋮ beside Sign out: settings, factory reset, delete account (lib/account.ts)
+initAccount({
+  hasPassword: () => (user?.app_metadata?.providers || []).includes('email'),
+  editBeats: () => { if (innerWidth <= 1180) $('scrim').click(); BL.editGenres(); dispatchEvent(new CustomEvent('mp:beatmode')); },
+  factoryReset: () => {
+    if (pl) stopPlaylist();
+    BL.factoryReset();
+    // The Six Pillars comes back as everyone first gets it; the playlists people made go
+    const lp = LAUNCH || launchCopy() || launchGone() ? launchPl() : null;
+    playlists = lp ? [{ id: 'launch-copy', name: lp.name, items: lp.items, src: 'launch' }] : []; savePlaylists();
+    toast('Done. Your genres, beats and playlists are back to the start.');
+  },
+  onDeleted: async () => {
+    audio.pause();
+    try { await supabase.auth.signOut({ scope: 'local' }); } catch {}
+    try { await cacheClear(); } catch {}
+    // everything remembered on this device, including words not yet sent to Notes
+    localStorage.clear(); sessionStorage.clear();
+    addEventListener('pagehide', () => localStorage.clear()); // other parts of MemoPad save once more as the page closes
+    location.replace(HOME);
+  },
+});
+
 // Kheron 26 Dec: Favourite is a round star button like the speed button
 function favFace(b, on) { b.textContent = on ? '★' : '☆'; b.classList.toggle('faved', !!on); b.setAttribute('aria-label', on ? 'Favourited' : 'Favourite this line'); b.title = on ? 'Favourited' : 'Favourite the line you hear'; }
 // ---------- start ----------
@@ -144,13 +170,14 @@ async function start(u) {
   user = u; document.documentElement.classList.toggle('guest', !!u.guest); setTimeout(() => { try { padData = null; if (vizStyle === 'pad') padLoad(); sideTab(localStorage.getItem('mp.side')); } catch {} }, 0);
   $('auth').hidden = true; $('app').hidden = false;
   $('whoTxt').textContent = u.guest ? 'Listening as a guest' : u.email || 'Signed in'; $('whoSide').textContent = u.guest ? '' : u.email || '';
+  $('delAcct').hidden = !!u.guest; // guests get Settings only
   if (u.guest) { $('signOut2').textContent = 'Sign up or sign in'; $('signOut2').onclick = () => openSignup(''); }
   // instant: show the offline cache, then refresh from Supabase
   const cached = (await cacheAll()).filter(t => (t.user_id === u.id || t.is_shared || (u.guest && t.is_public)) && listed(t));
   tracks = cached.map(t => ({ ...t, peaks: t.peaks ? Float32Array.from(t.peaks) : null })).sort((a, b) => b.added - a.added);
   loadPlaylists(); loadFavs(); loadChFavs(); loadStats(); loadPP(); offline = new Set(await audioKeys());
   renderCats(); renderLib(); if (!openDeep()) { const f = trialResumeTrack() || firstListed(); if (f) select(f); else showEmpty(); }
-  loadBeatOrder(u.guest ? null : u.id).then(() => { try { BL?.render(); } catch {} });
+  Promise.all([loadBeatOrder(u.guest ? null : u.id), loadPrefs(u.guest ? null : u.id)]).then(() => { try { BL?.remake(); renderLib(); } catch {} });
   requestAnimationFrame(loop);
   await refresh();
   syncListens(); syncTime(true);
@@ -213,7 +240,8 @@ const GATED = [['#mainBtn,#favBtn,#favGo,.favcat,.cfav', 'Saving favourites'], [
 }, true));
 // one friendly prompt after a guest has listened for a while (Skip hides it for this visit)
 audio.addEventListener('timeupdate', () => {
-  if (!user?.guest || audio.paused || trialEnabled() || sessionStorage.getItem('mp.suSkip') || sessionStorage.getItem('mp.suShown')) return;
+  if (!user?.guest || audio.paused || trialEnabled() || !LIVE || // off the live site the gentle nudges do this (lib/nudges.ts)
+    sessionStorage.getItem('mp.suSkip') || sessionStorage.getItem('mp.suShown')) return;
   if ((playSecs || 0) < 45) return; sessionStorage.setItem('mp.suShown', '1'); openSignup('');
 });
 // ---------- free trial (3a): every feature for a set number of minutes of active use, then the sign-up prompt ----------
@@ -564,13 +592,40 @@ function peekBox(t) {
   bar.addEventListener('pointerup', () => dragging = false);
   return x;
 }
+// ---------- drag ⠿ to put the affirmations in your own order (mouse, touch, pen; arrow keys too). Kept on your account. ----------
+let trackDrag: { row: any; id: number } | null = null;
+{
+  const L = $('lib'), rows = () => [...L.querySelectorAll('.item.vm')] as any[];
+  const saveOrder = () => { const now = rows().filter(x => x._t).map(x => x._t.id); setTrackOrder([...now, ...trackOrder().filter(id => !now.includes(id))]); };
+  const swap = (row, to, after) => { if (to?._t && to.parentElement === row.parentElement && isOwn(to._t) === isOwn(row._t)) to.insertAdjacentElement(after ? 'afterend' : 'beforebegin', row); };
+  L.addEventListener('pointerdown', e => {
+    const h = (e.target as El).closest('.tgrip') as El; if (!h) return; e.preventDefault(); e.stopPropagation();
+    const row = h.closest('.item'); row.classList.add('lift'); trackDrag = { row, id: e.pointerId }; try { h.setPointerCapture(e.pointerId); } catch {}
+  }, true);
+  addEventListener('pointermove', e => {
+    if (!trackDrag || e.pointerId !== trackDrag.id) return;
+    const b = L.getBoundingClientRect(); if (e.clientY < b.top + 40) L.scrollTop -= 10; else if (e.clientY > b.bottom - 40) L.scrollTop += 10;
+    const over = (document.elementFromPoint(e.clientX, e.clientY) as El)?.closest?.('#lib .item.vm') as any; if (!over || over === trackDrag.row) return;
+    const r = over.getBoundingClientRect(); swap(trackDrag.row, over, e.clientY > r.top + r.height / 2);
+  });
+  const end = () => { if (!trackDrag) return; trackDrag.row.classList.remove('lift'); saveOrder(); trackDrag = null; renderLib(); };
+  addEventListener('pointerup', end); addEventListener('pointercancel', end);
+  L.addEventListener('click', e => { if ((e.target as El).closest('.tgrip')) { e.stopPropagation(); e.preventDefault(); } }, true);
+  L.addEventListener('keydown', e => {
+    const h = (e.target as El).closest('.tgrip'); if (!h || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return; e.preventDefault(); e.stopPropagation();
+    const row = h.closest('.item') as any, R = rows(), i = R.indexOf(row), id = row._t.id; swap(row, R[i + (e.key === 'ArrowUp' ? -1 : 1)], e.key === 'ArrowDown'); saveOrder(); renderLib();
+    (rows().find(x => x._t?.id === id)?.querySelector('.tgrip') as El)?.focus();
+  }, true);
+}
 function renderLib() {
-  if (libEditing || document.querySelector('#lib .vmenu')) return;
+  if (libEditing || trackDrag || document.querySelector('#lib .vmenu')) return;
   const L = $('lib'); L.innerHTML = '';
   const q = norm(($('libq').value as any).trim());
   const ok = t => catFilter !== PLS && (!catFilter || catFilter === NEWEST || (catFilter === LOVED ? isLoved(t) : t.category === catFilter)) && (!q || norm(t.title).includes(q) || textOf(t).includes(q));
   const R = recentSnap || (recentSnap = { ...recentMap() }), byRecent = catFilter === NEWEST ? (a, b) => (b.added || 0) - (a.added || 0) : (a, b) => (R[b.id] || 0) - (R[a.id] || 0); // Recently added: newest first
-  const order = launchOnly() && catFilter !== NEWEST ? launchOrder : byRecent;
+  // your own order comes first once you have dragged a track; tracks added since then sit on top
+  const base = launchOnly() && catFilter !== NEWEST ? launchOrder : byRecent, mineAt = new Map(catFilter !== NEWEST && shown('track_drag') ? trackOrder().map((id, i) => [id, i] as [string, number]) : []);
+  const order = mineAt.size ? (a, b) => (mineAt.get(a.id) ?? -1) - (mineAt.get(b.id) ?? -1) || base(a, b) : base, canDrag = shown('track_drag') && !q && !catFilter && !selecting;
   const mine = tracks.filter(t => isOwn(t) && ok(t)).sort(order), shared = tracks.filter(t => !isOwn(t) && ok(t)).sort(order);
   const when = ms => { const d = new Date(ms), now = new Date(), day = 864e5, d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     if (ms >= d0) return `${pad(d.getHours())}:${pad(d.getMinutes())}`; if (ms >= d0 - day) return 'Yesterday';
@@ -584,6 +639,7 @@ function renderLib() {
       const tags = [t.category ? `<span class="cat">${esc(t.category)}</span>` : '', isOwn(t) && t.is_public ? '<span class="sh">public</span>' : '', offline.has(t.id) ? '<span class="sh">offline</span>' : '', txing === t ? '<span class="sh">transcribing…</span>' : txQueue.includes(t) ? '<span class="sh">waiting</span>' : ''].join('');
       const sub = launchSub(t.id), meta = simpleRows ? `<span>${esc(sub || (t.chapters.length > 1 ? `${t.chapters.length} chapters` : 'Affirmations'))}</span>` : sub ? `<span>${esc(sub)}</span>${playsOf(t) ? `<span class="plays" title="Times played">▶ ${playsOf(t)}</span>` : ''}` : LAUNCH ? `<span>${t.chapters.length > 1 ? `${t.chapters.length} chapters` : 'Affirmations'}</span>${playsOf(t) ? `<span class="plays" title="Times played">▶ ${playsOf(t)}</span>` : ''}` : `<span>${when(t.added)}</span>${playsOf(t) ? `<span class="plays" title="Times played">▶ ${playsOf(t)}</span>` : ''}${t.words.length ? txIcon : ''}${tags}`;
       d.innerHTML = `${selecting ? `<span class="selbox" aria-hidden="true">${sel.has(t.id) ? '✓' : ''}</span>` : ''}<div class="vmain"><div class="nm">${esc(t.title)}</div><div class="mt">${meta}</div></div><button type="button" class="vlove${isLoved(t) ? ' on' : ''}" aria-label="${isLoved(t) ? 'Remove from Loved' : 'Love this memo'}" title="${isLoved(t) ? 'Remove from Loved' : 'Love this memo'}">${isLoved(t) ? IC.heartOn : IC.heart}</button><div class="vdur">${short(t.duration)}</div>`;
+      if (canDrag && list.length > 1) d.insertAdjacentHTML('afterbegin', `<span class="tgrip" role="button" tabindex="0" title="Drag to reorder" aria-label="Move ${esc(t.title)}: arrow keys up or down">⠿</span>`);
       (d.querySelector('.vlove') as El).onclick = e => { e.stopPropagation(); toggleLove(t); };
       // with a mouse: hover over another memo to drop it down (nothing stops playing)
       if (canHover && !selecting && !LAUNCH && !simpleRows) {
@@ -748,11 +804,18 @@ $('ttl').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDe
 $('ttl').addEventListener('blur', () => { if (!cur || !isOwn(cur)) return; const v = $('ttl').textContent.trim(); if (!v) { $('ttl').textContent = cur.title; return; } if (v !== cur.title) { cur.title = v; save(); renderLib(); } });
 // share: a link that opens this memo, a chapter, or the current moment
 const linkFor = (t, sec) => `${location.origin}${HOME}${t.is_public ? '/listen?id' : '?m'}=${t.id}${sec > 0 ? '&t=' + (Math.round(sec * 10) / 10) : ''}`;
+type ShareAt = 'memo' | 'chapter' | 'moment';
+let shFrom: { at: ShareAt; sec: number; title: string }[] = [];
 $('shareBtn').onclick = () => {
-  if (!cur) return; const k = chapterAt(audio.currentTime), c = cur.chapters[k];
+  if (!cur) return; const now = audio.currentTime, k = chapterAt(now), c = cur.chapters[k];
+  $('shTitle').textContent = cur.title; $('shSub').textContent = launchSub(cur.id) || short(cur.duration);
   $('pubRow').hidden = !isOwn(cur); $('pubTog').checked = !!cur.is_public; shareLeadText();
-  $('shChap').hidden = !(c && cur.chapters.length > 1); if (c) $('shChap').textContent = `This chapter: ${c.title}`;
-  $('shHere').textContent = `From right now (${short(audio.currentTime)})`;
+  shFrom = [{ at: 'memo', sec: 0, title: cur.title }];
+  const rows = [['From the start', 'The whole track']];
+  if (c && cur.chapters.length > 1) { shFrom.push({ at: 'chapter', sec: c.t, title: `${cur.title} · ${c.title}` }); rows.push(['This chapter', c.title]); }
+  if (now > 3) { shFrom.push({ at: 'moment', sec: now, title: cur.title }); rows.push(['This moment', `From ${short(now)}, where you are now`]); }
+  $('shList').innerHTML = rows.map(([a, b], i) => `<label class="shrow"><input type="radio" name="shAt" value="${i}"${i ? '' : ' checked'}><span><b>${a}</b><small>${esc(b)}</small></span></label>`).join('');
+  $('shSend').hidden = !navigator.share; $('shCopy').classList.toggle('go', !navigator.share);
   $('shDlg').classList.add('open');
 };
 function shareLeadText() {
@@ -765,13 +828,18 @@ $('pubTog').onchange = async () => {
   t.is_public = on; cachePut(t); shareLeadText(); renderLib(); toast(on ? 'Public link on. Anyone with the link can listen.' : 'Public link off. Old public links stop working.');
 };
 async function shareLink(url, title) {
-  $('shDlg').classList.remove('open');
   if (navigator.share) { try { await navigator.share({ title, text: `${title} on MemoPad`, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   try { await navigator.clipboard.writeText(url); toast('Link copied. Paste it anywhere to share.'); } catch { prompt('Copy this link:', url); }
 }
-$('shMemo').onclick = () => { track('Memo Pad: Shared Memo', { memo_id: cur.id, public: !!cur.is_public, at: 'memo' }); shareLink(linkFor(cur, 0), cur.title); };
-$('shChap').onclick = () => { track('Memo Pad: Shared Memo', { memo_id: cur.id, public: !!cur.is_public, at: 'chapter' }); const c = cur.chapters[chapterAt(audio.currentTime)]; shareLink(linkFor(cur, c.t), `${cur.title} · ${c.title}`); };
-$('shHere').onclick = () => { track('Memo Pad: Shared Memo', { memo_id: cur.id, public: !!cur.is_public, at: 'moment' }); shareLink(linkFor(cur, audio.currentTime), cur.title); };
+async function sendShare(send: boolean) {
+  const f = shFrom[+($('shDlg').querySelector('[name=shAt]:checked') as El).value], url = linkFor(cur, f.sec);
+  track('Memo Pad: Shared Memo', { memo_id: cur.id, public: !!cur.is_public, at: f.at });
+  if (send) { try { await navigator.share({ title: f.title, text: `${f.title} on MemoPad`, url }); $('shDlg').classList.remove('open'); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  $('shDlg').classList.remove('open');
+  try { await navigator.clipboard.writeText(url); toast('Link copied. Paste it anywhere to share.'); } catch { prompt('Copy this link:', url); }
+}
+$('shSend').onclick = () => sendShare(true);
+$('shCopy').onclick = () => sendShare(false);
 $('shClose').onclick = () => $('shDlg').classList.remove('open');
 $('shDlg').addEventListener('click', e => { if ((e.target as El).id === 'shDlg') $('shDlg').classList.remove('open'); });
 // opening a shared link: remember it through sign in, then jump there
@@ -4864,18 +4932,23 @@ setReaderLight(!!localStorage.getItem('mp.readerLight'));
 
 // ---------- drag the panel edges to resize (computer) ----------
 (() => {
-  const app = document.querySelector('.app'), clampW = v => Math.max(240, Math.min(560, v));
-  const load = () => { const w = JSON.parse(localStorage.getItem('mp.widths') || '{}'); if (w.l) (app as El).style.setProperty('--lw', w.l + 'px'); if (w.r) (app as El).style.setProperty('--rw', w.r + 'px'); };
-  const save = () => localStorage.setItem('mp.widths', JSON.stringify({ l: parseInt((app as El).style.getPropertyValue('--lw')) || 0, r: parseInt((app as El).style.getPropertyValue('--rw')) || 0 }));
-  const drag = (el, side) => el.addEventListener('pointerdown', e => {
+  const app = document.querySelector('.app') as HTMLElement, MIN = { l: 260, r: 300 }, MID = 420, EDGES = 68; // EDGES: the gaps and padding around the columns
+  let want: { l?: number; r?: number } = {}; try { want = JSON.parse(localStorage.getItem('mp.widths')) || {}; } catch {}
+  const panel = side => $(side === 'l' ? 'rzL' : 'rzR').parentElement, width = side => panel(side).getBoundingClientRect().width;
+  const set = (side, w) => { if (w) app.style.setProperty(`--${side}w`, Math.round(w) + 'px'); else app.style.removeProperty(`--${side}w`); };
+  // as wide as you like, as long as the other panel keeps its width and the player in the middle keeps MID
+  const clampW = (side, w, other) => Math.max(MIN[side], Math.min(app.clientWidth - EDGES - MID - other, w));
+  // a smaller window: the widths you chose shrink to fit, and come back when there is room again
+  const fit = () => { if (innerWidth < 1181 || !app.clientWidth) return; // nothing to measure while the page is still loading
+    set('l', want.l); set('r', want.r); if (want.l) set('l', clampW('l', want.l, width('r'))); if (want.r) set('r', clampW('r', want.r, width('l'))); };
+  const drag = side => { const el = $(side === 'l' ? 'rzL' : 'rzR'); el.addEventListener('pointerdown', e => {
     e.preventDefault(); el.setPointerCapture(e.pointerId); document.body.classList.add('resizing');
-    const panel = el.parentElement, x0 = e.clientX, w0 = panel.getBoundingClientRect().width;
-    const move = ev => { const w = clampW(side === 'l' ? w0 + ev.clientX - x0 : w0 - (ev.clientX - x0)); (app as El).style.setProperty(side === 'l' ? '--lw' : '--rw', w + 'px'); drawOverview(); };
-    const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); document.body.classList.remove('resizing'); save(); drawOverview(); };
-    el.addEventListener('pointermove', move); el.addEventListener('pointerup', up);
-  });
-  drag($('rzL'), 'l'); drag($('rzR'), 'r'); load();
-  $('rzL').ondblclick = $('rzR').ondblclick = () => { (app as El).style.removeProperty('--lw'); (app as El).style.removeProperty('--rw'); localStorage.removeItem('mp.widths'); drawOverview(); };
+    const x0 = e.clientX, w0 = width(side), other = width(side === 'l' ? 'r' : 'l');
+    const move = ev => { want[side] = clampW(side, w0 + (ev.clientX - x0) * (side === 'l' ? 1 : -1), other); set(side, want[side]); drawOverview(); };
+    const up = () => { ['pointerup', 'pointercancel'].forEach(n => el.removeEventListener(n, up)); el.removeEventListener('pointermove', move); document.body.classList.remove('resizing'); localStorage.setItem('mp.widths', JSON.stringify(want)); drawOverview(); };
+    el.addEventListener('pointermove', move); ['pointerup', 'pointercancel'].forEach(n => el.addEventListener(n, up));
+  }); el.ondblclick = () => { want = {}; localStorage.removeItem('mp.widths'); fit(); drawOverview(); }; };
+  drag('l'); drag('r'); new ResizeObserver(fit).observe(app); // also runs once MemoPad appears
 })();
 
 /* ---------- beat under the voice (see beatlayer.js) ---------- */
@@ -4883,6 +4956,10 @@ BL = initBeatLayer({ audio, getTracks: () => launchOnly() ? tracks.filter(listed
   signedUrl: async t => { const { data, error } = await signAudio(t, SIGN_SECS); if (error) throw error; return data.signedUrl; } });
 // X3-2 voice and beat lanes under the main player (Kheron 28 Dec 2026, switch "lanes")
 // 29 Dec: replaced by D1 Twin decks (lib/decks.ts): one play button, tap a record to switch a track in or out, volume knobs, ⏮ ⏭
+initNudges({
+  audio, getCur: () => cur, isGuest: () => !!user?.guest, signUp: SIGNUP, todaySecs: () => dayTotal(dayOf()), heard: () => stats.tracks || {},
+  isPillar: id => launchTracks().includes(id), isLoved: id => !!stats.loved?.[id], openShare: () => $('shareBtn').click(),
+});
 const LANES = initDecks({ audio, getCur: () => cur, togglePlay, beat: BL.beat, track: (e, p) => (track as any)(e, p || {}),
   // voice ⏮ ⏭: after 3 s, ⏮ goes back to the start of this track first, like a music app
   skipVoice: d => { if (d < 0 && audio.currentTime > 3) { const it = pl?.p.items[pl.i]; plJump = Date.now(); audio.currentTime = it && cur && it.m === cur.id ? it.t0 || 0 : 0; return; } skipMemo(d); } });
@@ -4893,13 +4970,13 @@ addEventListener('mp:flags', () => LANES.refresh());
 $('sweepPop').addEventListener('click', () => { popOutSweep(); });
 
 // ---------- captions stay with the voice (Kheron 26 Dec 2026) ----------
-// A small "Syncing…" sign, top right, while MemoPad fetches fresh timings, lines the captions up with the voice,
+// A small "Loading transcript" sign, top right, while MemoPad fetches fresh timings, lines the captions up with the voice,
 // or waits for the audio to catch up (buffering or jumping). Captions always follow the audio's own clock.
 function syncing(why: string, on: boolean) {
   const syncWhy: Set<string> = ((syncing as any).w ||= new Set()); // no top-level state: this can run before the module finishes loading
   if (on) syncWhy.add(why); else syncWhy.delete(why);
   let el = document.getElementById('syncPill');
-  if (!el) { el = document.createElement('div'); el.id = 'syncPill'; el.setAttribute('role', 'status'); el.innerHTML = '<i></i><span>Syncing…</span>'; document.body.appendChild(el); }
+  if (!el) { el = document.createElement('div'); el.id = 'syncPill'; el.setAttribute('role', 'status'); el.innerHTML = '<i></i><span>Loading transcript</span>'; document.body.appendChild(el); }
   clearTimeout((el as any)._t);
   // only show it if it lasts a moment, so quick jumps don't flash it
   if (syncWhy.size) (el as any)._t = setTimeout(() => { if (syncWhy.size) el.classList.add('on'); }, 450);
@@ -4946,7 +5023,7 @@ function tlPaint(t) {
 
 // ---------- problem alerts (Kheron 26 Dec 2026): bugs are reported quietly, admins see them on a bell ----------
 audio.addEventListener('error', () => { const e = audio.error; if (cur && audio.src) reportProblem('audio', `Track would not play (${['', 'stopped', 'network', 'decode', 'not supported'][e?.code || 0] || 'unknown'})`, { detail: e?.message, track: cur.id }); });
-(() => { // stuck "Syncing…" for 20 s = someone is waiting on audio that isn't coming
+(() => { // stuck "Loading transcript" for 20 s = someone is waiting on audio that isn't coming
   let since = 0;
   setInterval(() => { const on = document.getElementById('syncPill')?.classList.contains('on'); if (!on) { since = 0; return; } if (!since) since = Date.now(); else if (Date.now() - since > 20000) { reportProblem('stuck', 'Syncing sign showed for over 20 s', { track: cur?.id, detail: `at ${Math.round(audio.currentTime)} s, readyState ${audio.readyState}, online ${navigator.onLine}` }); since = Infinity; } }, 2000);
 })();
