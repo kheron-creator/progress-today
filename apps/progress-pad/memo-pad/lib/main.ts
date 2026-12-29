@@ -18,6 +18,8 @@ import { displayStarts } from './sync';
 import { LOFI_DRAW } from './lofi';
 import { pushDays, otherDays } from './listentime';
 import { loadBeatOrder } from './beatorder';
+import { loadPrefs } from './beatprefs';
+import { initAccount } from './account';
 import { posOf, setPos, loadPositions, flushPositions, adoptLocal } from './positions';
 import { initTrial, trialOn, trialOver, fadeAndPause, carryGuestData, TRIAL_MINUTES_DEFAULT } from './trial';
 import { initBeatLayer, MIX_NAME } from './beatlayer';
@@ -39,9 +41,9 @@ import { ptInit, ptPart, ptMount, ptPlan, stopPt, ringPart, ringMount, ptAsk, pt
 const EMBED = new URLSearchParams(location.search).has('embed') && window.parent !== window;
 if (EMBED) {
   document.documentElement.classList.add('embed');
-  const sec = new URLSearchParams(location.search).get('sec') || 'sweep', own = ['mp.viz', 'mp.padsec', 'mp.side'];
+  const sec = new URLSearchParams(location.search).get('sec') || 'sweep', own = ['mp.viz', 'mp.padsec', 'mp.side2'];
   const g = Storage.prototype.getItem, st = Storage.prototype.setItem;
-  Storage.prototype.getItem = function (k) { if (this === localStorage && own.includes(k)) return k === 'mp.viz' ? 'pad' : k === 'mp.side' ? 'ch' : (g.call(sessionStorage, 'mp.e.padsec') || sec); return g.call(this, k); };
+  Storage.prototype.getItem = function (k) { if (this === localStorage && own.includes(k)) return k === 'mp.viz' ? 'pad' : k === 'mp.side2' ? 'ch' : (g.call(sessionStorage, 'mp.e.padsec') || sec); return g.call(this, k); };
   Storage.prototype.setItem = function (k, v) { if (this === localStorage && own.includes(k)) { if (k === 'mp.padsec') st.call(sessionStorage, 'mp.e.padsec', v); return; } return st.call(this, k, v); };
 }
 if (/[?&]look=[36]\b/.test(location.search)) { localStorage.setItem('mp.viz', 'pad'); localStorage.setItem('mp.padsec', 'pt'); }
@@ -135,31 +137,19 @@ $('signOut').onclick = async () => {
   if (!confirm('Sign out of MemoPad on this device?')) return;
   audio.pause(); trackNow('Signed Out'); await supabase.auth.signOut(); await cacheClear(); location.reload();
 };
-// delete account: typed confirmation, then the server removes the account, its data and its files
-{
-  const dlg = $('delAcctDlg'), txt = $('delAcctTxt') as HTMLInputElement, go = $('delAcctGo') as HTMLButtonElement, msg = $('delAcctMsg');
-  let busy = false;
-  const close = () => { if (!busy) dlg.classList.remove('open'); };
-  // it sits behind the ⋮ beside Sign out, so nobody presses it by accident
-  const more = $('acctMore'), menu = $('acctMenu');
-  const showMenu = (v: boolean) => { menu.hidden = !v; more.setAttribute('aria-expanded', String(v)); };
-  more.onclick = () => { showMenu(menu.hidden); if (!menu.hidden) $('delAcct').focus(); };
-  document.addEventListener('click', e => { if (!menu.hidden && !(e.target as El).closest('#acctMenu,#acctMore')) showMenu(false); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { showMenu(false); more.focus(); } });
-  $('delAcct').onclick = () => { showMenu(false); txt.value = ''; msg.textContent = ''; go.disabled = true; dlg.classList.add('open'); txt.focus(); };
-  txt.oninput = () => { go.disabled = busy || txt.value.trim().toUpperCase() !== 'DELETE'; };
-  $('delAcctNo').onclick = close;
-  dlg.addEventListener('click', e => { if (e.target === dlg) close(); });
-  dlg.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
-  go.onclick = async () => {
-    busy = true; go.disabled = true; msg.textContent = 'Deleting your account…';
-    const status = await fetch(HOME + '/api/account', { method: 'DELETE' }).then(r => r.status, () => 0);
-    if (status !== 200) {
-      busy = false; go.disabled = false;
-      msg.textContent = status === 409 ? "This is an admin account, and MemoPad's shared tracks may belong to it, so it can't be deleted here."
-        : status === 401 ? 'Please sign in again, then try once more.' : "Couldn't delete your account. Please try again.";
-      return;
-    }
+// ⋮ beside Sign out: settings, factory reset, delete account (lib/account.ts)
+initAccount({
+  hasPassword: () => (user?.app_metadata?.providers || []).includes('email'),
+  editBeats: () => { if (innerWidth <= 1180) $('scrim').click(); BL.editGenres(); dispatchEvent(new CustomEvent('mp:beatmode')); },
+  factoryReset: () => {
+    if (pl) stopPlaylist();
+    BL.factoryReset();
+    // The Six Pillars comes back as everyone first gets it; the playlists people made go
+    const lp = LAUNCH || launchCopy() || launchGone() ? launchPl() : null;
+    playlists = lp ? [{ id: 'launch-copy', name: lp.name, items: lp.items, src: 'launch' }] : []; savePlaylists();
+    toast('Done. Your genres, beats and playlists are back to the start.');
+  },
+  onDeleted: async () => {
     audio.pause(); trackNow('Account Deleted');
     try { await supabase.auth.signOut({ scope: 'local' }); } catch {}
     try { await cacheClear(); } catch {}
@@ -167,8 +157,8 @@ $('signOut').onclick = async () => {
     localStorage.clear(); sessionStorage.clear();
     addEventListener('pagehide', () => localStorage.clear()); // other parts of MemoPad save once more as the page closes
     location.replace(MEMO_AUTH.signup);
-  };
-}
+  },
+});
 
 // ---------- start ----------
 async function start(u) {
@@ -181,17 +171,17 @@ async function start(u) {
   if (!u.guest) markAdmin(isAdmin());
   problemsSignedIn(!u.guest); setTimeout(problemBell, 1500);
   launchUi();
-  user = u; document.documentElement.classList.toggle('guest', !!u.guest); setTimeout(() => { try { padData = null; if (vizStyle === 'pad') padLoad(); sideTab(localStorage.getItem('mp.side')); } catch {} }, 0);
+  user = u; document.documentElement.classList.toggle('guest', !!u.guest); setTimeout(() => { try { padData = null; if (vizStyle === 'pad') padLoad(); sideTab(localStorage.getItem('mp.side2')); } catch {} }, 0);
   $('auth').hidden = true; $('app').hidden = false;
   $('whoTxt').textContent = u.guest ? 'Listening as a guest' : u.email || 'Signed in'; $('whoSide').textContent = u.guest ? '' : u.email || '';
-  $('acctMore').hidden = !!u.guest;
+  $('delAcct').hidden = !!u.guest; // guests get Settings only
   if (u.guest) { $('signOut2').textContent = 'Sign up or sign in'; $('signOut2').onclick = () => openSignup('', 'Account menu'); }
   // instant: show the offline cache, then refresh from Supabase
   const cached = (await cacheAll()).filter(t => (t.user_id === u.id || t.is_shared || (u.guest && t.is_public)) && listed(t));
   tracks = cached.map(t => ({ ...t, peaks: t.peaks ? Float32Array.from(t.peaks) : null })).sort((a, b) => b.added - a.added);
   loadPlaylists(); loadStats(); loadPP(); offline = new Set(await audioKeys());
   renderCats(); renderLib(); if (!openDeep()) { const f = trialResumeTrack() || firstListed(); if (f) select(f); else showEmpty(); }
-  loadBeatOrder(u.guest ? null : u.id).then(() => { try { BL?.render(); } catch {} });
+  Promise.all([loadBeatOrder(u.guest ? null : u.id), loadPrefs(u.guest ? null : u.id)]).then(() => { try { BL?.remake(); } catch {} });
   requestAnimationFrame(loop);
   await refresh();
   syncListens(); syncTime(true);
@@ -221,7 +211,7 @@ function launchUi() {
   if (adminTools()) { $('shareWrap').removeAttribute('data-ff'); if (!$('ffLink')) $('signOut2').insertAdjacentHTML('beforebegin', `<a id="ffLink" href="${HOME}/flags">Switches</a> `); }
   if (LAUNCH) $('emptycard').querySelector('p:last-of-type').textContent = 'Your playlist is loading. If nothing shows, check your connection and refresh.';
   try { setViz(vizStyle); } catch {}
-  try { sideTab(localStorage.getItem('mp.side')); } catch {}
+  try { sideTab(localStorage.getItem('mp.side2')); } catch {}
   renderCats();
 }
 // ---------- play first, account optional: guests can listen to the launch playlist straight away ----------
@@ -1011,8 +1001,8 @@ function sizeCanvas(c) { const r = c.getBoundingClientRect(), d = devicePixelRat
 const PX_PER_SEC = () => wv.width / 7.5; // about 7.5 seconds visible, like a voice memo
 function rrect(ctx, x, y, w, h, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); ctx.fill(); }
 // ---------- visualiser styles (driven by the memo's own sound levels, so it works with the screen locked or in the car) ----------
-const VIZ_FF = { wave: 'view_waves', bars: 'view_bars', cap: 'view_captions', lofi: 'lofi', pad: 'pad_view' };
-const vizOk = v => (!LAUNCH || v === 'time' || v === 'cap' || v === 'lofi' || v === 'pad') && (!VIZ_FF[v] || shown(VIZ_FF[v]));
+const VIZ_FF = { wave: 'view_waves', bars: 'view_bars', circle: 'view_circle', cap: 'view_captions', lofi: 'lofi', pad: 'pad_view' };
+const vizOk = v => (!LAUNCH || v === 'time' || v === 'cap' || v === 'circle' || v === 'lofi' || v === 'pad') && (!VIZ_FF[v] || shown(VIZ_FF[v]));
 const vizFirst = () => (LAUNCH ? ['time', 'cap'] : ['cap', 'wave', 'time', 'circle', 'bars']).find(vizOk) || 'time';
 let vizStyle = (v => v === 'black' ? 'time' : ['cap', 'wave', 'bars', 'circle', 'time', 'lofi', 'pad'].includes(v) ? v : 'cap')(localStorage.getItem('mp.viz')), vizEnv = 0, vizHist = new Array(64).fill(0);
 function setViz(v) { if (!vizOk(v)) v = vizFirst(); vizStyle = v; localStorage.setItem('mp.viz', v); try { lofiUi(); lofiTab(); } catch {} try { lofiMark(); } catch {} try { padShow(v === 'pad'); } catch {} $('waveWrap').classList.toggle('viz', v !== 'wave'); $('waveWrap').classList.toggle('cap', v === 'cap'); $('capView').hidden = v !== 'cap'; capShown = null; // the Progress Today logo at the top goes straight to your Pad
@@ -2117,11 +2107,10 @@ const nowSentence = () => cur && cur.words.length ? sentenceAt(Math.max(0, activ
 
 // ---------- speed, say each line, pause and loop (the ⚙ chip and the beat chip open one pop-up) ----------
 // A cappella tracks play at 0.9× unless you pick another speed (remembered on this device).
-const isAcap = t => t?.category === 'A cappella';
 let otherRate = 1;
-// Each track can have a best speed (Kheron sets it on the switches page; voice-only tracks default to 0.9×).
+// Each track can have a best speed (Kheron sets it on the switches page; every other track plays at 1×).
 // It is used every time that track starts; you can still change the speed while it plays.
-function bestRate(t) { if (!t) return null; const m = setting<Record<string, number>>('track_speeds', {}), v = m && +m[t.id]; return v > 0 ? v : isAcap(t) ? 0.9 : null; }
+function bestRate(t) { if (!t) return null; const m = setting<Record<string, number>>('track_speeds', {}), v = m && +m[t.id]; return v > 0 ? v : null; } // everything starts at 1× unless the Switches page sets a track's own speed
 function rateFor(t) { const v = bestRate(t) || otherRate; setTimeout(showOpts, 0); return v; }
 function setRate(v) { const from = +audio.playbackRate.toFixed(2); if (+v !== from) track('Speed Changed', { from, to: +v }); audio.playbackRate = v; if (!bestRate(cur)) otherRate = v; showOpts(); }
 function bestPaint() {
@@ -2531,7 +2520,7 @@ async function padLoad() {
     padData.trig = rrSorted('trig.' + day, padData.trig, false);
     ['done', 'gratitude', 'reflections'].forEach(k => { padData[k] = rrSorted(k + '.' + day, padData[k], true); }); padData.quotes = rrSorted('quotes', padData.quotes, true);
     padAt = Date.now(); padRender(); sideNotesPaint();
-    if (!padIntroAsked && isTodayView && !introDone(u)) { padIntroAsked = true; setTimeout(padIntro, 400); }
+    if (!padIntroAsked && (shown('pad_view') || shown('side_pad')) && isTodayView && !introDone(u)) { padIntroAsked = true; setTimeout(padIntro, 400); }
   } catch (e) { padRender('Could not load your Progress Pad: ' + (e.message || e)); if (!padData && $('sideNoteList')) $('sideNoteList').innerHTML = `<div class="pempty">Could not load your notes: ${esc(e.message || String(e))}</div>`; }
   padBusy = false;
 }
@@ -3263,9 +3252,9 @@ addEventListener('mp:beatmode', () => { try { if (innerWidth > 820 && !EMBED && 
 document.addEventListener('click', e => { const b = (e.target as El).closest?.('#beatBtn'); if (!b) return; if (!shown('all_genres')) return; // simple mode: the Mix button switches the player to the beat player (beatlayer)
   if (innerWidth <= 820 || EMBED || !$('sideTabs')?.offsetParent) { if ($('beatDlg').classList.contains('docked')) sideTab('ch'); return; } e.stopPropagation(); e.preventDefault(); sideTab('mix'); }, true);
 function sideTab(t) {
-  if ((t === 'notes' && !shown('side_notes')) || (t === 'pad' && !shown('side_pad'))) t = 'ch';
-  if (t === 'soon') t = shown('side_notes') ? 'notes' : shown('notes_soon') ? t : 'ch'; // the teaser gives way to the real tab
-  t = t === 'soon' ? t : t === 'notes' ? 'notes' : t === 'mix' ? 'mix' : t === 'pad' && !EMBED && innerWidth > 820 ? 'pad' : 'ch'; localStorage.setItem('mp.side', t === 'soon' ? 'ch' : t);
+  if ((t === 'notes' && !shown('side_notes')) || (t === 'pad' && !shown('side_pad'))) t = 'mix'; // Mix is the tab people start on
+  if (t === 'soon') t = shown('side_notes') ? 'notes' : shown('notes_soon') ? t : 'mix'; // the teaser gives way to the real tab
+  t = t === 'soon' ? t : t === 'notes' ? 'notes' : t === 'ch' ? 'ch' : t === 'pad' && !EMBED && innerWidth > 820 ? 'pad' : 'mix'; localStorage.setItem('mp.side2', t === 'soon' ? 'mix' : t);
   $('sideTabs').querySelectorAll('[data-st]').forEach(b => { const on = (b as El).dataset.st === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
   $('sideCh').hidden = t !== 'ch'; $('sideNotes').hidden = t !== 'notes'; $('sidePad').hidden = t !== 'pad'; $('sideSoon').hidden = t !== 'soon'; mixDock(t === 'mix');
   if (t === 'ch') requestAnimationFrame(drawOverview); else if (t === 'notes') sideNotesPaint(); else if (t === 'pad') sidePadOpen();
@@ -3288,7 +3277,10 @@ onOtherWindowWrite(padSync);
 if (EMBED) addEventListener('message', e => { if (e.origin === location.origin && e.data?.padGo) { padSec = e.data.padGo; localStorage.setItem('mp.padsec', padSec); padEdit = null; padRender(); } });
 function sideNotesPaint() {
   const L = $('sideNoteList'); if (!L || $('sideNotes').hidden) return;
-  if (!user) { L.innerHTML = '<div class="pempty">Sign in to see your notes.</div>'; return; }
+  if (!user || user.guest) {
+    L.innerHTML = `<div class="notegate"><h4>Write while you listen</h4><p>When a line stays with you, note it down here. Your notes are kept in your free account, on all your devices.</p><button type="button" class="ngo">Create a free account</button></div>`;
+    (L.querySelector('.ngo') as El).onclick = () => openSignup('Keeping notes', 'Notes'); return;
+  }
   if (!padData) { L.innerHTML = '<div class="pempty">Loading your notes…</div>'; padLoad(); return; }
   const N = padData.notes;
   if (!N) { L.innerHTML = '<div class="pempty">Notes need a one-time setup in Supabase before they can save.</div>'; return; }
@@ -3304,7 +3296,7 @@ $('sideTabs').addEventListener('click', e => { const b = (e.target as El).closes
 $('sideNoteQ').addEventListener('input', e => { sideQ = (e.target as El).value; sideNotesPaint(); });
 $('sideNotes').addEventListener('click', e => {
   const b = (e.target as El).closest('[data-open],[data-sopen]') as El; if (!b || b.closest('#sideDock')) return;
-  e.preventDefault(); noteOpenEd(b.dataset.open || b.dataset.sopen, true);
+  e.preventDefault(); if (user?.guest) { openSignup('Keeping notes', 'Notes'); return; } noteOpenEd(b.dataset.open || b.dataset.sopen, true);
 });
 // ---------- Sprints: micro sprints as lines on the T; PT anticipates the steps you'll need ----------
 let spr = null; // { list: [{ id, data }], open, busy: {}, msg, err }
@@ -4616,18 +4608,23 @@ setReaderLight(!!localStorage.getItem('mp.readerLight'));
 
 // ---------- drag the panel edges to resize (computer) ----------
 (() => {
-  const app = document.querySelector('.app'), clampW = v => Math.max(240, Math.min(560, v));
-  const load = () => { const w = JSON.parse(localStorage.getItem('mp.widths') || '{}'); if (w.l) (app as El).style.setProperty('--lw', w.l + 'px'); if (w.r) (app as El).style.setProperty('--rw', w.r + 'px'); };
-  const save = () => localStorage.setItem('mp.widths', JSON.stringify({ l: parseInt((app as El).style.getPropertyValue('--lw')) || 0, r: parseInt((app as El).style.getPropertyValue('--rw')) || 0 }));
-  const drag = (el, side) => el.addEventListener('pointerdown', e => {
+  const app = document.querySelector('.app') as HTMLElement, MIN = { l: 260, r: 300 }, MID = 420, EDGES = 68; // EDGES: the gaps and padding around the columns
+  let want: { l?: number; r?: number } = {}; try { want = JSON.parse(localStorage.getItem('mp.widths')) || {}; } catch {}
+  const panel = side => $(side === 'l' ? 'rzL' : 'rzR').parentElement, width = side => panel(side).getBoundingClientRect().width;
+  const set = (side, w) => { if (w) app.style.setProperty(`--${side}w`, Math.round(w) + 'px'); else app.style.removeProperty(`--${side}w`); };
+  // as wide as you like, as long as the other panel keeps its width and the player in the middle keeps MID
+  const clampW = (side, w, other) => Math.max(MIN[side], Math.min(app.clientWidth - EDGES - MID - other, w));
+  // a smaller window: the widths you chose shrink to fit, and come back when there is room again
+  const fit = () => { if (innerWidth < 1181 || !app.clientWidth) return; // nothing to measure while the page is still loading
+    set('l', want.l); set('r', want.r); if (want.l) set('l', clampW('l', want.l, width('r'))); if (want.r) set('r', clampW('r', want.r, width('l'))); };
+  const drag = side => { const el = $(side === 'l' ? 'rzL' : 'rzR'); el.addEventListener('pointerdown', e => {
     e.preventDefault(); el.setPointerCapture(e.pointerId); document.body.classList.add('resizing');
-    const panel = el.parentElement, x0 = e.clientX, w0 = panel.getBoundingClientRect().width;
-    const move = ev => { const w = clampW(side === 'l' ? w0 + ev.clientX - x0 : w0 - (ev.clientX - x0)); (app as El).style.setProperty(side === 'l' ? '--lw' : '--rw', w + 'px'); drawOverview(); };
-    const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); document.body.classList.remove('resizing'); save(); drawOverview(); };
-    el.addEventListener('pointermove', move); el.addEventListener('pointerup', up);
-  });
-  drag($('rzL'), 'l'); drag($('rzR'), 'r'); load();
-  $('rzL').ondblclick = $('rzR').ondblclick = () => { (app as El).style.removeProperty('--lw'); (app as El).style.removeProperty('--rw'); localStorage.removeItem('mp.widths'); drawOverview(); };
+    const x0 = e.clientX, w0 = width(side), other = width(side === 'l' ? 'r' : 'l');
+    const move = ev => { want[side] = clampW(side, w0 + (ev.clientX - x0) * (side === 'l' ? 1 : -1), other); set(side, want[side]); drawOverview(); };
+    const up = () => { ['pointerup', 'pointercancel'].forEach(n => el.removeEventListener(n, up)); el.removeEventListener('pointermove', move); document.body.classList.remove('resizing'); localStorage.setItem('mp.widths', JSON.stringify(want)); drawOverview(); };
+    el.addEventListener('pointermove', move); ['pointerup', 'pointercancel'].forEach(n => el.addEventListener(n, up));
+  }); el.ondblclick = () => { want = {}; localStorage.removeItem('mp.widths'); fit(); drawOverview(); }; };
+  drag('l'); drag('r'); new ResizeObserver(fit).observe(app); // also runs once MemoPad appears
 })();
 
 /* ---------- beat under the voice (see beatlayer.js) ---------- */
@@ -4648,13 +4645,13 @@ if (!EMBED) watchListening({ audio, getCur: () => cur, getPlaylist: () => plKind
 $('sweepPop').addEventListener('click', () => { popOutSweep(); });
 
 // ---------- captions stay with the voice (Kheron 26 Dec 2026) ----------
-// A small "Syncing…" sign, top right, while MemoPad fetches fresh timings, lines the captions up with the voice,
+// A small "Loading transcript" sign, top right, while MemoPad fetches fresh timings, lines the captions up with the voice,
 // or waits for the audio to catch up (buffering or jumping). Captions always follow the audio's own clock.
 function syncing(why: string, on: boolean) {
   const syncWhy: Set<string> = ((syncing as any).w ||= new Set()); // no top-level state: this can run before the module finishes loading
   if (on) syncWhy.add(why); else syncWhy.delete(why);
   let el = document.getElementById('syncPill');
-  if (!el) { el = document.createElement('div'); el.id = 'syncPill'; el.setAttribute('role', 'status'); el.innerHTML = '<i></i><span>Syncing…</span>'; document.body.appendChild(el); }
+  if (!el) { el = document.createElement('div'); el.id = 'syncPill'; el.setAttribute('role', 'status'); el.innerHTML = '<i></i><span>Loading transcript</span>'; document.body.appendChild(el); }
   clearTimeout((el as any)._t);
   // only show it if it lasts a moment, so quick jumps don't flash it
   if (syncWhy.size) (el as any)._t = setTimeout(() => { if (syncWhy.size) el.classList.add('on'); }, 450);
@@ -4701,7 +4698,7 @@ function tlPaint(t) {
 
 // ---------- problem alerts (Kheron 26 Dec 2026): bugs are reported quietly, admins see them on a bell ----------
 audio.addEventListener('error', () => { const e = audio.error; if (cur && audio.src) reportProblem('audio', `Track would not play (${['', 'stopped', 'network', 'decode', 'not supported'][e?.code || 0] || 'unknown'})`, { detail: e?.message, track: cur.id }); });
-(() => { // stuck "Syncing…" for 20 s = someone is waiting on audio that isn't coming
+(() => { // stuck "Loading transcript" for 20 s = someone is waiting on audio that isn't coming
   let since = 0;
   setInterval(() => { const on = document.getElementById('syncPill')?.classList.contains('on'); if (!on) { since = 0; return; } if (!since) since = Date.now(); else if (Date.now() - since > 20000) { reportProblem('stuck', 'Syncing sign showed for over 20 s', { track: cur?.id, detail: `at ${Math.round(audio.currentTime)} s, readyState ${audio.readyState}, online ${navigator.onLine}` }); since = Infinity; } }, 2000);
 })();

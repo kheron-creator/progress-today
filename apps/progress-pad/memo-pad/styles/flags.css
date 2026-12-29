@@ -14,7 +14,7 @@ h2{font-family:Poppins,system-ui,sans-serif;font-size:13px;text-transform:upperc
 .ffname small{color:#8e8e93;font-size:12px;word-break:break-all}
 .ffseg{display:flex;background:#232327;border-radius:10px;padding:2px;flex:0 0 auto}
 .ffseg button{border:0;background:none;color:#bbb;font-weight:700;font-size:13px;padding:6px 10px;border-radius:8px;font-family:inherit;cursor:pointer}
-.ffseg button.on.on{background:#25DD5F;color:#062}
+.ffseg button.on.on{background:#25DD5F;color:#04240f}
 .ffseg button.on.off{background:#E10195;color:#fff}
 .ffseg button.on.locked{background:#FFB000;color:#221}
 .fflnk{border:0;background:none;color:#25DD5F;font:inherit;padding:0;cursor:pointer;text-decoration:underline}
@@ -28,3 +28,7 @@ h2{font-family:Poppins,system-ui,sans-serif;font-size:13px;text-transform:upperc
 .ffmsg.bad{color:#ff7a90}
 .ffmsg a{color:#25DD5F}
 @media (max-width:560px){.ffrow{flex-wrap:wrap}.ffseg{width:100%}.ffseg button{flex:1}}
+.ffask{border:1px solid #25DD5F88;border-radius:14px;padding:14px 16px;background:#15201a}
+.ffask p{margin:0;font-size:16px}
+.ffbad{color:#ff7a90}
+.ffname small{word-break:normal}

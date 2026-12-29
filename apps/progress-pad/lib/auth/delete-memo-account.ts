@@ -1,5 +1,7 @@
 import "server-only";
 
+import { createClient as createPlainClient } from "@supabase/supabase-js";
+
 import { AVATAR_BUCKET } from "@/lib/auth/avatar";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -19,17 +21,44 @@ async function filesIn(admin: Admin, bucket: string, folder: string) {
   }
 }
 
+/** Checks the password on a client of its own, so the person's session in the browser isn't touched. */
+async function checkPassword(email: string, password: string): Promise<"right" | "wrong" | "too-many"> {
+  const client = createPlainClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    { auth: { persistSession: false, autoRefreshToken: false } },
+  );
+  const { error } = await client.auth.signInWithPassword({ email, password });
+  if (!error) return "right";
+  if (error.status === 429) return "too-many";
+  if (error.status === 400) return "wrong";
+  throw error;
+}
+
+export type DeleteRequest = { reason: string; password: string; confirm: string };
+export type DeleteResult = "deleted" | "signed-out" | "admin" | "no-reason" | "not-confirmed" | "too-many";
+
 /**
  * Deletes the signed-in person's Progress Today account: MemoPad and Progress Pad share it, and every
  * table is cleared by the database when the account goes. Recordings, note photos and the profile picture
  * are files, so they're removed here.
+ *
+ * They give a reason, and their password. A Google-only account has no password, so it types DELETE instead.
  */
-export async function deleteMemoPadAccount(): Promise<"deleted" | "signed-out" | "admin"> {
+export async function deleteMemoPadAccount({ reason, password, confirm }: DeleteRequest): Promise<DeleteResult> {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return "signed-out";
+  if (!reason) return "no-reason";
+
+  if (user.email && user.identities?.some((identity) => identity.provider === "email")) {
+    const result = password ? await checkPassword(user.email, password) : "wrong";
+    if (result !== "right") return result === "wrong" ? "not-confirmed" : result;
+  } else if (confirm.trim().toUpperCase() !== "DELETE") {
+    return "not-confirmed";
+  }
 
   const admin = createAdminClient();
 
@@ -50,6 +79,10 @@ export async function deleteMemoPadAccount(): Promise<"deleted" | "signed-out" |
 
   const { error } = await admin.auth.admin.deleteUser(user.id);
   if (error) throw error;
+
+  // Kept without anything that says who it was (supabase/14_memopad_user_beats.sql). Never a reason to fail.
+  const { error: notKept } = await admin.from("memopad_delete_reasons" as never).insert({ reason } as never);
+  if (notKept) console.error("Account deleted, but the reason wasn't kept:", notKept.message);
 
   // The account is gone by now, so a file that won't go is logged for clean-up instead of reported as a failure.
   for (const { bucket, paths } of files) {

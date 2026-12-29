@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { AccountDialogs } from "@/memo-pad/components/home/account-dialogs";
 import { Chapters } from "@/memo-pad/components/home/chapters";
 import { FullScreenViews } from "@/memo-pad/components/home/full-screen";
 import { Library } from "@/memo-pad/components/home/library";
@@ -33,6 +34,7 @@ export default function HomePage() {
         <Chapters />
       </div>
       <MemoDialogs />
+      <AccountDialogs />
       <PlaylistDialogs />
       <FullScreenViews />
       <StartScreen name="home" />
