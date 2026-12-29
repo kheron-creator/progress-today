@@ -14,10 +14,6 @@ export function Player() {
         <button className="pill" id="browse" data-ff="create">CHOOSE AUDIO</button>
       </div>
       <div className="grab" />
-      <div className="betabar" id="betaBar" data-ff="beta_notice" role="note" hidden>
-        <span>MemoPad is in beta. If anything looks off, just refresh the page.</span>
-        <button type="button" id="betaX" aria-label="Hide this notice" title="Hide">✕</button>
-      </div>
       <div className="top">
         <button className="circ" id="moreBtn" title="Your affirmations" aria-label="Your affirmations">
           <svg
@@ -83,7 +79,10 @@ export function Player() {
       </div>
       <div className="title">
         <h1 id="ttl" contentEditable suppressContentEditableWarning spellCheck={false}>Untitled</h1>
-        <div className="sub" id="sub" />
+        <div className="subrow">
+          <div className="sub" id="sub" />
+          <button type="button" className="betatag" id="betaTag" data-ff="beta_notice" title="MemoPad is in beta. If anything looks off, just refresh the page.">Beta</button>
+        </div>
         <div className="meta" id="meta">
           <button className="chip" id="catBtn" type="button" data-ff="add_category">Add category</button>{" "}
           <span className="plays" id="playsTag" hidden />{" "}
@@ -205,7 +204,7 @@ export function Player() {
         <div className="tlt"><span id="tlA">0:00</span><span id="tlB">0:00</span></div>
       </div>
       <div className="chapnow" id="chapnow" />
-      <div className="plnow" id="plnow" hidden />
+      <div className="plnow" id="plnow" data-ff="pl_line" hidden />
       <div className="lanes" id="lanes" data-ff="lanes" hidden />
       <button type="button" className="besthint" id="bestHint" hidden />
       <div className="vbsw" id="vbSwitch" hidden role="tablist" aria-label="Buttons move">
