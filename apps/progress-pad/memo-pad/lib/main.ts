@@ -41,9 +41,9 @@ import { ptInit, ptPart, ptMount, ptPlan, stopPt, ringPart, ringMount, ptAsk, pt
 const EMBED = new URLSearchParams(location.search).has('embed') && window.parent !== window;
 if (EMBED) {
   document.documentElement.classList.add('embed');
-  const sec = new URLSearchParams(location.search).get('sec') || 'sweep', own = ['mp.viz', 'mp.padsec', 'mp.side'];
+  const sec = new URLSearchParams(location.search).get('sec') || 'sweep', own = ['mp.viz', 'mp.padsec', 'mp.side2'];
   const g = Storage.prototype.getItem, st = Storage.prototype.setItem;
-  Storage.prototype.getItem = function (k) { if (this === localStorage && own.includes(k)) return k === 'mp.viz' ? 'pad' : k === 'mp.side' ? 'ch' : (g.call(sessionStorage, 'mp.e.padsec') || sec); return g.call(this, k); };
+  Storage.prototype.getItem = function (k) { if (this === localStorage && own.includes(k)) return k === 'mp.viz' ? 'pad' : k === 'mp.side2' ? 'ch' : (g.call(sessionStorage, 'mp.e.padsec') || sec); return g.call(this, k); };
   Storage.prototype.setItem = function (k, v) { if (this === localStorage && own.includes(k)) { if (k === 'mp.padsec') st.call(sessionStorage, 'mp.e.padsec', v); return; } return st.call(this, k, v); };
 }
 if (/[?&]look=[36]\b/.test(location.search)) { localStorage.setItem('mp.viz', 'pad'); localStorage.setItem('mp.padsec', 'pt'); }
@@ -167,7 +167,7 @@ async function start(u) {
   if (!u.guest) await Promise.race([loadFlags(u.id), new Promise(r => setTimeout(r, 2500))]); else loadFlags();
   problemsSignedIn(!u.guest); setTimeout(problemBell, 1500);
   launchUi();
-  user = u; document.documentElement.classList.toggle('guest', !!u.guest); setTimeout(() => { try { padData = null; if (vizStyle === 'pad') padLoad(); sideTab(localStorage.getItem('mp.side')); } catch {} }, 0);
+  user = u; document.documentElement.classList.toggle('guest', !!u.guest); setTimeout(() => { try { padData = null; if (vizStyle === 'pad') padLoad(); sideTab(localStorage.getItem('mp.side2')); } catch {} }, 0);
   $('auth').hidden = true; $('app').hidden = false;
   $('whoTxt').textContent = u.guest ? 'Listening as a guest' : u.email || 'Signed in'; $('whoSide').textContent = u.guest ? '' : u.email || '';
   $('delAcct').hidden = !!u.guest; // guests get Settings only
@@ -207,7 +207,7 @@ function launchUi() {
   if (adminTools()) { $('shareWrap').removeAttribute('data-ff'); if (!$('ffLink')) $('signOut2').insertAdjacentHTML('beforebegin', `<a id="ffLink" href="${HOME}/flags">Switches</a> `); }
   if (LAUNCH) $('emptycard').querySelector('p:last-of-type').textContent = 'Your playlist is loading. If nothing shows, check your connection and refresh.';
   try { setViz(vizStyle); } catch {}
-  try { sideTab(localStorage.getItem('mp.side')); } catch {}
+  try { sideTab(localStorage.getItem('mp.side2')); } catch {}
   renderCats();
 }
 // ---------- play first, account optional: guests can listen to the launch playlist straight away ----------
@@ -592,15 +592,20 @@ function peekBox(t) {
   bar.addEventListener('pointerup', () => dragging = false);
   return x;
 }
-// ---------- drag ⠿ to put the affirmations in your own order (mouse, touch, pen; arrow keys too). Kept on your account. ----------
+// your own order (dragged with ⠿) first; without one, the order it had. Tracks added since then sit on top.
+function byMine(base) {
+  const at = new Map(shown('track_drag') ? trackOrder().map((id, i) => [id, i] as [string, number]) : []);
+  return at.size ? (a, b) => (at.get(a.id) ?? -1) - (at.get(b.id) ?? -1) || base(a, b) : base;
+}
+// ---------- drag ⠿ to put the affirmations in your own order, the same way as the beats (mouse, touch, pen; arrow keys too). Kept on your account. ----------
 let trackDrag: { row: any; id: number } | null = null;
 {
   const L = $('lib'), rows = () => [...L.querySelectorAll('.item.vm')] as any[];
-  const saveOrder = () => { const now = rows().filter(x => x._t).map(x => x._t.id); setTrackOrder([...now, ...trackOrder().filter(id => !now.includes(id))]); };
+  const saveOrder = () => { const now = rows().filter(x => x._t).map(x => x._t.id); setTrackOrder([...now, ...trackOrder().filter(id => !now.includes(id))]); track('Memo Pad: Reordered Tracks', { change: 'Moved' }); };
   const swap = (row, to, after) => { if (to?._t && to.parentElement === row.parentElement && isOwn(to._t) === isOwn(row._t)) to.insertAdjacentElement(after ? 'afterend' : 'beforebegin', row); };
   L.addEventListener('pointerdown', e => {
-    const h = (e.target as El).closest('.tgrip') as El; if (!h) return; e.preventDefault(); e.stopPropagation();
-    const row = h.closest('.item'); row.classList.add('lift'); trackDrag = { row, id: e.pointerId }; try { h.setPointerCapture(e.pointerId); } catch {}
+    const h = (e.target as El).closest('.bdrag') as El; if (!h) return; e.preventDefault(); e.stopPropagation();
+    const row = h.closest('.item'); row.classList.add('dragging'); L.classList.add('sorting'); trackDrag = { row, id: e.pointerId }; try { h.setPointerCapture(e.pointerId); } catch {}
   }, true);
   addEventListener('pointermove', e => {
     if (!trackDrag || e.pointerId !== trackDrag.id) return;
@@ -608,13 +613,14 @@ let trackDrag: { row: any; id: number } | null = null;
     const over = (document.elementFromPoint(e.clientX, e.clientY) as El)?.closest?.('#lib .item.vm') as any; if (!over || over === trackDrag.row) return;
     const r = over.getBoundingClientRect(); swap(trackDrag.row, over, e.clientY > r.top + r.height / 2);
   });
-  const end = () => { if (!trackDrag) return; trackDrag.row.classList.remove('lift'); saveOrder(); trackDrag = null; renderLib(); };
+  const end = () => { if (!trackDrag) return; trackDrag.row.classList.remove('dragging'); L.classList.remove('sorting'); saveOrder(); trackDrag = null; renderLib(); };
   addEventListener('pointerup', end); addEventListener('pointercancel', end);
-  L.addEventListener('click', e => { if ((e.target as El).closest('.tgrip')) { e.stopPropagation(); e.preventDefault(); } }, true);
+  L.addEventListener('click', e => { const t = e.target as El; if (t.closest('.bdrag')) { e.stopPropagation(); e.preventDefault(); }
+    else if (t.closest('[data-trackreset]')) { e.stopPropagation(); setTrackOrder([]); track('Memo Pad: Reordered Tracks', { change: 'Reset' }); renderLib(); } }, true);
   L.addEventListener('keydown', e => {
-    const h = (e.target as El).closest('.tgrip'); if (!h || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return; e.preventDefault(); e.stopPropagation();
+    const h = (e.target as El).closest('.bdrag'); if (!h || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return; e.preventDefault(); e.stopPropagation();
     const row = h.closest('.item') as any, R = rows(), i = R.indexOf(row), id = row._t.id; swap(row, R[i + (e.key === 'ArrowUp' ? -1 : 1)], e.key === 'ArrowDown'); saveOrder(); renderLib();
-    (rows().find(x => x._t?.id === id)?.querySelector('.tgrip') as El)?.focus();
+    (rows().find(x => x._t?.id === id)?.querySelector('.bdrag') as El)?.focus();
   }, true);
 }
 function renderLib() {
@@ -623,9 +629,7 @@ function renderLib() {
   const q = norm(($('libq').value as any).trim());
   const ok = t => catFilter !== PLS && (!catFilter || catFilter === NEWEST || (catFilter === LOVED ? isLoved(t) : t.category === catFilter)) && (!q || norm(t.title).includes(q) || textOf(t).includes(q));
   const R = recentSnap || (recentSnap = { ...recentMap() }), byRecent = catFilter === NEWEST ? (a, b) => (b.added || 0) - (a.added || 0) : (a, b) => (R[b.id] || 0) - (R[a.id] || 0); // Recently added: newest first
-  // your own order comes first once you have dragged a track; tracks added since then sit on top
-  const base = launchOnly() && catFilter !== NEWEST ? launchOrder : byRecent, mineAt = new Map(catFilter !== NEWEST && shown('track_drag') ? trackOrder().map((id, i) => [id, i] as [string, number]) : []);
-  const order = mineAt.size ? (a, b) => (mineAt.get(a.id) ?? -1) - (mineAt.get(b.id) ?? -1) || base(a, b) : base, canDrag = shown('track_drag') && !q && !catFilter && !selecting;
+  const base = launchOnly() && catFilter !== NEWEST ? launchOrder : byRecent, order = catFilter === NEWEST ? base : byMine(base), canDrag = shown('track_drag') && !q && !catFilter && !selecting;
   const mine = tracks.filter(t => isOwn(t) && ok(t)).sort(order), shared = tracks.filter(t => !isOwn(t) && ok(t)).sort(order);
   const when = ms => { const d = new Date(ms), now = new Date(), day = 864e5, d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     if (ms >= d0) return `${pad(d.getHours())}:${pad(d.getMinutes())}`; if (ms >= d0 - day) return 'Yesterday';
@@ -634,12 +638,16 @@ function renderLib() {
   const simpleRows = !shown('list_player'); // title, pillar, heart and length; the player is the one in the centre
   const section = (title, list) => {
     if (!list.length) return; if (title) { const h = document.createElement('h4'); h.textContent = title; L.appendChild(h); }
+    if (canDrag && list.length > 1) { // the same line as above the beats
+      const h = (title && L.lastElementChild) || L.appendChild(document.createElement('h4'));
+      h.insertAdjacentHTML('beforeend', `<small class="ordhint">Drag ⠿ to set your order${trackOrder().length ? ' · <button type="button" class="lnkbtn" data-trackreset>Reset order</button>' : ''}</small>`);
+    }
     list.forEach(t => {
       const d: any = document.createElement('div'); d._t = t; d.className = 'item vm' + (t === cur ? ' on' : '') + (t === cur && !audio.paused ? ' playing' : '') + (selecting ? ' selmode' : '') + (sel.has(t.id) ? ' sel' : '');
       const tags = [t.category ? `<span class="cat">${esc(t.category)}</span>` : '', isOwn(t) && t.is_public ? '<span class="sh">public</span>' : '', offline.has(t.id) ? '<span class="sh">offline</span>' : '', txing === t ? '<span class="sh">transcribing…</span>' : txQueue.includes(t) ? '<span class="sh">waiting</span>' : ''].join('');
       const sub = launchSub(t.id), meta = simpleRows ? `<span>${esc(sub || (t.chapters.length > 1 ? `${t.chapters.length} chapters` : 'Affirmations'))}</span>` : sub ? `<span>${esc(sub)}</span>${playsOf(t) ? `<span class="plays" title="Times played">▶ ${playsOf(t)}</span>` : ''}` : LAUNCH ? `<span>${t.chapters.length > 1 ? `${t.chapters.length} chapters` : 'Affirmations'}</span>${playsOf(t) ? `<span class="plays" title="Times played">▶ ${playsOf(t)}</span>` : ''}` : `<span>${when(t.added)}</span>${playsOf(t) ? `<span class="plays" title="Times played">▶ ${playsOf(t)}</span>` : ''}${t.words.length ? txIcon : ''}${tags}`;
       d.innerHTML = `${selecting ? `<span class="selbox" aria-hidden="true">${sel.has(t.id) ? '✓' : ''}</span>` : ''}<div class="vmain"><div class="nm">${esc(t.title)}</div><div class="mt">${meta}</div></div><button type="button" class="vlove${isLoved(t) ? ' on' : ''}" aria-label="${isLoved(t) ? 'Remove from Loved' : 'Love this memo'}" title="${isLoved(t) ? 'Remove from Loved' : 'Love this memo'}">${isLoved(t) ? IC.heartOn : IC.heart}</button><div class="vdur">${short(t.duration)}</div>`;
-      if (canDrag && list.length > 1) d.insertAdjacentHTML('afterbegin', `<span class="tgrip" role="button" tabindex="0" title="Drag to reorder" aria-label="Move ${esc(t.title)}: arrow keys up or down">⠿</span>`);
+      if (canDrag && list.length > 1) d.insertAdjacentHTML('beforeend', `<span class="bdrag" role="button" tabindex="0" aria-label="Move ${esc(t.title)}: arrow keys up or down">⠿</span>`);
       (d.querySelector('.vlove') as El).onclick = e => { e.stopPropagation(); toggleLove(t); };
       // with a mouse: hover over another memo to drop it down (nothing stops playing)
       if (canHover && !selecting && !LAUNCH && !simpleRows) {
@@ -964,7 +972,7 @@ function nextAff() { const [, e] = sentenceAt(Math.max(0, activeWord(audio.curre
 let skipMem = { at: 0, dir: 0, t: 0, n: 0 };
 async function skipMemo(dir) {
   if (pl) { if (dir > 0) nextInPlaylist(); else { pl.i = Math.max(0, pl.i - 1); playItem(); } return; }
-  const list = [...tracks.filter(t => isOwn(t)), ...tracks.filter(t => !isOwn(t))]; if (!list.length) return;
+  const by = byMine(() => 0), list = [...tracks.filter(t => isOwn(t)).sort(by), ...tracks.filter(t => !isOwn(t)).sort(by)]; if (!list.length) return;
   const i = list.indexOf(cur), t = list[(i + dir + list.length) % list.length]; if (!t || t === cur) return;
   await select(t); audio.play().catch(() => {}); toast((dir > 0 ? 'Next memo: ' : 'Previous memo: ') + t.title, false, 1800);
 }
@@ -1989,7 +1997,7 @@ function plItems(p) {
 }
 // ---------- a new playlist, all in one view: its name, what goes in it, Add playlist ----------
 function openMakePl() {
-  const L = $('pmList'), T = tracks.filter(t => listed(t) && t.category !== BEAT_CAT); if (launchOnly()) T.sort(launchOrder);
+  const L = $('pmList'), T = tracks.filter(t => listed(t) && t.category !== BEAT_CAT); T.sort(byMine(launchOnly() ? launchOrder : () => 0));
   $('pmName').value = ''; L.innerHTML = T.length ? '' : '<div class="none">No affirmations yet.</div>'; L.scrollTop = 0;
   T.forEach(t => { const r = document.createElement('label'); r.className = 'pmrow'; r.innerHTML = `<input type="checkbox" value="${t.id}"><span class="pmt"><b>${esc(t.title)}</b><small>${esc(launchSub(t.id) || '')}</small></span><span class="pmd">${short(t.duration)}</span>`; L.appendChild(r); });
   pmCount(); $('plMake').classList.add('open'); setTimeout(() => $('pmName').focus(), 50);
@@ -2097,7 +2105,7 @@ let picking = false;
 $('pePick').onclick = () => {
   const p = editPl, L = $('peList'); keepName(); if (picking) { openEditPl(p); return; }
   pePickMode(true);
-  const have = new Set(p.items.map(it => it.m)), mine = tracks.filter(t => listed(t) && t.category !== BEAT_CAT); if (launchOnly()) mine.sort(launchOrder);
+  const have = new Set(p.items.map(it => it.m)), mine = tracks.filter(t => listed(t) && t.category !== BEAT_CAT); mine.sort(byMine(launchOnly() ? launchOrder : () => 0));
   L.innerHTML = mine.length ? '' : '<div class="none">No affirmations yet.</div>'; L.scrollTop = 0;
   mine.forEach(t => { const r = document.createElement('label'); r.className = 'pmrow'; r.innerHTML = `<input type="checkbox" value="${t.id}"><span class="pmt"><b>${esc(t.title)}</b><small>${esc(launchSub(t.id) || '')}</small></span><span class="pmd">${have.has(t.id) ? 'Already in it' : short(t.duration)}</span>`; L.appendChild(r); });
 };
@@ -3509,9 +3517,9 @@ addEventListener('mp:beatmode', () => { try { if (innerWidth > 820 && !EMBED && 
 document.addEventListener('click', e => { const b = (e.target as El).closest?.('#beatBtn'); if (!b) return; if (!shown('all_genres')) return; // simple mode: the Mix button switches the player to the beat player (beatlayer)
   if (innerWidth <= 820 || EMBED || !$('sideTabs')?.offsetParent) { if ($('beatDlg').classList.contains('docked')) sideTab('ch'); return; } e.stopPropagation(); e.preventDefault(); sideTab('mix'); }, true);
 function sideTab(t) {
-  if ((t === 'notes' && !shown('side_notes')) || (t === 'pad' && !shown('side_pad'))) t = 'ch';
-  if (t === 'soon') t = shown('side_notes') ? 'notes' : shown('notes_soon') ? t : 'ch'; // the teaser gives way to the real tab
-  t = t === 'soon' ? t : t === 'notes' ? 'notes' : t === 'mix' ? 'mix' : t === 'pad' && !EMBED && innerWidth > 820 ? 'pad' : 'ch'; localStorage.setItem('mp.side', t === 'soon' ? 'ch' : t);
+  if ((t === 'notes' && !shown('side_notes')) || (t === 'pad' && !shown('side_pad'))) t = 'mix'; // Mix is the tab people start on
+  if (t === 'soon') t = shown('side_notes') ? 'notes' : shown('notes_soon') ? t : 'mix'; // the teaser gives way to the real tab
+  t = t === 'soon' ? t : t === 'notes' ? 'notes' : t === 'ch' ? 'ch' : t === 'pad' && !EMBED && innerWidth > 820 ? 'pad' : 'mix'; localStorage.setItem('mp.side2', t === 'soon' ? 'mix' : t);
   $('sideTabs').querySelectorAll('[data-st]').forEach(b => { const on = (b as El).dataset.st === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
   $('sideCh').hidden = t !== 'ch'; $('sideNotes').hidden = t !== 'notes'; $('sidePad').hidden = t !== 'pad'; $('sideSoon').hidden = t !== 'soon'; mixDock(t === 'mix');
   if (t === 'ch') requestAnimationFrame(drawOverview); else if (t === 'notes') sideNotesPaint(); else if (t === 'pad') sidePadOpen();

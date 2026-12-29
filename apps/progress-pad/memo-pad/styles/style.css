@@ -2933,11 +2933,14 @@ html.ffno-cap_looks .caphint{bottom:14px} /* the caption options are hidden, so 
 .dkmix b{font:700 14px/1.25 var(--head)}
 .dkmix small{max-width:100%;font-size:12.5px;font-weight:600;color:#ffb39c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (hover:hover){.dkmix:hover{border-color:#ff8a5c}}
-/* drag handle on each affirmation */
-.tgrip{flex:none;width:24px;min-height:36px;margin:-4px 0 -4px -4px;display:grid;place-items:center;border-radius:8px;color:#77777f;font-size:16px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
-.tgrip:hover,.tgrip:focus-visible{color:#fff;background:#ffffff12;outline:none}
-.item.vm.lift{position:relative;z-index:2;background:#26262c;border-radius:12px;box-shadow:0 8px 22px #0009}
-.item.vm.lift .tgrip{cursor:grabbing;color:#fff}
+/* drag ⠿ on each affirmation: the same handle, outline and hint as the beats, in the voice's green */
+.item.vm:has(>.bdrag){padding-right:38px}
+.item.vm>.bdrag{position:absolute;right:2px;top:50%;transform:translateY(-50%);margin:0;width:30px;min-height:40px}
+.item.vm:has(.vexp,.vpk)>.bdrag{top:28px}
+.item.vm:has(>.bdrag) .vmore,.item.vm.hasmore:has(>.bdrag) .vmore{right:36px}
+#lib.sorting{cursor:grabbing}
+.item.vm.dragging{opacity:.85;background:#1b1b20;border-radius:12px;outline:2px dashed #25DD5F;outline-offset:-2px;box-shadow:0 8px 26px #0008;z-index:2}
+#lib .ordhint .lnkbtn{color:#25DD5F;padding:0}
 /* gentle nudges */
 .nudge{position:fixed;left:22px;bottom:calc(22px + env(safe-area-inset-bottom));z-index:25;width:min(330px,calc(100vw - 28px));box-sizing:border-box;padding:16px 18px 18px;border:1px solid #f0506e66;border-radius:20px;background:#1d181c;box-shadow:0 14px 40px #000a;opacity:0;transform:translateY(10px);transition:opacity .3s,transform .3s}
 .nudge.in{opacity:1;transform:none}
@@ -2950,3 +2953,20 @@ html.ffno-cap_looks .caphint{bottom:14px} /* the caption options are hidden, so 
 /* guests: the way to sign up is easy to see */
 html.guest .ptby .acct #whoSide{display:none}
 html.guest .ptby .acct #signOut2{flex:1;min-height:46px;border:0;border-radius:23px;background:linear-gradient(135deg,var(--mag),var(--orange));color:#fff;font:700 15.5px var(--body);cursor:pointer}
+/* Mix belongs to the beat: everything picked or highlighted there wears the beat player's exact pink (--mag). Green stays for the voice. */
+#beatDlg{--hi:var(--mag);--hiline:var(--mag);--hibg:#2a0f20}
+#beatDlg .moods button.on,#beatDlg .bmodes button.on{border-color:var(--hiline);background:linear-gradient(#e1019526,#e1019526),#1b1b20}
+#beatDlg .moods button.on b,#beatDlg .bmodes button.on,#beatDlg .lnkbtn,#beatDlg .moods button.inpl small,#beatDlg .bdrag:hover,#beatDlg .bdrag:focus-visible,.dsetm .sleepleft{color:var(--hi)}
+#beatDlg .bpbar.edit{border-color:var(--hiline)}
+#beatDlg .bpacts .go,#beatDlg .bmkrow .go,#beatDlg .sdone button{background:var(--mag);border-color:transparent;color:#fff}
+#beatDlg .moods.hrow:focus-visible{box-shadow:0 0 0 2px var(--hiline)}
+#beatDlg .ordg>button.dragging{outline-color:var(--hiline)}
+#beatList [data-beat].bload{border-color:var(--hiline)!important}
+#beatList [data-beat].bload .bart::after{border-top-color:var(--hiline)}
+#beatList [data-beat].bload small::after{color:var(--hi)}
+#beatDlg .dsetm input[type=checkbox]{accent-color:var(--hiline)}
+#beatDlg #vVol{accent-color:var(--green)}
+@keyframes beatBreath{0%,100%{box-shadow:0 0 0 0 rgba(225,1,149,0)}50%{box-shadow:0 0 0 6px rgba(225,1,149,.35)}}
+/* "Beats" at the top of Mix */
+#beatDlg h5#beatTitle{margin:2px 0 4px;font:800 21px/1.25 var(--head);letter-spacing:0;text-transform:none;color:#fff}
+#beatDlg [id$="Tap"] button.on{background:var(--mag);color:#fff}
