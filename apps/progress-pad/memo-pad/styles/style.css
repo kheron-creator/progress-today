@@ -2638,3 +2638,10 @@ select.ddsel{display:none!important}
 html.ffno-beat_mute #beatDlg .ordg>button{padding-right:42px}
 /* the empty transcript has its own Transcribe button */
 .txgo{margin:14px 0 6px;height:44px;padding:0 24px;border:0;border-radius:22px;background:linear-gradient(135deg,var(--mag),var(--orange));color:#fff;font:800 14px var(--head)}
+/* Done toast: when was it done? (Today, Yesterday, Earlier, Not done) — kept small and quiet */
+.toast.twbox{display:flex;flex-direction:column;align-items:center;gap:8px;width:max-content}
+.toast .twhen{display:flex;flex-wrap:nowrap;justify-content:center;gap:4px}
+.toast .twhen button{border:1px solid #3a3a40;background:transparent;color:#aaa;font:500 12px/1 var(--body);border-radius:999px;padding:5px 9px;cursor:pointer;white-space:nowrap}
+.toast .twhen button.on{color:#fff;border-color:#666}
+.toast .twhen button:hover{color:#fff}
+.toast .twdate{background:#111;color:#fff;border:1px solid #444;border-radius:10px;padding:5px 8px;font:500 13px var(--body);color-scheme:dark}
