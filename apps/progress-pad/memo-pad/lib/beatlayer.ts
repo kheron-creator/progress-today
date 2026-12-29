@@ -540,6 +540,19 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
     vol: () => st.vol,
     setVol: (v: number) => { v = Math.max(0, Math.min(1, v)); if (bMuted && v > 0) { bMuted = false; el.muted = false; } setVol(v); const bv = $('beatVol') as any; if (bv && $('beatVolLbl')?.textContent !== 'Voice') { bv.value = String(Math.round(v * 100)); const tx = $('beatVolTxt'); if (tx) tx.textContent = Math.round(v * 100) + '%'; } },
     setIndependent: (on: boolean) => { independent = on; if (on && bm) setBeatMode(false); },
+    // D1 Twin decks (Kheron 29 Dec): mute on the beat's volume knob, and ⏮ ⏭ for the beat
+    muted: () => bMuted,
+    setMuted: (m: boolean) => { bMuted = m; el.muted = m; if (gain && ctx) { gain.gain.cancelScheduledValues(ctx.currentTime); gain.gain.value = m ? 0 : (!el.paused && !held ? st.vol : gain.gain.value); } try { bmMutePaint(); } catch {} },
+    // a beat that was paused stays paused on the new one (go() would start it while the voice plays)
+    skip: async (d: number) => {
+      if (!curBeat) { beat.first(); return; }
+      const was = !el.paused && !held;
+      if (d > 0) await go(nextBeat());
+      else { const p = prevBeat(); if (p) await go(p, true); else { el.currentTime = 0; return; } } // like a music app: first press goes back to the start of this beat
+      if (!was && !el.paused) { held = true; el.pause(); }
+      // remember it, so the next voice track keeps this beat instead of going back to the last one picked
+      if (curBeat) { const t = getCur(); if (!isBeat(t)) st.last = curBeat.id; if (t) st.per[t.id] = curBeat.id; store(st); }
+    },
   };
   return { refresh: syncToVoice, label, groups, pick, beatId: () => curBeat?.id || '', render, voiceVol, voiceMute, openSheet, beatMode: () => bm, beat };
 }

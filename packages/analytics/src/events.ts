@@ -212,6 +212,9 @@ export type EventCatalog = {
   "Memo Pad: Lanes Beat Seek": None;
   "Memo Pad: Lanes Voice Volume": None;
   "Memo Pad: Lanes Beat Volume": None;
+  /** D1 Twin decks: a record tapped to switch that track in or out, and ⏮ ⏭ under it. */
+  "Memo Pad: Decks Switch": { track: string; on: boolean };
+  "Memo Pad: Decks Skip": { track: string; dir: number };
 } & {
   [K in PP<(typeof WRITING_ADDED)[WritingKind]>]: { on_date: string; has_notes: boolean };
 } & {
