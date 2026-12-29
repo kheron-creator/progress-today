@@ -130,7 +130,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
     if (isYt(t)) { el.pause(); curBeat = t; label(); routeVoice(); if (!(await ytLoad(t.yt))) { curBeat = null; label(); } return; }
     if (curBeat && curBeat.id === t.id && el.src) { curBeat = t; return; }
     curBeat = t; sndLoops = 0; label();
-    const job = loading = (async () => { await null; const u = t.url || (t.blob ? URL.createObjectURL(t.blob) : await signedUrl(t)); if (loading !== job) return; el.src = u; })();
+    const job = loading = (async () => { await null; const u = t.url || (t.blob ? URL.createObjectURL(t.blob) : await signedUrl(t)); if (loading !== job) return; if (el.src !== new URL(u, location.href).href) el.src = u; })(); // the same file already set (a beat started straight from a tap) keeps playing
     try { await job; } catch { toast('Could not load that beat. Try again.', true); curBeat = null; label(); }
   }
   function label() {
@@ -527,6 +527,15 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
     url: () => (el.src as string) || '',
     playing: () => !el.paused && !held,
     play: () => { if (!curBeat) return; playAlone(); },
+    // Kheron 29 Dec: play on the beat player with no beat picked starts Afro sunrise straight away (it used to open the list and stay silent).
+    // The file is set and played inside the tap, so iPhones allow it.
+    first: () => {
+      if (curBeat) { playAlone(); return; }
+      const all = [...SIMPLE.flatMap(g => g.beats), ...ALL_BUILT];
+      const t = all.find(b => /\/afro-sunrise\.mp3$/.test(b.url || '')); if (!t) { openSheet(); return; }
+      const g = SIMPLE.find(x => x.beats.includes(t)); if (g && simple()) { simpleGenre = g; st.sg = g.id; }
+      graph(); el.src = t.url; choose(t.id); playAlone();
+    },
     pause: () => { held = true; fade(0, 0.3); setTimeout(() => { if (held) el.pause(); }, 320); },
     vol: () => st.vol,
     setVol: (v: number) => { v = Math.max(0, Math.min(1, v)); if (bMuted && v > 0) { bMuted = false; el.muted = false; } setVol(v); const bv = $('beatVol') as any; if (bv && $('beatVolLbl')?.textContent !== 'Voice') { bv.value = String(Math.round(v * 100)); const tx = $('beatVolTxt'); if (tx) tx.textContent = Math.round(v * 100) + '%'; } },
