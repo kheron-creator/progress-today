@@ -87,23 +87,27 @@ export function MemoDialogs() {
       </div>
       <div className="toast" id="toast" />
       <div className="cv" id="shDlg">
-        <div className="box small">
-          <h3>Share</h3>
-          <p className="lead" id="shLead" />
-          <div className="row pubrow" id="pubRow">
+        <div className="box small" role="dialog" aria-modal="true" aria-labelledby="shHead">
+          <button type="button" className="dlgx" id="shClose" title="Close" aria-label="Close">✕</button>
+          <h3 id="shHead">Share with someone</h3>
+          <div className="shcard">
+            <i aria-hidden="true">♪</i>
+            <span><b id="shTitle" /><small id="shSub" /></span>
+          </div>
+          <div className="pmlab" id="shPick">Start the link</div>
+          <div id="shList" role="radiogroup" aria-labelledby="shPick" />
+          <label className="shpub" id="pubRow">
             <span>
               <b>Public link</b>
-              <br />
-              <small id="pubTxt">Anyone with the link can listen.</small>
+              <small id="pubTxt">Anyone with the link can listen, no sign-up.</small>
             </span>
             <input type="checkbox" id="pubTog" />
+          </label>
+          <p className="shlead" id="shLead" />
+          <div className="acts">
+            <button id="shCopy" type="button">Copy link</button>
+            <button className="go" id="shSend" type="button">Share</button>
           </div>
-          <div className="pllist">
-            <button className="plpick" id="shMemo" type="button">The whole memo</button>
-            <button className="plpick" id="shChap" type="button" />
-            <button className="plpick" id="shHere" type="button" />
-          </div>
-          <div className="acts"><button id="shClose" type="button">CLOSE</button></div>
         </div>
       </div>
       <div className="cv" id="dash">

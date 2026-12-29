@@ -98,6 +98,8 @@ export type EventCatalog = {
   "Beat Started": BeatInfo & { how: BeatHow };
   "Beat Removed": None;
   "Beat Order Changed": { genre: string; change: "Moved" | "Reset" };
+  /** Affirmations dragged into a new order in the list, or put back. */
+  "Track Order Changed": { change: "Moved" | "Reset" };
   "Beat Ending Changed": { then: "Repeat beat" | "Play on" | "Shuffle" };
   /** A record tapped, to bring the voice or the beat in or out. */
   "Deck Switched": { deck: Deck; on: boolean };
