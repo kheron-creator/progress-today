@@ -1,5 +1,5 @@
 import { hostedUrl } from './hosted';
-import { startAnalytics, track } from './analytics';
+import { startAnalytics, track, trackInfo } from './analytics';
 startAnalytics('listen');
 import type { El } from './base';
 import { at } from './base';
@@ -79,7 +79,7 @@ function prevCh() { const t = audio.currentTime, k = chapterAt(t); if (k < 0) re
 function nextCh() { const n = chapters[chapterAt(audio.currentTime) + 1]; if (n) audio.currentTime = n.t; }
 let listened = false;
 $('lPlay').onclick = () => {
-  if (audio.paused && !listened) { listened = true; const id = q.get('id'); if (id) track('Memo Pad: Listened to Shared Memo', { memo_id: id }); }
+  if (audio.paused && !listened) { listened = true; if (memo) track('Shared Track Played', trackInfo(memo)); }
   audio.paused ? audio.play().catch(() => {}) : audio.pause();
 };
 $('lBack').onclick = () => audio.currentTime = Math.max(0, audio.currentTime - 15);

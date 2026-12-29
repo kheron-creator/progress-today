@@ -2,7 +2,6 @@
 // (the voice playing, or a tap/scroll/key in the last minute, with the tab in view), then a sign-up prompt.
 // The count lives in localStorage under a generated device id, so a refresh doesn't reset it.
 // Signed-in people never see any of this.
-import { track } from './analytics';
 
 const DEV = 'mp.dev', IDLE_MS = 60_000;
 export const TRIAL_MINUTES_DEFAULT = 10;
@@ -36,7 +35,7 @@ function tick() {
   if (!opts || !trialOn()) return;
   const active = document.visibilityState === 'visible' && (!opts.audio.paused || Date.now() - lastInput < IDLE_MS);
   if (!active) return;
-  if (!st.started) { st.started = true; save(); track('trial_start', { minutes: opts.minutes() }); }
+  if (!st.started) { st.started = true; save(); }
   st.used++;
   if (st.used % 5 === 0) save();
   if (st.used >= opts.minutes() * 60) { st.ended = true; save(); opts.onEnd(); }

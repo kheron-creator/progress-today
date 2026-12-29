@@ -25,7 +25,6 @@ import { createClient } from "@/lib/supabase/client";
 import { AuthError } from "./auth-error";
 import { AuthFormHeader } from "./auth-form-header";
 import { GoogleButton } from "./google-button";
-import { track } from "@/lib/analytics";
 
 type FieldErrors = {
   email?: string;
@@ -89,7 +88,6 @@ export function LoginForm({ errorMessage }: LoginFormProps) {
         return;
       }
 
-      track("Progress Pad: Signed In", { method: "password", remember_me: remember });
       const destination = await loadAppPath(supabase);
       openPage(destination);
     } catch {
@@ -109,7 +107,6 @@ export function LoginForm({ errorMessage }: LoginFormProps) {
       const remember = form ? new FormData(form).get("remember") === "on" : false;
       setRememberPreference(remember);
 
-      track("Progress Pad: Clicked Sign In With Google", { page: "Sign In" });
       const error = await startGoogleSignIn("/home");
       if (error) {
         setFormError(mapAuthError(error).message);

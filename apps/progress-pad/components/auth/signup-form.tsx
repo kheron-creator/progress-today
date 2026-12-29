@@ -32,7 +32,6 @@ import { AuthCheckInbox } from "./auth-check-inbox";
 import { AuthError } from "./auth-error";
 import { AuthFormHeader } from "./auth-form-header";
 import { GoogleButton } from "./google-button";
-import { track } from "@/lib/analytics";
 
 type FieldErrors = {
   name?: string;
@@ -105,8 +104,6 @@ export function SignupForm() {
         return;
       }
 
-      track("Progress Pad: Signed Up", { method: "password", needs_email_confirmation: !data.session });
-
       if (data.session) {
         try {
           await saveFullName(supabase, name);
@@ -156,7 +153,6 @@ export function SignupForm() {
 
     try {
       setRememberPreference(true);
-      track("Progress Pad: Clicked Sign Up With Google", { page: "Sign Up" });
       const error = await startGoogleSignIn("/onboarding");
       if (error) {
         setFormError(mapAuthError(error).message);

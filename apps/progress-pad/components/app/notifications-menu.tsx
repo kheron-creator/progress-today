@@ -117,7 +117,6 @@ export function NotificationsMenu() {
       <button
         type="button"
         aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
-        data-track="Notifications in Header"
         aria-expanded={open}
         aria-haspopup="menu"
         aria-controls={menuId}

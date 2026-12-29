@@ -1,5 +1,3 @@
-import { startAnalytics, track } from './analytics';
-startAnalytics('play');
 import type { El } from './base';
 import { at } from './base';
 // Play over music (pilot): an affirmation track on top of a YouTube song or a music file, each with its own volume.
@@ -153,7 +151,6 @@ function stopAll() { playing = false; aud.pause(); mus.pause(); if (yt && ytRead
 $('play').onclick = async () => {
   if (each.inGap()) { each.cancel(); return stopAll(); }
   if (playing) return stopAll();
-  track('Memo Pad: Played Voice and Beat');
   if (!aud.src) return msg('Choose your affirmations in step 1 first.');
   graph(); await actx.resume(); playing = true; setBtn(); msg('');
   try { await aud.play(); } catch { stopAll(); return msg('The affirmations could not play. Try another memo or file.'); }
@@ -218,7 +215,6 @@ $('wGo').onclick = async () => {
   if (!goal) return info('Write what you want first, e.g. "feel calm and confident at work".');
   const tok = await token(); if (!tok) return (($('wInfo').innerHTML = 'Sign in on the <a href="/memo-pad">MemoPad home page</a> first, then come back here.'));
   writing = true; $('wGo').disabled = true;
-  track('Memo Pad: Wrote Affirmations With AI', { count: +($('wMany').querySelector('.on') as El).dataset.n || 25, tone: 'calm and steady', style: ($('wStyle').querySelector('.on') as El).dataset.s || 'mixed', page: 'Play' });
   try {
     const r = await writeAffirmations({ goal, n: +($('wMany').querySelector('.on') as El).dataset.n, intro: ($('wIntro').querySelector('.on') as El).dataset.i === '1', introHow: $('wIntroHow')?.value.trim() || '', style: ($('wStyle').querySelector('.on') as El).dataset.s, tok, onInfo: info });
     $('pasteText').value = r.text; made = null; wroteFor = goal.charAt(0).toUpperCase() + goal.slice(1); (document.querySelector('[data-a=paste]') as El).click();

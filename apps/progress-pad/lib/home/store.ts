@@ -1,7 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/supabase/database";
-import { track, WRITING_ADDED } from "@/lib/analytics";
 
 type Client = SupabaseClient<Database>;
 
@@ -89,7 +88,6 @@ export async function addWritingEntry(
     throw error;
   }
 
-  track(`Progress Pad: ${WRITING_ADDED[input.kind]}`, { on_date: input.onDate, has_notes: Boolean(input.notes?.trim()) });
   return data;
 }
 
@@ -121,7 +119,6 @@ export async function deleteWritingEntry(supabase: Client, id: string) {
   if (error) {
     throw error;
   }
-  track("Progress Pad: Deleted Writing Entry");
 }
 
 export async function addMindSweepItem(
@@ -153,7 +150,6 @@ export async function addMindSweepItem(
     throw error;
   }
 
-  track("Progress Pad: Added Mind Sweep Item", { on_date: input.onDate, has_notes: Boolean(input.notes?.trim()) });
   return data;
 }
 
@@ -185,7 +181,6 @@ export async function setMindSweepStatus(supabase: Client, id: string, status: M
   if (error) {
     throw error;
   }
-  track(status === "achieved" ? "Progress Pad: Completed Mind Sweep Item" : "Progress Pad: Reopened Mind Sweep Item");
 }
 
 export async function setMindSweepDate(supabase: Client, id: string, onDate: string, sortOrder?: number) {
@@ -451,7 +446,6 @@ export async function deleteMindSweepItem(supabase: Client, id: string) {
   if (error) {
     throw error;
   }
-  track("Progress Pad: Deleted Mind Sweep Item", { count: 1 });
 }
 
 export async function deleteMindSweepItems(supabase: Client, ids: readonly string[]) {
@@ -464,7 +458,6 @@ export async function deleteMindSweepItems(supabase: Client, ids: readonly strin
   if (error) {
     throw error;
   }
-  track("Progress Pad: Deleted Mind Sweep Item", { count: ids.length });
 }
 
 export async function loadHomePillars(supabase: Client) {
@@ -477,17 +470,6 @@ export async function loadHomePillars(supabase: Client) {
   }
 
   return groupPillarsByDate(data ?? []);
-}
-
-function trackPillarsRated(onDate: string, values: Partial<Record<string, { rating: number; notes: string }>>) {
-  const ratings = Object.values(values)
-    .map((value) => value?.rating ?? 0)
-    .filter((rating) => rating > 0);
-  track("Progress Pad: Rated Life Pillars", {
-    on_date: onDate,
-    rated_count: ratings.length,
-    average_rating: ratings.length ? Math.round((ratings.reduce((a, b) => a + b, 0) / ratings.length) * 10) / 10 : null,
-  });
 }
 
 export async function savePillarEntries(
@@ -522,7 +504,6 @@ export async function savePillarEntries(
     throw error;
   }
 
-  trackPillarsRated(onDate, values);
   return next;
 }
 

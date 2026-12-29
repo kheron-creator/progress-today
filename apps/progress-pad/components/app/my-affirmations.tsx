@@ -11,7 +11,6 @@ import { HeadphonesIcon } from "@/components/ui/icon";
 
 import { Card } from "@/components/ui/card";
 import { Text } from "@/components/ui/text";
-import { track } from "@/lib/analytics";
 import { MEMO_PAD_PATH } from "@/lib/base-path";
 import { createClient } from "@/lib/supabase/client";
 
@@ -61,7 +60,6 @@ export function MyAffirmations() {
       return;
     }
     setPlaying({ id: t.id, url: data.signedUrl });
-    track("Progress Pad: Played Affirmation Track", { memo_id: t.id, duration_s: Math.round(t.duration_s ?? 0) });
   }
 
   if (tracks === null) return null;
@@ -75,7 +73,7 @@ export function MyAffirmations() {
             My affirmations
           </Text>
         </div>
-        <a href={`${MEMO_PAD_PATH}/create`} data-track="Create a Track in My Affirmations" className="type-label rounded-full px-3 py-1.5 hover:bg-background-subtle">
+        <a href={`${MEMO_PAD_PATH}/create`} className="type-label rounded-full px-3 py-1.5 hover:bg-background-subtle">
           + Create a track
         </a>
       </div>
@@ -107,7 +105,7 @@ export function MyAffirmations() {
         </ul>
       )}
       {error ? <Text className="mt-2 text-foreground-muted">{error}</Text> : null}
-      <a href={MEMO_PAD_PATH} data-track="Open Memo Pad in My Affirmations" className="type-label mt-3 inline-block text-foreground-muted hover:text-foreground">
+      <a href={MEMO_PAD_PATH} className="type-label mt-3 inline-block text-foreground-muted hover:text-foreground">
         Open MemoPad for read-along and sharing
       </a>
     </Card>

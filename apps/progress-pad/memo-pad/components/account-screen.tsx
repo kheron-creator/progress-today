@@ -94,12 +94,17 @@ export function AccountScreen({ mode }: { mode: Mode }) {
       ((mode === "signup" || mode === "reset") && passwordError(password)) ||
       (mode === "reset" && confirmPasswordError(password, formString(form, "confirm"))) ||
       (mode === "signup" && form.get("terms") !== "on" && "Agree to the Terms & Conditions to continue.");
+    // the result only, for Mixpanel: a short code for what went wrong, never what was typed
+    const { signedIn, signedUp, track } = await import("@/memo-pad/lib/analytics");
+    const stopped = (code = "unknown") => {
+      if (mode === "signup") track("Sign Up Failed", { method: "Password", problem: code });
+      else if (mode === "signin") track("Sign In Failed", { method: "Password", problem: code });
+    };
     if (problem) {
       setError(problem);
+      stopped("form_not_complete");
       return;
     }
-
-    const { track } = await import("@/memo-pad/lib/analytics");
     const { auth } = createClient();
 
     await run(async () => {
@@ -107,18 +112,25 @@ export function AccountScreen({ mode }: { mode: Mode }) {
         const remember = form.get("remember") === "on";
         setRememberPreference(remember);
         const { error: failed } = await auth.signInWithPassword({ email, password });
-        if (failed) return mapAuthError(failed).message;
-        track("Memo Pad: Signed In", { method: "password", remember_me: remember });
+        if (failed) {
+          stopped(failed.code);
+          return mapAuthError(failed).message;
+        }
+        signedIn("Password");
         window.location.replace(next);
       } else if (mode === "signup") {
         setRememberPreference(true);
+        track("Sign Up Submitted", { method: "Password" });
         const { data, error: failed } = await auth.signUp({
           email,
           password,
           options: { data: { full_name: name }, emailRedirectTo: callback(next) },
         });
-        if (failed) return mapAuthError(failed).message;
-        track("Memo Pad: Signed Up", { method: "password", needs_email_confirmation: !data.session });
+        if (failed) {
+          stopped(failed.code);
+          return mapAuthError(failed).message;
+        }
+        signedUp("Password");
         if (data.session) window.location.replace(next);
         else setSentTo(email);
       } else if (mode === "forgot") {
@@ -135,12 +147,17 @@ export function AccountScreen({ mode }: { mode: Mode }) {
 
   const google = () =>
     run(async () => {
+      const { googleFailed, leavingToGoogle } = await import("@/memo-pad/lib/analytics");
       setRememberPreference(true);
+      leavingToGoogle(mode === "signup" ? "signup" : "signin");
       const { error: failed } = await createClient().auth.signInWithOAuth({
         provider: "google",
         options: { redirectTo: callback(next), queryParams: { prompt: "select_account" } },
       });
-      if (failed) return mapAuthError(failed).message;
+      if (failed) {
+        googleFailed("not_opened");
+        return mapAuthError(failed).message;
+      }
       await leavingForGoogle();
     });
 

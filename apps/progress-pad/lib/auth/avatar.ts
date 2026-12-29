@@ -1,7 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/supabase/database";
-import { track } from "@/lib/analytics";
 
 type Client = SupabaseClient<Database>;
 
@@ -102,7 +101,6 @@ export async function uploadAvatar(supabase: Client, blob: Blob) {
     throw metaError;
   }
 
-  track("Progress Pad: Uploaded Profile Photo");
   return publicUrl;
 }
 
@@ -127,7 +125,6 @@ export async function removeAvatar(supabase: Client) {
   }
 
   await supabase.storage.from(AVATAR_BUCKET).remove([path]);
-  track("Progress Pad: Removed Profile Photo");
 }
 
 async function persistAvatarUrl(supabase: Client, userId: string, avatarUrl: string) {

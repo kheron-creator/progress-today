@@ -9,14 +9,15 @@
 // - The beat is always ready: with no beat picked, Afro sunrise starts (beatlayer `beat.first()`).
 // No voice-to-beat crossfader (Kheron 29 Dec). Kept about as tall as the lanes it replaces (Kheron: "keep the screen the usual size").
 // Mounts in #lanes, under the same switch ("lanes"), and uses the same parts of the page as lib/lanes.ts did.
+import { track } from './analytics';
 import { shown } from './flags';
 
 type Beat = {
   el: HTMLAudioElement; has: () => boolean; title: () => string; group: () => string; url: () => string;
-  playing: () => boolean; play: () => void; first: () => void; pause: () => void; vol: () => number; setVol: (v: number) => void; setIndependent: (on: boolean) => void;
+  playing: () => boolean; play: () => void; first: () => void; pause: () => void; hold: (v: boolean) => void; vol: () => number; setVol: (v: number) => void; setIndependent: (on: boolean) => void;
   muted: () => boolean; setMuted: (m: boolean) => void; skip: (d: number) => void;
 };
-type Opts = { audio: any; getCur: () => any; togglePlay: () => void; skipVoice: (d: number) => void; beat: Beat; track?: (e: string, p?: any) => void };
+type Opts = { audio: any; getCur: () => any; togglePlay: () => void; skipVoice: (d: number) => void; beat: Beat };
 
 const KEY = 'mp.decks';
 const V = '#25DD5F', B = '#E10195';
@@ -29,11 +30,11 @@ const UP = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><
 const DOWN = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const fmt = (t: number) => { t = Math.max(0, Math.floor(t || 0)); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = String(t % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`; };
 
-export function initDecks({ audio, getCur, togglePlay, skipVoice, beat, track = () => {} }: Opts) {
+export function initDecks({ audio, getCur, togglePlay, skipVoice, beat }: Opts) {
   const box = document.getElementById('lanes');
   if (!box) return { refresh: () => {} };
   const $ = (id: string) => document.getElementById(id) as any;
-  const nm = (k: string) => (k === 'v' ? 'voice' : 'beat');
+  const nm = (k: string) => (k === 'v' ? 'voice' : 'beat'), deckOf = (k: string) => (k === 'v' ? 'Voice' : 'Beat'); // deckOf: its name in Mixpanel
 
   // which tracks are switched in (saved on this device); both by default
   const st: { v: boolean; b: boolean; fold: boolean } = (() => { try { return { v: true, b: true, fold: false, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { v: true, b: true, fold: false }; } })();
@@ -65,20 +66,19 @@ export function initDecks({ audio, getCur, togglePlay, skipVoice, beat, track = 
   function start(k: 'v' | 'b') { if (k === 'v') { if (audio.paused) togglePlay(); } else if (beat.has()) { if (!beat.playing()) beat.play(); } else beat.first(); }
   function stop(k: 'v' | 'b') { if (k === 'v') { if (!audio.paused) togglePlay(); } else if (beat.playing()) beat.pause(); }
   $('dkPlay').onclick = () => {
-    if (any()) { stop('v'); stop('b'); track('Memo Pad: Lanes Pause Both'); }
-    else { if (!st.v && !st.b) { st.v = true; save(); } if (st.b) start('b'); if (st.v) start('v'); track('Memo Pad: Lanes Play Both'); }
+    if (any()) { stop('v'); stop('b'); }
+    else { if (!st.v && !st.b) { st.v = true; save(); } if (st.b) start('b'); if (st.v) start('v'); }
     soon(); setTimeout(paint, 360);
   };
   // tap a record: switch that track in or out. While playing it joins in, or stops while the other carries on.
   (['v', 'b'] as const).forEach(k => {
     $(`dk${k}Rec`).onclick = () => {
-      const playing = any(); st[k] = !st[k]; save();
-      if (playing) { if (st[k]) start(k); else stop(k); }
-      track('Memo Pad: Decks Switch', { track: nm(k), on: st[k] });
+      const playing = any(); st[k] = !st[k]; save(); track('Deck Switched', { deck: deckOf(k), on: st[k] });
+      if (playing) { if (st[k]) start(k); else stop(k); } if (k === 'b' && !bOn()) beat.hold(!st.b);
       paint(); setTimeout(paint, 360);
     };
-    $(`dk${k}Prev`).onclick = () => { k === 'v' ? skipVoice(-1) : beat.skip(-1); track('Memo Pad: Decks Skip', { track: nm(k), dir: -1 }); setTimeout(paint, 400); };
-    $(`dk${k}Next`).onclick = () => { k === 'v' ? skipVoice(1) : beat.skip(1); track('Memo Pad: Decks Skip', { track: nm(k), dir: 1 }); setTimeout(paint, 400); };
+    $(`dk${k}Prev`).onclick = () => { k === 'v' ? skipVoice(-1) : beat.skip(-1); setTimeout(paint, 400); };
+    $(`dk${k}Next`).onclick = () => { k === 'v' ? skipVoice(1) : beat.skip(1); setTimeout(paint, 400); };
   });
   // something else started a track (lock screen, a chapter tap, the space bar): that track is switched in
   audio.addEventListener('play', () => { if (on && !st.v) { st.v = true; save(); paint(); } });
@@ -90,7 +90,7 @@ export function initDecks({ audio, getCur, togglePlay, skipVoice, beat, track = 
   const volOf = (k: string) => (k === 'v' ? vVolGet() : beat.vol());
   const mutedOf = (k: string) => (k === 'v' ? !!audio.muted : beat.muted());
   const volSet = (k: string, v: number) => { v = Math.max(0, Math.min(1, v)); if (k === 'v') vVolSet(v); else beat.setVol(v); paintKnob(k); };
-  const muteToggle = (k: string) => { if (k === 'v') $('muteV')?.click(); else { beat.setMuted(!beat.muted()); track(beat.muted() ? 'Memo Pad: Beat Muted' : 'Memo Pad: Beat Unmuted'); } paintKnob(k); };
+  const muteToggle = (k: string) => { if (k === 'v') $('muteV')?.click(); else { beat.setMuted(!beat.muted()); track('Deck Muted', { deck: 'Beat', muted: beat.muted() }); } paintKnob(k); };
   function paintKnob(k: string) {
     const el = $(`dk${k}Knob`); if (!el) return; const v = volOf(k), m = mutedOf(k), pc = Math.round(v * 100);
     el.style.setProperty('--f', String(v)); el.classList.toggle('mut', m);
@@ -101,7 +101,7 @@ export function initDecks({ audio, getCur, togglePlay, skipVoice, beat, track = 
     const el = $(`dk${k}Knob`); let d: { y: number; x: number; v: number; moved: boolean } | null = null;
     el.addEventListener('pointerdown', (e: PointerEvent) => { d = { y: e.clientY, x: e.clientX, v: volOf(k), moved: false }; try { el.setPointerCapture(e.pointerId); } catch {} e.preventDefault(); });
     el.addEventListener('pointermove', (e: PointerEvent) => { if (!d) return; const n = (d.y - e.clientY) + (e.clientX - d.x); if (Math.abs(n) > 4) d.moved = true; if (d.moved) volSet(k, d.v + n / 150); });
-    const up = () => { if (!d) return; const m = d.moved; d = null; if (m) track(k === 'v' ? 'Memo Pad: Lanes Voice Volume' : 'Memo Pad: Lanes Beat Volume'); else muteToggle(k); };
+    const up = () => { if (!d) return; const m = d.moved; d = null; if (m) track('Volume Changed', { deck: deckOf(k), percent: Math.round(volOf(k) * 100) }); else muteToggle(k); };
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', () => { d = null; });
     el.addEventListener('keydown', (e: KeyboardEvent) => {
       const s = e.key === 'ArrowUp' || e.key === 'ArrowRight' ? 0.05 : e.key === 'ArrowDown' || e.key === 'ArrowLeft' ? -0.05 : 0;
@@ -125,7 +125,7 @@ export function initDecks({ audio, getCur, togglePlay, skipVoice, beat, track = 
     };
     w.addEventListener('pointerdown', (e: PointerEvent) => { if (k === 'b' && !beat.has()) return; dn = true; w.classList.add('drag'); try { w.setPointerCapture(e.pointerId); } catch {} seek(e.clientX); });
     w.addEventListener('pointermove', (e: PointerEvent) => { if (dn) seek(e.clientX); });
-    const up = () => { if (dn) { dn = false; w.classList.remove('drag'); track(k === 'v' ? 'Memo Pad: Lanes Voice Seek' : 'Memo Pad: Lanes Beat Seek'); } };
+    const up = () => { if (dn) { dn = false; w.classList.remove('drag'); } };
     w.addEventListener('pointerup', up); w.addEventListener('pointercancel', up);
     w.addEventListener('keydown', (e: KeyboardEvent) => {
       const s = e.key === 'ArrowRight' ? 5 : e.key === 'ArrowLeft' ? -5 : 0; if (!s) return; e.preventDefault(); e.stopPropagation();
@@ -141,7 +141,7 @@ export function initDecks({ audio, getCur, togglePlay, skipVoice, beat, track = 
   }
 
   // ---------- hide tracks ----------
-  $('dkFold').onclick = () => { st.fold = !st.fold; save(); paint(); track(st.fold ? 'Memo Pad: Lanes Beat Hidden' : 'Memo Pad: Lanes Beat Shown'); };
+  $('dkFold').onclick = () => { st.fold = !st.fold; save(); paint(); };
 
   function status() {
     const v = vOn(), b = bOn(), bn = beat.has() ? beat.title() : 'Afro sunrise';
@@ -176,7 +176,7 @@ export function initDecks({ audio, getCur, togglePlay, skipVoice, beat, track = 
 
   function refresh() {
     const want = shown('lanes') && !!getCur();
-    if (want !== on) { on = want; box.hidden = !on; document.body.classList.toggle('lanes', on); beat.setIndependent(on); }
+    if (want !== on) { on = want; box.hidden = !on; document.body.classList.toggle('lanes', on); beat.setIndependent(on); if (on && !st.b) beat.hold(true); } // switched out last time: it stays out
     paint();
   }
   refresh();

@@ -2,7 +2,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { triggerOptions } from "@/lib/onboarding/content";
 import type { Database } from "@/lib/supabase/database";
-import { track } from "@/lib/analytics";
 
 type Client = SupabaseClient<Database>;
 
@@ -185,7 +184,6 @@ export async function addLibraryTrigger(
     throw error;
   }
 
-  track("Progress Pad: Created Trigger", { from_template: Boolean(sourceKey) });
   return data;
 }
 
@@ -199,7 +197,6 @@ export async function softDeleteLibraryTrigger(supabase: Client, id: string) {
   if (error) {
     throw error;
   }
-  track("Progress Pad: Deleted Trigger");
 }
 
 export async function loadLibraryScenarios(supabase: Client) {
@@ -302,7 +299,6 @@ export async function addLibraryScenario(
     throw memberError;
   }
 
-  track("Progress Pad: Created Scenario", { trigger_count: input.triggerIds.length });
   return { ...scenario, triggerIds };
 }
 
@@ -316,7 +312,6 @@ export async function softDeleteLibraryScenario(supabase: Client, id: string) {
   if (error) {
     throw error;
   }
-  track("Progress Pad: Deleted Scenario");
 }
 
 export async function updateLibraryScenario(
@@ -470,7 +465,6 @@ export async function saveDateAssignments(
       await pruneDateTriggerStates(supabase, onDate, keepIds);
     }),
   );
-  track("Progress Pad: Saved Day Plan", { days_changed: dates.length, triggers_planned: Object.values(next).reduce((n, items) => n + items.length, 0) });
 }
 
 export async function removeDateAssignment(
@@ -542,7 +536,6 @@ export async function setDateTriggerStatus(
   if (error) {
     throw error;
   }
-  track(status === "achieved" ? "Progress Pad: Completed Trigger" : "Progress Pad: Unticked Trigger", { on_date: onDate });
 }
 
 export function flattenDayTriggers(
