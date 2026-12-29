@@ -78,6 +78,7 @@ The main path: `Page Viewed` (Home) → `Track Started` → `Track Progress` (25
 | `Genre Opened` | A genre is tapped | `genre` |
 | `Beat Started` | A different beat begins | `beat`, `genre`, `how`: Picked, Next, Previous, Followed on, Starting beat, Kept from last time |
 | `Beat Removed` | "No beat" is chosen | none |
+| `Track Order Changed` | Affirmations are dragged into a new order in the list, or reset | `change`: Moved, Reset |
 | `Beat Order Changed` | Beats are dragged into a new order, or reset | `genre`, `change`: Moved, Reset |
 | `Beat Ending Changed` | "When a beat ends" is changed | `then`: Repeat beat, Play on, Shuffle |
 | `Deck Switched` | A record is tapped in or out | `deck`: Voice, Beat; `on` |

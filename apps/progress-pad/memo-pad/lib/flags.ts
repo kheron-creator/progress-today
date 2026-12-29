@@ -28,6 +28,7 @@ export const FLAGS: FlagDef[] = [
   { key: 'theme_tabs', name: 'Theme tabs (Confidence, Tasks, Mornings, Mindset, Gratitude)', where: 'Left side', launch: 'off' },
   { key: 'recent_added', name: '"Recently added" filter', where: 'Left side', launch: 'off', staging: 'off' },
   { key: 'list_player', name: 'Small player inside the affirmations list (off: simple rows, a tap plays in the centre)', where: 'Left side', launch: 'off', staging: 'off' },
+  { key: 'track_drag', name: 'Drag the affirmations into your own order (⠿ in the list)', where: 'Left side', launch: 'on' },
   { key: 'listen_ring', name: 'Listening ring (minutes today)', where: 'Left side', launch: 'on' },
   { key: 'sweep_pop', name: '"Pop out your Mind Sweep" icon', where: 'Header', launch: 'off' },
   { key: 'pp_icon', name: 'The logo opens the Pad', where: 'Header', launch: 'off' },

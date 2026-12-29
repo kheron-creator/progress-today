@@ -18,7 +18,7 @@ import { displayStarts } from './sync';
 import { LOFI_DRAW } from './lofi';
 import { pushDays, otherDays } from './listentime';
 import { loadBeatOrder } from './beatorder';
-import { loadPrefs } from './beatprefs';
+import { loadPrefs, trackOrder, setTrackOrder } from './beatprefs';
 import { initAccount } from './account';
 import { posOf, setPos, loadPositions, flushPositions, adoptLocal } from './positions';
 import { initTrial, trialOn, trialOver, fadeAndPause, carryGuestData, TRIAL_MINUTES_DEFAULT } from './trial';
@@ -181,7 +181,7 @@ async function start(u) {
   tracks = cached.map(t => ({ ...t, peaks: t.peaks ? Float32Array.from(t.peaks) : null })).sort((a, b) => b.added - a.added);
   loadPlaylists(); loadStats(); loadPP(); offline = new Set(await audioKeys());
   renderCats(); renderLib(); if (!openDeep()) { const f = trialResumeTrack() || firstListed(); if (f) select(f); else showEmpty(); }
-  Promise.all([loadBeatOrder(u.guest ? null : u.id), loadPrefs(u.guest ? null : u.id)]).then(() => { try { BL?.remake(); } catch {} });
+  Promise.all([loadBeatOrder(u.guest ? null : u.id), loadPrefs(u.guest ? null : u.id)]).then(() => { try { BL?.remake(); renderLib(); } catch {} });
   requestAnimationFrame(loop);
   await refresh();
   syncListens(); syncTime(true);
@@ -593,13 +593,44 @@ function peekBox(t) {
   bar.addEventListener('pointerup', () => dragging = false);
   return x;
 }
+// your own order (dragged with ⠿) first; without one, the order it had. Tracks added since then sit on top.
+function byMine(base) {
+  const at = new Map(shown('track_drag') ? trackOrder().map((id, i) => [id, i] as [string, number]) : []);
+  return at.size ? (a, b) => (at.get(a.id) ?? -1) - (at.get(b.id) ?? -1) || base(a, b) : base;
+}
+// ---------- drag ⠿ to put the affirmations in your own order, the same way as the beats (mouse, touch, pen; arrow keys too). Kept on your account. ----------
+let trackDrag: { row: any; id: number } | null = null;
+{
+  const L = $('lib'), rows = () => [...L.querySelectorAll('.item.vm')] as any[];
+  const saveOrder = () => { const now = rows().filter(x => x._t).map(x => x._t.id); setTrackOrder([...now, ...trackOrder().filter(id => !now.includes(id))]); track('Track Order Changed', { change: 'Moved' }); };
+  const swap = (row, to, after) => { if (to?._t && to.parentElement === row.parentElement && isOwn(to._t) === isOwn(row._t)) to.insertAdjacentElement(after ? 'afterend' : 'beforebegin', row); };
+  L.addEventListener('pointerdown', e => {
+    const h = (e.target as El).closest('.bdrag') as El; if (!h) return; e.preventDefault(); e.stopPropagation();
+    const row = h.closest('.item'); row.classList.add('dragging'); L.classList.add('sorting'); trackDrag = { row, id: e.pointerId }; try { h.setPointerCapture(e.pointerId); } catch {}
+  }, true);
+  addEventListener('pointermove', e => {
+    if (!trackDrag || e.pointerId !== trackDrag.id) return;
+    const b = L.getBoundingClientRect(); if (e.clientY < b.top + 40) L.scrollTop -= 10; else if (e.clientY > b.bottom - 40) L.scrollTop += 10;
+    const over = (document.elementFromPoint(e.clientX, e.clientY) as El)?.closest?.('#lib .item.vm') as any; if (!over || over === trackDrag.row) return;
+    const r = over.getBoundingClientRect(); swap(trackDrag.row, over, e.clientY > r.top + r.height / 2);
+  });
+  const end = () => { if (!trackDrag) return; trackDrag.row.classList.remove('dragging'); L.classList.remove('sorting'); saveOrder(); trackDrag = null; renderLib(); };
+  addEventListener('pointerup', end); addEventListener('pointercancel', end);
+  L.addEventListener('click', e => { const t = e.target as El; if (t.closest('.bdrag')) { e.stopPropagation(); e.preventDefault(); }
+    else if (t.closest('[data-trackreset]')) { e.stopPropagation(); setTrackOrder([]); track('Track Order Changed', { change: 'Reset' }); renderLib(); } }, true);
+  L.addEventListener('keydown', e => {
+    const h = (e.target as El).closest('.bdrag'); if (!h || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return; e.preventDefault(); e.stopPropagation();
+    const row = h.closest('.item') as any, R = rows(), i = R.indexOf(row), id = row._t.id; swap(row, R[i + (e.key === 'ArrowUp' ? -1 : 1)], e.key === 'ArrowDown'); saveOrder(); renderLib();
+    (rows().find(x => x._t?.id === id)?.querySelector('.bdrag') as El)?.focus();
+  }, true);
+}
 function renderLib() {
-  if (libEditing || document.querySelector('#lib .vmenu')) return;
+  if (libEditing || trackDrag || document.querySelector('#lib .vmenu')) return;
   const L = $('lib'); L.innerHTML = '';
   const q = norm(($('libq').value as any).trim());
   const ok = t => catFilter !== PLS && (!catFilter || catFilter === NEWEST || (catFilter === LOVED ? isLoved(t) : t.category === catFilter)) && (!q || norm(t.title).includes(q) || textOf(t).includes(q));
   const R = recentSnap || (recentSnap = { ...recentMap() }), byRecent = catFilter === NEWEST ? (a, b) => (b.added || 0) - (a.added || 0) : (a, b) => (R[b.id] || 0) - (R[a.id] || 0); // Recently added: newest first
-  const order = launchOnly() && catFilter !== NEWEST ? launchOrder : byRecent;
+  const base = launchOnly() && catFilter !== NEWEST ? launchOrder : byRecent, order = catFilter === NEWEST ? base : byMine(base), canDrag = shown('track_drag') && !q && !catFilter && !selecting;
   const mine = tracks.filter(t => isOwn(t) && ok(t)).sort(order), shared = tracks.filter(t => !isOwn(t) && ok(t)).sort(order);
   const when = ms => { const d = new Date(ms), now = new Date(), day = 864e5, d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     if (ms >= d0) return `${pad(d.getHours())}:${pad(d.getMinutes())}`; if (ms >= d0 - day) return 'Yesterday';
@@ -608,11 +639,16 @@ function renderLib() {
   const simpleRows = !shown('list_player'); // title, pillar, heart and length; the player is the one in the centre
   const section = (title, list) => {
     if (!list.length) return; if (title) { const h = document.createElement('h4'); h.textContent = title; L.appendChild(h); }
+    if (canDrag && list.length > 1) { // the same line as above the beats
+      const h = (title && L.lastElementChild) || L.appendChild(document.createElement('h4'));
+      h.insertAdjacentHTML('beforeend', `<small class="ordhint">Drag ⠿ to set your order${trackOrder().length ? ' · <button type="button" class="lnkbtn" data-trackreset>Reset order</button>' : ''}</small>`);
+    }
     list.forEach(t => {
       const d: any = document.createElement('div'); d._t = t; d.className = 'item vm' + (t === cur ? ' on' : '') + (t === cur && !audio.paused ? ' playing' : '') + (selecting ? ' selmode' : '') + (sel.has(t.id) ? ' sel' : '');
       const tags = [t.category ? `<span class="cat">${esc(t.category)}</span>` : '', isOwn(t) && t.is_public ? '<span class="sh">public</span>' : '', offline.has(t.id) ? '<span class="sh">offline</span>' : '', txing === t ? '<span class="sh">transcribing…</span>' : txQueue.includes(t) ? '<span class="sh">waiting</span>' : ''].join('');
       const sub = launchSub(t.id), meta = simpleRows ? `<span>${esc(sub || (t.chapters.length > 1 ? `${t.chapters.length} chapters` : 'Affirmations'))}</span>` : sub ? `<span>${esc(sub)}</span>${playsOf(t) ? `<span class="plays" title="Times played">▶ ${playsOf(t)}</span>` : ''}` : LAUNCH ? `<span>${t.chapters.length > 1 ? `${t.chapters.length} chapters` : 'Affirmations'}</span>${playsOf(t) ? `<span class="plays" title="Times played">▶ ${playsOf(t)}</span>` : ''}` : `<span>${when(t.added)}</span>${playsOf(t) ? `<span class="plays" title="Times played">▶ ${playsOf(t)}</span>` : ''}${t.words.length ? txIcon : ''}${tags}`;
       d.innerHTML = `${selecting ? `<span class="selbox" aria-hidden="true">${sel.has(t.id) ? '✓' : ''}</span>` : ''}<div class="vmain"><div class="nm">${esc(t.title)}</div><div class="mt">${meta}</div></div><button type="button" class="vlove${isLoved(t) ? ' on' : ''}" aria-label="${isLoved(t) ? 'Remove from Loved' : 'Love this memo'}" title="${isLoved(t) ? 'Remove from Loved' : 'Love this memo'}">${isLoved(t) ? IC.heartOn : IC.heart}</button><div class="vdur">${short(t.duration)}</div>`;
+      if (canDrag && list.length > 1) d.insertAdjacentHTML('beforeend', `<span class="bdrag" role="button" tabindex="0" aria-label="Move ${esc(t.title)}: arrow keys up or down">⠿</span>`);
       (d.querySelector('.vlove') as El).onclick = e => { e.stopPropagation(); toggleLove(t); };
       // with a mouse: hover over another memo to drop it down (nothing stops playing)
       if (canHover && !selecting && !LAUNCH && !simpleRows) {
@@ -774,11 +810,18 @@ $('ttl').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDe
 $('ttl').addEventListener('blur', () => { if (!cur || !isOwn(cur)) return; const v = $('ttl').textContent.trim(); if (!v) { $('ttl').textContent = cur.title; return; } if (v !== cur.title) { cur.title = v; save(); renderLib(); } });
 // share: a link that opens this memo, a chapter, or the current moment
 const linkFor = (t, sec) => `${location.origin}${HOME}${t.is_public ? '/listen?id' : '?m'}=${t.id}${sec > 0 ? '&t=' + (Math.round(sec * 10) / 10) : ''}`;
+type ShareAt = 'Track' | 'Chapter' | 'Moment';
+let shFrom: { at: ShareAt; sec: number; title: string }[] = [];
 $('shareBtn').onclick = () => {
-  if (!cur) return; const k = chapterAt(audio.currentTime), c = cur.chapters[k];
+  if (!cur) return; const now = audio.currentTime, k = chapterAt(now), c = cur.chapters[k];
+  $('shTitle').textContent = cur.title; $('shSub').textContent = launchSub(cur.id) || short(cur.duration);
   $('pubRow').hidden = !isOwn(cur); $('pubTog').checked = !!cur.is_public; shareLeadText();
-  $('shChap').hidden = !(c && cur.chapters.length > 1); if (c) $('shChap').textContent = `This chapter: ${c.title}`;
-  $('shHere').textContent = `From right now (${short(audio.currentTime)})`;
+  shFrom = [{ at: 'Track', sec: 0, title: cur.title }];
+  const rows = [['From the start', 'The whole track']];
+  if (c && cur.chapters.length > 1) { shFrom.push({ at: 'Chapter', sec: c.t, title: `${cur.title} · ${c.title}` }); rows.push(['This chapter', c.title]); }
+  if (now > 3) { shFrom.push({ at: 'Moment', sec: now, title: cur.title }); rows.push(['This moment', `From ${short(now)}, where you are now`]); }
+  $('shList').innerHTML = rows.map(([a, b], i) => `<label class="shrow"><input type="radio" name="shAt" value="${i}"${i ? '' : ' checked'}><span><b>${a}</b><small>${esc(b)}</small></span></label>`).join('');
+  $('shSend').hidden = !navigator.share; $('shCopy').classList.toggle('go', !navigator.share);
   $('shDlg').classList.add('open');
 };
 function shareLeadText() {
@@ -791,13 +834,18 @@ $('pubTog').onchange = async () => {
   t.is_public = on; cachePut(t); shareLeadText(); renderLib(); toast(on ? 'Public link on. Anyone with the link can listen.' : 'Public link off. Old public links stop working.');
 };
 async function shareLink(url, title) {
-  $('shDlg').classList.remove('open');
   if (navigator.share) { try { await navigator.share({ title, text: `${title} on MemoPad`, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   try { await navigator.clipboard.writeText(url); toast('Link copied. Paste it anywhere to share.'); } catch { prompt('Copy this link:', url); }
 }
-$('shMemo').onclick = () => { track('Track Shared', { ...trackInfo(cur), what: 'Track' }); shareLink(linkFor(cur, 0), cur.title); };
-$('shChap').onclick = () => { track('Track Shared', { ...trackInfo(cur), what: 'Chapter' }); const c = cur.chapters[chapterAt(audio.currentTime)]; shareLink(linkFor(cur, c.t), `${cur.title} · ${c.title}`); };
-$('shHere').onclick = () => { track('Track Shared', { ...trackInfo(cur), what: 'Moment' }); shareLink(linkFor(cur, audio.currentTime), cur.title); };
+async function sendShare(send: boolean) {
+  const f = shFrom[+($('shDlg').querySelector('[name=shAt]:checked') as El).value], url = linkFor(cur, f.sec);
+  track('Track Shared', { ...trackInfo(cur), what: f.at });
+  if (send) { try { await navigator.share({ title: f.title, text: `${f.title} on MemoPad`, url }); $('shDlg').classList.remove('open'); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  $('shDlg').classList.remove('open');
+  try { await navigator.clipboard.writeText(url); toast('Link copied. Paste it anywhere to share.'); } catch { prompt('Copy this link:', url); }
+}
+$('shSend').onclick = () => sendShare(true);
+$('shCopy').onclick = () => sendShare(false);
 $('shClose').onclick = () => $('shDlg').classList.remove('open');
 $('shDlg').addEventListener('click', e => { if ((e.target as El).id === 'shDlg') $('shDlg').classList.remove('open'); });
 // opening a shared link: remember it through sign in, then jump there
@@ -921,7 +969,7 @@ function nextAff() { const [, e] = sentenceAt(Math.max(0, activeWord(audio.curre
 let skipMem = { at: 0, dir: 0, t: 0, n: 0 };
 async function skipMemo(dir) {
   if (pl) { if (dir > 0) nextInPlaylist(); else { pl.i = Math.max(0, pl.i - 1); playItem(); } return; }
-  const list = [...tracks.filter(t => isOwn(t)), ...tracks.filter(t => !isOwn(t))]; if (!list.length) return;
+  const by = byMine(() => 0), list = [...tracks.filter(t => isOwn(t)).sort(by), ...tracks.filter(t => !isOwn(t)).sort(by)]; if (!list.length) return;
   const i = list.indexOf(cur), t = list[(i + dir + list.length) % list.length]; if (!t || t === cur) return;
   await select(t); audio.play().catch(() => {}); toast((dir > 0 ? 'Next memo: ' : 'Previous memo: ') + t.title, false, 1800);
 }
@@ -1923,7 +1971,7 @@ function plItems(p) {
 }
 // ---------- a new playlist, all in one view: its name, what goes in it, Add playlist ----------
 function openMakePl() {
-  const L = $('pmList'), T = tracks.filter(t => listed(t) && t.category !== BEAT_CAT); if (launchOnly()) T.sort(launchOrder);
+  const L = $('pmList'), T = tracks.filter(t => listed(t) && t.category !== BEAT_CAT); T.sort(byMine(launchOnly() ? launchOrder : () => 0));
   $('pmName').value = ''; L.innerHTML = T.length ? '' : '<div class="none">No affirmations yet.</div>'; L.scrollTop = 0;
   T.forEach(t => { const r = document.createElement('label'); r.className = 'pmrow'; r.innerHTML = `<input type="checkbox" value="${t.id}"><span class="pmt"><b>${esc(t.title)}</b><small>${esc(launchSub(t.id) || '')}</small></span><span class="pmd">${short(t.duration)}</span>`; L.appendChild(r); });
   pmCount(); $('plMake').classList.add('open'); setTimeout(() => $('pmName').focus(), 50);
@@ -2031,7 +2079,7 @@ let picking = false;
 $('pePick').onclick = () => {
   const p = editPl, L = $('peList'); keepName(); if (picking) { openEditPl(p); return; }
   pePickMode(true);
-  const have = new Set(p.items.map(it => it.m)), mine = tracks.filter(t => listed(t) && t.category !== BEAT_CAT); if (launchOnly()) mine.sort(launchOrder);
+  const have = new Set(p.items.map(it => it.m)), mine = tracks.filter(t => listed(t) && t.category !== BEAT_CAT); mine.sort(byMine(launchOnly() ? launchOrder : () => 0));
   L.innerHTML = mine.length ? '' : '<div class="none">No affirmations yet.</div>'; L.scrollTop = 0;
   mine.forEach(t => { const r = document.createElement('label'); r.className = 'pmrow'; r.innerHTML = `<input type="checkbox" value="${t.id}"><span class="pmt"><b>${esc(t.title)}</b><small>${esc(launchSub(t.id) || '')}</small></span><span class="pmd">${have.has(t.id) ? 'Already in it' : short(t.duration)}</span>`; L.appendChild(r); });
 };

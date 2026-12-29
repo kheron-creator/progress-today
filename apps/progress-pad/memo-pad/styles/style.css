@@ -2716,9 +2716,9 @@ html.ffno-cap_looks .caphint{bottom:14px} /* the caption options are hidden, so 
 /* tick rows in the playlist boxes: plain rows, not the dashed "choose a file" box */
 .cv .perow.pick{border:0;padding:10px 12px;margin:0;text-align:left;border-radius:12px;flex:none}
 /* the New playlist and Edit playlist windows: heading, name, then one plain list. Only the list scrolls */
-:is(#plMake,#plEdit) .box{display:flex;flex-direction:column;width:min(460px,100%);padding:24px 0 0;max-height:min(720px,90dvh);overflow:hidden}
-:is(#plMake,#plEdit) h3{margin:0;padding:0 64px 0 24px;font:800 22px/1.25 var(--head);text-align:left;color:#fff}
-:is(#plMake,#plEdit) .pmlab{display:flex;justify-content:space-between;align-items:baseline;margin:20px 24px 8px;font-size:14px;font-weight:700;color:#b4b4bb}
+:is(#plMake,#plEdit,#shDlg) .box{display:flex;flex-direction:column;width:min(460px,100%);padding:24px 0 0;max-height:min(720px,90dvh);overflow:hidden}
+:is(#plMake,#plEdit,#shDlg) h3{margin:0;padding:0 64px 0 24px;font:800 22px/1.25 var(--head);text-align:left;color:#fff}
+:is(#plMake,#plEdit,#shDlg) .pmlab{display:flex;justify-content:space-between;align-items:baseline;margin:20px 24px 8px;font-size:14px;font-weight:700;color:#b4b4bb}
 #pmCount{color:var(--green)}
 #pmName,#peName{box-sizing:border-box;width:auto;margin:0 24px;height:48px;flex:none;padding:0 14px;border:1px solid #3a3a42;border-radius:12px;background:#101013;color:#fff;font-size:16px;font-weight:600}
 #pmName::placeholder,#peName::placeholder{color:#85858d;font-weight:500}
@@ -2757,7 +2757,7 @@ html.ffno-cap_looks .caphint{bottom:14px} /* the caption options are hidden, so 
 .pmt small:empty{display:none}
 .pmd{font-size:13px;color:#9a9aa2;font-variant-numeric:tabular-nums}
 @media (hover:hover){.pmrow:hover{background:#1f1f24}}
-:is(#plMake,#plEdit) .acts{flex:none;margin:0;padding:16px 24px 20px;border-top:1px solid #2a2a30}
+:is(#plMake,#plEdit,#shDlg) .acts{flex:none;margin:0;padding:16px 24px 20px;border-top:1px solid #2a2a30}
 /* ---------- D1 Twin decks (Kheron 29 Dec 2026, lib/decks.ts, in #lanes under switch "lanes"): one play button, two records, volume knobs ---------- */
 #lanes.decks{gap:2px;padding:0 22px 4px;flex:none}
 #lanes.decks>*{flex:none}
@@ -2849,3 +2849,33 @@ html.ffno-cap_looks .caphint{bottom:14px} /* the caption options are hidden, so 
 /* welcome tips: a headline and one line */
 .tiphint.tour b{display:block;margin:0 0 4px;font:800 17px/1.25 var(--head);color:#111}
 #beatDlg [id$="Tap"] button.on{background:var(--mag);color:#fff}
+/* share: the same window as New playlist */
+#shareBtn{background:linear-gradient(135deg,var(--mag),var(--orange))}
+.shcard{display:flex;align-items:center;gap:14px;margin:18px 24px 0;padding:14px;border-radius:16px;background:linear-gradient(120deg,#e1019538,#eb710038)}
+.shcard i{flex:none;width:46px;height:46px;border-radius:12px;display:grid;place-items:center;font-size:22px;font-style:normal;color:#fff;background:linear-gradient(135deg,var(--mag),var(--orange))}
+.shcard span{min-width:0}
+.shcard b{display:block;color:#fff;font:700 16.5px/1.3 var(--head);text-wrap:balance}
+.shcard small{font-size:14px;font-weight:600;color:#e2d5da}
+#shList{border-top:1px solid #2a2a30}
+.shrow{display:flex;align-items:center;gap:14px;padding:12px 24px;cursor:pointer}
+.shrow+.shrow{border-top:1px solid #242429}
+.shrow input{appearance:none;-webkit-appearance:none;flex:none;width:22px;height:22px;margin:0;border:2px solid #62626b;border-radius:50%;cursor:pointer}
+.shrow input:checked{border:7px solid #f0506e;background:#fff}
+.shrow input:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.shrow span,.shpub span{min-width:0}
+.shrow b,.shpub b{display:block;font:700 16px/1.3 var(--body);color:#fff}
+.shrow small,.shpub small{display:block;font-size:14px;font-weight:500;color:#b4b4bb;overflow:hidden;text-overflow:ellipsis}
+@media (hover:hover){.shrow:hover{background:#1f1f24}}
+.shpub{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 24px;border-top:1px solid #2a2a30;cursor:pointer}
+.shpub input{flex:none;width:22px;height:22px;accent-color:#f0506e}
+.shlead{margin:0;padding:12px 24px 0;border-top:1px solid #2a2a30;font-size:14px;line-height:1.4;color:#b4b4bb}
+#shDlg .acts{border-top:0}
+#shCopy:not(.go){background:#fff;color:#111}
+/* drag ⠿ on each affirmation: the same handle, outline and hint as the beats, in the voice's green */
+.item.vm:has(>.bdrag){padding-right:38px}
+.item.vm>.bdrag{position:absolute;right:2px;top:50%;transform:translateY(-50%);margin:0;width:30px;min-height:40px}
+.item.vm:has(.vexp,.vpk)>.bdrag{top:28px}
+.item.vm:has(>.bdrag) .vmore,.item.vm.hasmore:has(>.bdrag) .vmore{right:36px}
+#lib.sorting{cursor:grabbing}
+.item.vm.dragging{opacity:.85;background:#1b1b20;border-radius:12px;outline:2px dashed #25DD5F;outline-offset:-2px;box-shadow:0 8px 26px #0008;z-index:2}
+#lib .ordhint .lnkbtn{color:#25DD5F;padding:0}
