@@ -3765,6 +3765,14 @@ async function sprTick(x, st, offerUndo) {
   if (await sprSave(x)) track(st.done ? 'Memo Pad: Completed Sprint Step' : 'Memo Pad: Reopened Sprint Step');
   if (st.done && offerUndo) { const t = d.tasks || [], k = spNext(t); if (k >= 0) { spr.rise = x.id + ':' + k; padRender(); setTimeout(() => { if (spr.rise === x.id + ':' + k) spr.rise = ''; }, 1600); } }
   if (offerUndo && st.done) impCheck(st.text, 'sp:' + x.id + ':' + (d.tasks || []).indexOf(st));
+  if (offerUndo && st.done && st.doneId) {
+    const nx = (d.tasks || [])[spNext(d.tasks || [])], eid = st.doneId;
+    whenToast(nx ? `Done ✓ · Next: ${nx.text}${nx.mins ? ` · ${nx.mins} min` : ''}` : `Done ✓ ${st.text}`, {
+      move: async day => { await doneMove(eid, day); st.doneAt = day; await sprSave(x); },
+      notDone: async () => { await doneDrop(eid); delete st.doneId; delete st.logged; await sprSave(x); },
+      undo: () => sprTick(x, st, false) });
+    return;
+  }
   if (offerUndo) { const was = st.done, nx = (d.tasks || [])[spNext(d.tasks || [])]; undoToast(was ? (nx ? `Done ✓ · Next: ${nx.text}${nx.mins ? ` · ${nx.mins} min` : ''}` : `Done ✓ ${st.text}`) : `Unticked: ${st.text}`, () => sprTick(x, st, false).then(() => toast(was ? 'Unticked ✓' : 'Ticked again ✓', false, 1500))); }
 }
 async function sprCreate(name, more?) {
@@ -4319,7 +4327,53 @@ async function padTick(k, id, offerUndo) {
   }
   padRender();
   if (offerUndo && now) impCheck(name, k + ':' + id);
+  const eid = k === 'trig' ? padDone['t:' + id] : padDone[id];
+  if (offerUndo && now && eid && day === dayOf()) {
+    const undo = () => padTick(k, id, false);
+    if (k === 'trig') whenToast(`Done ✓ ${name}`, { move: d => trigMoveDay(id, d), notDone: undo });
+    else whenToast(`Done ✓ ${name}`, { move: d => doneMove(padDone[id], d), notDone: async () => { await doneDrop(padDone[id]); delete padDone[id]; }, undo });
+    return;
+  }
   if (offerUndo) undoToast(now ? `Done ✓ ${name}` : `Unticked: ${name}`, () => padTick(k, id, false).then(() => toast(now ? 'Unticked ✓' : 'Ticked again ✓', false, 1500)).catch(err => toast('Could not undo: ' + (err.message || err), true)));
+}
+// ---------- when was it done? (Kheron 2026-12-29) ----------
+// Clearing old to-dos was filling today's Done list with things done days ago. The Done toast now asks,
+// subtly: Today (or no pick) keeps it on today, Yesterday / Earlier move the win to that day,
+// Not done clears the item without a win (for a trigger, Not done unticks it).
+async function doneMove(eid, day) {
+  if (!eid) return;
+  const q = await supabase.from('writing_entries').update({ on_date: day }).eq('id', eid).eq('user_id', user.id); if (q.error) throw q.error;
+  if (padData && padData.day !== day) padData.done = padData.done.filter(d => d.id !== eid);
+}
+async function doneDrop(eid) {
+  if (!eid) return;
+  const q = await supabase.from('writing_entries').delete().eq('id', eid).eq('user_id', user.id); if (q.error) throw q.error;
+  if (padData) padData.done = padData.done.filter(d => d.id !== eid);
+}
+async function trigMoveDay(id, day) {
+  const t = padData.trig.find(x => x.id === id), u = user.id, at = new Date().toISOString(); if (!t) return;
+  const a = await supabase.from('date_trigger_states').upsert({ user_id: u, on_date: day, trigger_id: id, status: 'achieved', times_done: Math.max(1, t.times || 1), updated_at: at }, { onConflict: 'user_id,on_date,trigger_id' }); if (a.error) throw a.error;
+  const b = await supabase.from('date_trigger_states').upsert({ user_id: u, on_date: padData.day, trigger_id: id, status: 'todo', times_done: 1, updated_at: at }, { onConflict: 'user_id,on_date,trigger_id' }); if (b.error) throw b.error;
+  t.done = false; t.times = 0;
+  const dk = 't:' + id; await doneMove(padDone[dk], day); delete padDone[dk];
+}
+function whenToast(msg, o) {
+  const el = $('toast'), today = dayOf(), yday = dayShift(today, -1);
+  const hide = () => { el.className = 'toast'; el.onclick = null; clearTimeout(toastT); };
+  el.innerHTML = `<span class="twt">${esc(msg.length > 60 ? msg.slice(0, 58) + '…' : msg)}</span><span class="twhen"><button type="button" data-w="today" class="on">Today</button><button type="button" data-w="yday">Yesterday</button><button type="button" data-w="earlier">Earlier</button><button type="button" data-w="not">Not done</button>${o.undo ? '<button type="button" data-w="undo" aria-label="Undo" title="Undo">↶</button>' : ''}</span><input type="date" class="twdate" hidden max="${yday}">`;
+  el.className = 'toast show twbox'; clearTimeout(toastT); toastT = setTimeout(hide, 6500);
+  const di = el.querySelector('.twdate') as HTMLInputElement;
+  const run = async (f, ok) => { hide(); try { await f(); padRender(); if (ok) toast(ok, false, 1800); } catch (err) { toast('Could not change it: ' + (err.message || err), true); padRender(); } };
+  el.onclick = e => {
+    const b = (e.target as HTMLElement).closest('[data-w]') as HTMLElement; if (!b) return; const w = b.dataset.w;
+    if (w === 'today') return hide();
+    if (w === 'yday') return run(() => o.move(yday), 'Moved to yesterday’s Done list ✓');
+    if (w === 'not') return run(o.notDone, 'Cleared. Not on your Done list ✓');
+    if (w === 'undo') return run(o.undo, 'Unticked ✓');
+    if (w === 'earlier') { clearTimeout(toastT); el.querySelectorAll('.twhen button').forEach(x => x.classList.toggle('on', x === b)); di.hidden = false; if (!di.value) di.value = dayShift(today, -2); try { (di as any).showPicker?.(); } catch { di.focus(); } }
+  };
+  di.onchange = () => { if (di.value && di.value < today) run(() => o.move(di.value), `Moved to ${padDay(di.value)} ✓`); };
+  di.onblur = () => { clearTimeout(toastT); toastT = setTimeout(hide, 8000); };
 }
 // several taps on a trigger: not done yet → done ×n; already done → n-1 more times (a single tap still unticks)
 let padTaps = null;
