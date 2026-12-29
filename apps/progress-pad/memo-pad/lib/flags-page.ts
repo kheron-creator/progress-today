@@ -1,13 +1,38 @@
-// The switches page (/memo-pad/flags): Kheron turns each MemoPad feature on, off or "locked" (a blurred preview
-// with a lock) for everyone on this site. Changes reach people on their next page refresh.
+// The switches page (/memo-pad/flags): Kheron picks where each MemoPad feature is on: staging, production, both or nowhere,
+// or "locks" it on this site (a blurred preview with a lock). Changes reach people on their next page refresh.
+//
+// Each site only lets its own signed-in admins save its switches. So this page saves this site's half straight away, and
+// opens the other site's Switches page for its half (?apply=<feature>:<state>), where the admin presses one button to confirm.
+// Nothing is ever changed by the address alone.
 import { MEMO_PAD_LOGIN_URL } from '@progress-today/auth';
 import { supabase } from './cloud';
 import { HOME } from './base';
-import { FLAGS, LIVE, LAUNCH, flag, defaultOf, override, loadFlags, isAdmin, saveFlag, resetFlag, setting, launchTracks, LAUNCH_TRACKS_DEFAULT, setAsUser, type FlagState } from './flags';
+import { HERE, THERE, SITES, STARTS, readSwitches, type Site } from './sites';
+import { FLAGS, override, loadFlags, isAdmin, saveFlag, resetFlag, setting, launchTracks, LAUNCH_TRACKS_DEFAULT, setAsUser, type FlagDef, type FlagState } from './flags';
 
 const app = document.getElementById('ffApp');
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const STATES: [FlagState, string][] = [['on', 'On'], ['off', 'Off'], ['locked', 'Locked']];
+type Where = 'off' | Site | 'both';
+const WHERE: [Where, string][] = [['staging', 'Staging'], ['production', 'Production'], ['both', 'Both'], ['off', 'Off']];
+let there: Record<string, string> | null = null; // the other site's switches (null: couldn't be read)
+const original = (site: Site, f: FlagDef): FlagState => STARTS[site][f.key] || (site === 'production' ? f.launch : f.staging || 'on');
+const stateOn = (site: Site, f: FlagDef) => ((site === HERE ? override(f.key) : there?.[f.key]) || original(site, f)) as FlagState;
+const whereOf = (f: FlagDef): Where => { const s = stateOn('staging', f) === 'on', p = stateOn('production', f) === 'on'; return s && p ? 'both' : s ? 'staging' : p ? 'production' : 'off'; };
+const wanted = (w: Where, site: Site) => w === 'both' || w === site;
+
+// ---------- sent here by the other site's Switches page ----------
+const ask = (() => {
+  const [key, state] = (new URLSearchParams(location.search).get('apply') || '').split(':'); if (!key) return null;
+  return { f: FLAGS.find(x => x.key === key), state: (state === 'on' ? 'on' : 'off') as FlagState, done: '' };
+})();
+function askBox() {
+  if (!ask) return '';
+  const site = `<b>${SITES[HERE].name}</b>`;
+  if (ask.done) return `<section class="ffask"><p>${ask.done}</p></section>`;
+  if (!ask.f) return `<section class="ffask"><p>${site} doesn't have this feature yet. It arrives there with the next release, and then you can turn it on.</p></section>`;
+  if (stateOn(HERE, ask.f) === ask.state) return `<section class="ffask"><p>"${esc(ask.f.name)}" is already ${ask.state} on ${site}. You can close this tab.</p></section>`;
+  return `<section class="ffask"><p>Turn <b>${ask.state}</b> on ${site}: "${esc(ask.f.name)}"?</p><button type="button" class="ffsave" id="ffApply">Turn ${ask.state} on ${SITES[HERE].name}</button></section>`;
+}
 let busy = '';
 let titles: Record<string, string> = {};
 
@@ -22,22 +47,27 @@ async function start() {
   if (!isAdmin()) return say('Page not found. <a href="' + HOME + '">Back to MemoPad</a>');
   const { data } = await supabase.from('memopad_memos').select('id,title').in('id', [...new Set([...launchTracks(), ...LAUNCH_TRACKS_DEFAULT])]);
   (data || []).forEach(r => { titles[r.id] = r.title; });
+  there = await readSwitches(THERE);
   render();
 }
+// back from confirming on the other site: show what it says now
+addEventListener('focus', async () => { if (!isAdmin()) return; there = await readSwitches(THERE); render(); });
 
 function render() {
-  const where = LIVE ? 'the live site' : LAUNCH ? 'this preview, in launch mode' : 'staging';
   const groups = [...new Set(FLAGS.map(f => f.where))];
   const asUser = localStorage.getItem('mp.asUser') === '1';
   const speeds = setting<Record<string, number>>('track_speeds', {}) || {};
   app.innerHTML = `
     <header class="ffhd"><a href="${HOME}" class="ffback">‹ MemoPad</a><h1>Switches</h1>
-      <p>Only you can see this page. Each switch applies to everyone on <b>${where}</b> from their next refresh. <b>Locked</b> shows a blurred preview with a lock instead of hiding it.</p>
+      <p>Only admins can see this page. Pick where each feature is on. People see a change on their next refresh.</p>
+      <p>You are on <b>${SITES[HERE].name}</b>. A change to ${SITES[THERE].name} opens its own Switches page, where you press one button to confirm.${there ? '' : ` <span class="ffbad">${SITES[THERE].name}'s switches couldn't be read just now, so its original settings are shown.</span>`}</p>
       <label class="ffas"><input type="checkbox" id="ffAs" ${asUser ? 'checked' : ''}> See MemoPad as a user (hides your Share switch and this link)</label></header>
+    ${askBox()}
     ${groups.map(g => `<section><h2>${esc(g)}</h2>${FLAGS.filter(f => f.where === g).map(f => {
-      const s = flag(f.key), o = override(f.key);
-      return `<div class="ffrow${busy === f.key ? ' busy' : ''}"><div class="ffname"><b>${esc(f.name)}</b><small>${o ? `Changed by you · default ${defaultOf(f)} <button type="button" class="fflnk" data-reset="${f.key}">use default</button>` : `Default for this site`}</small></div>
-        <div class="ffseg" role="group" aria-label="${esc(f.name)}">${STATES.map(([v, l]) => `<button type="button" data-k="${f.key}" data-v="${v}" class="${s === v ? 'on ' + v : ''}" aria-pressed="${s === v}">${l}</button>`).join('')}</div></div>`;
+      const w = whereOf(f), locked = (['staging', 'production'] as Site[]).filter(x => stateOn(x, f) === 'locked'), lockedHere = stateOn(HERE, f) === 'locked';
+      const notes = [locked.length ? `Locked on ${locked.join(' and ')}` : '', override(f.key) ? `Changed on ${HERE} · originally ${original(HERE, f)} <button type="button" class="fflnk" data-reset="${f.key}">use original</button>` : ''].filter(Boolean);
+      return `<div class="ffrow${busy === f.key ? ' busy' : ''}"><div class="ffname"><b>${esc(f.name)}</b><small>${[...notes, `<button type="button" class="fflnk" data-lock="${f.key}">${lockedHere ? 'Unlock' : 'Lock'} on ${HERE}</button>`].join(' · ')}</small></div>
+        <div class="ffseg" role="group" aria-label="${esc(f.name)}: where it is on">${WHERE.map(([v, l]) => `<button type="button" data-k="${f.key}" data-v="${v}" class="${w === v ? 'on ' + (v === 'off' ? 'off' : 'on') : ''}" aria-pressed="${w === v}">${l}</button>`).join('')}</div></div>`;
     }).join('')}</section>`).join('')}
     <section><h2>Captions look</h2><p class="ffnote">The look people see first. With "Caption options under the captions" off, everyone sees this one.</p>
       <label class="ffspd">Look <select id="ffCapLook">${[['drift', 'Lyric drift'], ['card', 'Card and counter'], ['glow', 'Glow ring']].map(([v, l]) => `<option value="${v}" ${String(setting('cap_look', 'drift')) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></section>
@@ -57,8 +87,17 @@ function said(t: string, bad = false) { const el = document.getElementById('ffSa
 app.addEventListener('click', async e => {
   const b = (e.target as HTMLElement).closest('button'); if (!b) return;
   try {
-    if (b.dataset.k) { busy = b.dataset.k; render(); await saveFlag(b.dataset.k, b.dataset.v as FlagState); busy = ''; render(); said('Saved. People see it on their next refresh.'); }
-    else if (b.dataset.reset) { await resetFlag(b.dataset.reset); render(); said('Back to the default.'); }
+    if (b.dataset.k) {
+      const f = FLAGS.find(x => x.key === b.dataset.k), w = b.dataset.v as Where, on = (site: Site) => stateOn(site, f) === 'on';
+      const here = on(HERE) !== wanted(w, HERE), other = on(THERE) !== wanted(w, THERE);
+      // opened inside the tap, so the browser doesn't block it
+      if (other) window.open(`${SITES[THERE].url}${HOME}/flags?apply=${f.key}:${wanted(w, THERE) ? 'on' : 'off'}`, '_blank', 'noopener');
+      if (here) { busy = f.key; render(); await saveFlag(f.key, wanted(w, HERE) ? 'on' : 'off'); busy = ''; render(); }
+      said(other ? `${here ? `Saved on ${HERE}. ` : ''}Confirm the ${THERE} part in the tab that just opened.` : here ? 'Saved. People see it on their next refresh.' : 'Nothing to change.');
+    }
+    else if (b.dataset.lock) { const f = FLAGS.find(x => x.key === b.dataset.lock); await saveFlag(f.key, stateOn(HERE, f) === 'locked' ? 'off' : 'locked'); render(); said(`Saved on ${HERE}.`); }
+    else if (b.id === 'ffApply') { b.disabled = true; await saveFlag(ask.f.key, ask.state); ask.done = `Done. It's ${ask.state} on <b>${SITES[HERE].name}</b>. You can close this tab.`; history.replaceState(null, '', location.pathname); render(); }
+    else if (b.dataset.reset) { await resetFlag(b.dataset.reset); render(); said(`Back to the original on ${HERE}.`); }
     else if (b.id === 'ffTrialSave') {
       const m = Math.round(+(document.getElementById('ffTrialMin') as HTMLInputElement).value);
       if (!(m >= 1 && m <= 120)) return said('Pick between 1 and 120 minutes.', true);
