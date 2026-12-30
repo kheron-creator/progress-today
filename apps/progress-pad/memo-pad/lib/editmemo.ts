@@ -70,13 +70,15 @@ export function cutTimes(chapters: Chap[], words: Word[], t0: number, t1: number
   const d = t1 - t0, mv = (t: number) => (t >= t1 ? t - d : t > t0 ? t0 : t);
   const ch: Chap[] = [];
   for (const c of chapters) { const t = mv(c.t); if (!ch.some(x => Math.abs(x.t - t) < 0.05)) ch.push({ ...c, t }); }
-  const w = words.filter(x => !(x.start >= t0 - 0.01 && x.end <= t1 + 0.01) && !(x.start >= t0 && x.start < t1)).map(x => ({ ...x, start: mv(x.start), end: Math.max(mv(x.start), mv(x.end)) }));
+  // a word is only dropped when it sits wholly in the cut: a word whose timing reaches into a cut pause (captions often
+  // stretch a short "I" back into the silence) keeps its place, so captions and the pauses between lines stay right
+  const w = words.filter(x => !(x.start >= t0 - 0.01 && x.end <= t1 + 0.01)).map(x => ({ ...x, start: mv(x.start), end: Math.max(mv(x.start), mv(x.end)) }));
   return { chapters: ch.sort((a, b) => a.t - b.t), words: w };
 }
 /** chapters and words after putting `len` seconds in at `at` */
 export function insertTimes(chapters: Chap[], words: Word[], at: number, len: number) {
   const ch = chapters.map(c => ({ ...c, t: c.t > at || (c.t === at && at > 0) ? c.t + len : c.t }));
-  const w = words.map(x => x.start >= at ? { ...x, start: x.start + len, end: x.end + len } : x.end > at ? { ...x, end: at } : x);
+  const w = words.map(x => x.start >= at ? { ...x, start: x.start + len, end: x.end + len } : x.end > at ? (x.end - at > at - x.start ? { ...x, start: x.start + len, end: x.end + len } : { ...x, end: at }) : x);
   return { chapters: ch, words: w };
 }
 /** long pauses in a loudness envelope (one value per `step` seconds): [start, end] in seconds */

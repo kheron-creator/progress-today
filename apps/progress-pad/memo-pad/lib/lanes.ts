@@ -181,8 +181,8 @@ export function initLanes({ audio, getCur, togglePlay, beat, bps, track = () => 
   $('lnvPlay').onclick = () => { togglePlay(); };
   $('lnbPlay').onclick = () => { if (!beat.has()) { beat.first(); setTimeout(paint, 360); return; } if (beat.playing()) beat.pause(); else beat.play(); setTimeout(paint, 360); };
   $('lnBoth').onclick = () => {
-    const any = !audio.paused || beat.playing();
-    if (any) { if (!audio.paused) togglePlay(); if (beat.playing()) beat.pause(); track('Memo Pad: Lanes Pause Both'); }
+    const vp = !audio.paused || !!audio._gap, any = vp || beat.playing();
+    if (any) { if (vp) togglePlay(); if (beat.playing()) beat.pause(); track('Memo Pad: Lanes Pause Both'); }
     else { if (beat.has()) beat.play(); else beat.first(); if (audio.paused) togglePlay(); track('Memo Pad: Lanes Play Both'); }
     setTimeout(paint, 360);
   };
@@ -191,7 +191,7 @@ export function initLanes({ audio, getCur, togglePlay, beat, bps, track = () => 
   function paint() {
     folded = isFolded(); // the switches can load after the first drawing
     if (!on) return;
-    const cur = getCur(), vOn = !audio.paused, bOn = beat.playing(), has = beat.has();
+    const cur = getCur(), vOn = !audio.paused || !!audio._gap, bOn = beat.playing(), has = beat.has();
     const setBtn = (b: any, playing: boolean, what: string) => { b.innerHTML = playing ? PAUSE : PLAY; b.setAttribute('aria-label', (playing ? 'Pause the ' : 'Play the ') + what); b.classList.toggle('on', playing); };
     setBtn($('lnvPlay'), vOn, 'voice');
     setBtn($('lnbPlay'), bOn, 'beat'); if (!has) $('lnbPlay').setAttribute('aria-label', 'Pick a beat');

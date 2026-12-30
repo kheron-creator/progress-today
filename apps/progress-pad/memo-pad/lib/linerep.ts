@@ -4,7 +4,7 @@
 const isEnd = w => !!w && (!!w.p || (/[.!?…]["'”’)]*$/.test(w.text) && !/^\d+[.)]$/.test(w.text)));
 export const RATES = [0.8, 0.9, 1, 1.1, 1.25, 1.5];
 export function lineRepeater(audio, getWords, skip = () => false, lineOk: (j: number) => boolean = () => true) {
-  let n = 1, gap = 0, st = null, gt = 0;
+  let n = 1, gap = 0, st = null, gt = 0, pt = 0;
   function line(t) {
     const W = getWords(); if (!W?.length) return null;
     const i = W.findIndex(w => w.end > t); if (i < 0) return null;
@@ -24,7 +24,11 @@ export function lineRepeater(audio, getWords, skip = () => false, lineOk: (j: nu
     const t = audio.currentTime;
     if (!st || t < st.s - 0.6 || t > st.e + 1.5) { st = line(t); return; } // started, or you moved somewhere else
     if (st.na) { if (t >= st.e) st = null; return; }
-    if (t < st.e || st.wait || st.fin) return;
+    if (st.wait || st.fin) return;
+    if (t < st.e) { // close to the end of the line: a timer stops it on the spot, not up to a frame (or, screen locked, a quarter second) late
+      if (!pt && st.e - t < 0.35) pt = window.setTimeout(() => { pt = 0; check(); }, Math.max(0, (st.e - t) * 1000 / (audio.playbackRate || 1)));
+      return;
+    }
     if (gap > 0) {
       st.wait = true; audio._gap = true; audio.pause();
       wait(gap * 1000 / (audio.playbackRate || 1));

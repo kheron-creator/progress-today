@@ -60,11 +60,11 @@ export function initDecks({ audio, getCur, togglePlay, skipVoice, beat, track = 
   box.classList.add('decks');
 
   let on = false;
-  const vOn = () => !audio.paused, bOn = () => beat.playing(), any = () => vOn() || bOn();
+  const vOn = () => !audio.paused || !!audio._gap, bOn = () => beat.playing(), any = () => vOn() || bOn();
 
   // ---------- play: the one button plays or pauses whatever is switched in ----------
-  function start(k: 'v' | 'b') { if (k === 'v') { if (audio.paused) togglePlay(); } else if (beat.has()) { if (!beat.playing()) beat.play(); } else beat.first(); }
-  function stop(k: 'v' | 'b') { if (k === 'v') { if (!audio.paused) togglePlay(); } else if (beat.playing()) beat.pause(); }
+  function start(k: 'v' | 'b') { if (k === 'v') { if (!vOn()) togglePlay(); } else if (beat.has()) { if (!beat.playing()) beat.play(); } else beat.first(); }
+  function stop(k: 'v' | 'b') { if (k === 'v') { if (vOn()) togglePlay(); } else if (beat.playing()) beat.pause(); }
   $('dkPlay').onclick = () => {
     if (any()) { stop('v'); stop('b'); track('Memo Pad: Lanes Pause Both'); }
     else { if (!st.v && !st.b) { st.v = true; save(); } if (st.b) start('b'); if (st.v) start('v'); track('Memo Pad: Lanes Play Both'); }

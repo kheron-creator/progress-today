@@ -2412,9 +2412,11 @@ function snapEnds(t) {
   for (let i = 0; i < W.length; i++) {
     if (!sentEnd(W[i])) continue;
     const nx = W[i + 1], lim = Math.min(n, Math.round(((nx ? nx.start : t.duration) - 0.05) * BPS));
-    let j = Math.max(0, Math.round((W[i].end - 0.25) * BPS)), q0 = 0, stop = -1;
-    for (; j < Math.min(lim, Math.round((W[i].end + 0.8) * BPS)); j++) { if (p[j] < thr) { if (++q0 >= run) { stop = j - run + 1; break; } } else q0 = 0; }
-    if (stop >= 0) { const e = Math.max(W[i].start + 0.1, stop / BPS + 0.04); if (Math.abs(e - W[i].end) < 0.8) W[i].end = e; }
+    // from the start of the word: the first 0.15 s of quiet after its voice is where it really ends, whether the captions
+    // put the end too early or stretched it far into the silence (Kheron 30 Dec: a few pauses were still a little off)
+    let j = Math.max(0, Math.round(W[i].start * BPS)), q0 = 0, stop = -1, heard = false;
+    for (; j < Math.min(lim, Math.round((W[i].end + 0.8) * BPS)); j++) { if (p[j] < thr) { if (heard && ++q0 >= run) { stop = j - run + 1; break; } } else { heard = true; q0 = 0; } }
+    if (stop >= 0) { const e = Math.max(W[i].start + 0.1, stop / BPS + 0.04); if (Math.abs(e - W[i].end) < 1.5) W[i].end = e; }
   }
   seKey = k; seWords = W; return W;
 }
