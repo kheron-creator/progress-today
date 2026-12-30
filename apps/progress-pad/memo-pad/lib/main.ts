@@ -440,6 +440,7 @@ async function addFile(f, preCompressed?) {
     toast(out === f ? `Added "${t.title}" (${mb(out.size)}).` : `Compressed ${mb(before)} → ${mb(out.size)}${saved ? ` (${saved}% smaller)` : ''}. Saved to MemoPad ✓`);
     storageUsed += out.size; refreshStorage();
     track('Memo Pad: Uploaded Memo', { duration_s: Math.round(t.duration), size_mb: Math.round(out.size / MB * 10) / 10, compressed: out !== f });
+    if (canTranscribe(t)) setTimeout(() => startTranscribe(t), 300); // new memos make their own captions
     return t;
   } catch (err) {
     prog(null); status('');
@@ -1369,11 +1370,11 @@ function drawCap() {
   if (!cur) return;
   const t = audio.currentTime || 0, k = chapterAt(t);
   $('capCh').textContent = k >= 0 && cur.chapters.length > 1 ? cur.chapters[k].title : cur.title || '';
-  if (!cur.words?.length) { if (capShown !== 'none') { capShown = 'none'; $('capLine').textContent = cur.title || ''; $('capPv').textContent = ''; $('capNx').textContent = 'No captions yet: ⋯ → Transcribe adds them.'; } return; }
+  if (!cur.words?.length) { const busy = txing === cur || txQueue.includes(cur), key = 'none:' + cur.id + ':' + (busy ? cur._txMsg || 'wait' : ''); if (capShown !== key) { capShown = key; $('capLine').textContent = cur.title || ''; $('capPv').textContent = ''; $('capNx').textContent = busy ? (cur._txMsg || 'Making captions…') : canTranscribe(cur) ? 'No captions yet.' : 'No captions for this one yet.'; capTxBtn(); } return; }
   const a = Math.max(0, activeWord(t)), [j, e] = sentenceAt(a), key = cur.id + ':' + j;
   const L = $('capLine');
   if (capShown !== key) {
-    capShown = key; capAct = -1;
+    capShown = key; capAct = -1; capTxBtn();
     if (capSt === 'plain') L.textContent = cur.words.slice(j, e + 1).map(w => w.text).join(' ');
     else L.innerHTML = cur.words.slice(j, e + 1).map((w, n) => `<span data-i="${j + n}">${capEsc(w.text)}</span>`).join(' ');
     const A = capSt === 'card' ? $('capCard') : L; L.classList.remove('in'); $('capCard').classList.remove('in'); void A.offsetWidth; A.classList.add('in');
@@ -1665,9 +1666,37 @@ function prog(p) { $('prog').style.display = p == null ? 'none' : 'block'; ($('p
 const lowPower = matchMedia('(pointer:coarse)').matches || ((navigator as any).deviceMemory && (navigator as any).deviceMemory <= 4);
 function enqueueTranscribe(t, auto, force?) {
   if (!t || !isOwn(t) || (t.words.length && !force) || txing === t || txQueue.includes(t)) return;
-  if (auto && (t._txFailed || (lowPower && t.duration > 600))) return;
+  if (auto && !force && (t._txFailed || (lowPower && t.duration > 600))) return;
   txQueue.push(t); renderLib(); updateMain(); pumpTx(auto);
 }
+// ElevenLabs Scribe through /api/transcribe: the server fetches the audio from a short link, so nothing big is uploaded twice
+async function serverTranscribe(t) {
+  if (!user || user.guest) return null;
+  const { data } = await supabase.auth.getSession(); const tok = data?.session?.access_token; if (!tok) return null;
+  const s = await signAudio(t, 3600); let url = s?.data?.signedUrl; if (!url) return null;
+  url = new URL(url, location.origin).toString();
+  const r = await fetch(at('/api/transcribe'), { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ url }) });
+  if (!r.ok) { const j = await r.json().catch(() => ({})); console.warn('server transcribe', r.status, j); return null; }
+  const j = await r.json().catch(() => null); return Array.isArray(j?.words) ? j.words : null;
+}
+const canTranscribe = t => !!t && isOwn(t) && !(user && user.guest) && flag('transcribe') !== 'off';
+// "Make captions" under the captions, only on your own memos with none yet
+function capTxBtn() {
+  const b = $('capTx'); if (!b) return;
+  const busy = !!cur && (txing === cur || txQueue.includes(cur));
+  b.hidden = !cur || !!cur.words?.length || busy || !canTranscribe(cur);
+}
+function startTranscribe(t, again?) {
+  if (!canTranscribe(t)) return;
+  if (t.words.length && !again) return;
+  t._txFailed = false; enqueueTranscribe(t, true, true); capShown = null; renderTranscript(); capTxBtn();
+}
+$('capTx').onclick = e => { e.stopPropagation(); startTranscribe(cur); };
+$('txMenu').onclick = () => {
+  $('pop').classList.remove('open'); if (!cur) return;
+  if (cur.words.length && !confirm(`Make new captions for "${cur.title}"? The ones it has now (and chapters made from them) will be replaced.`)) return;
+  startTranscribe(cur, true);
+};
 async function pumpTx(auto) {
   if (txing || !txQueue.length) return;
   const t = txQueue.shift(); txing = t; renderLib(); updateMain(); if (cur === t) renderTranscript();
@@ -1681,8 +1710,18 @@ function transcribe(t, auto) {
     const pg = p => { if (here()) prog(p); };
     let fake = null;
     const finish = () => { clearInterval(fake); t._txMsg = ''; pg(null); resolve(); };
-    const fail = msg => { t._txFailed = true; finish(); if (here()) status('Transcription failed (' + msg + '). To try again, open the transcript and tap Transcribe. The first run needs internet to download the speech model.', true); else toast(`Could not transcribe "${t.title}": ${msg}`, true); };
+    const fail = msg => { t._txFailed = true; finish(); capShown = null; if (here()) status('Transcription failed (' + msg + '). To try again, open the transcript and tap Transcribe. The first run needs internet to download the speech model.', true); else toast(`Could not transcribe "${t.title}": ${msg}`, true); };
     try {
+      // first choice: ElevenLabs on our server (quick, works the same on phones); if that is not available, the speech model on this device
+      st('Making captions…'); pg(8); let p0 = 8; fake = setInterval(() => { p0 = Math.min(90, p0 + 0.5); pg(p0); }, 700);
+      const sv = await serverTranscribe(t).catch(() => null); clearInterval(fake); fake = null;
+      if (sv) {
+        setWords(t, sv, true); track('Memo Pad: Created Transcript', { memo_id: t.id, source: 'elevenlabs' }); finish(); capShown = null;
+        const msg = t.words.length ? `Captions ready: ${t.words.length} words in ${t.chapters.length} chapters ✓` : 'No speech found in this track.';
+        if (here()) { status(msg); setTimeout(() => { if (!t._txMsg) status(''); }, 4000); } else if (t.words.length) toast(`"${t.title}" has captions ✓`);
+        return;
+      }
+      if (lowPower && t.duration > 600) { fail('the captions service did not answer, and long memos are too big to transcribe on a phone. Try again later, or on a computer'); return; }
       st('Preparing audio for the transcript…'); pg(3);
       // decode straight to 16 kHz mono: a fraction of the memory of full quality, so phones cope better
       const ab = await new OfflineAudioContext(1, 16000, 16000).decodeAudioData(await (await getBlob(t)).arrayBuffer());
@@ -1701,7 +1740,7 @@ function transcribe(t, auto) {
           let list = []; if (m.mode === 'word') list = m.chunks.map(c => ({ text: c.text.trim(), start: c.timestamp[0], end: c.timestamp[1] ?? c.timestamp[0] + 0.3 }));
           else m.chunks.forEach(c => list.push(...spread(c.text, c.timestamp[0], c.timestamp[1] ?? c.timestamp[0] + 3)));
           setWords(t, list.filter(w => w.text && !/^[\[(].*[\])]$/.test(w.text)), true); track('Memo Pad: Created Transcript', { memo_id: t.id, source: 'speech' });
-          finish();
+          finish(); capShown = null;
           const msg = t.words.length ? `Transcript ready: ${t.words.length} words in ${t.chapters.length} chapters ✓` : 'No speech found in this track.';
           if (here()) { status(msg); setTimeout(() => { if (!t._txMsg) status(''); }, 4000); if (!auto) setMode('tx'); }
           else if (t.words.length) toast(`"${t.title}" is transcribed ✓`);
