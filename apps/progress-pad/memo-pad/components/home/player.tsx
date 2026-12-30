@@ -11,7 +11,8 @@ export function Player() {
         <p>
           Add an MP3 or voice memo. You&apos;ll get a colourful waveform, chapters, and a transcript that lights up word by word.
         </p>
-        <button className="pill" id="browse" data-ff="create">CHOOSE AUDIO</button>
+        <button className="pill" id="browse" data-ff="create">CHOOSE AUDIO</button>{" "}
+        <button className="pill" id="recEmpty" data-ff="record_memo" type="button">RECORD A MEMO</button>
       </div>
       <div className="grab" />
       <div className="top">
