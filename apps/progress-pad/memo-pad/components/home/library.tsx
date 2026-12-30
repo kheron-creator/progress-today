@@ -49,6 +49,13 @@ export function Library() {
           <a id="readerLink" href="/memo-pad/reader"><b>📖 Reader</b><small>write or read, then send</small></a>
           <a id="playLink" href="/memo-pad/mix"><b>♪ Play</b><small>over YouTube</small></a>
         </nav>
+        <button className="recmemo" id="recMemoBtn" data-ff="record_memo" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+            <rect x="9" y="3" width="6" height="11" rx="3" />
+            <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" />
+          </svg>
+          <b>Record a memo</b>
+        </button>
         <div className="drop" id="drop" data-ff="create" hidden />
         <input
           type="file"
