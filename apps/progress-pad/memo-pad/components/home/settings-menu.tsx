@@ -36,6 +36,7 @@ export function SettingsMenu() {
       <button className="act" id="convBtn">Make an MP3 from a file</button>{" "}
       <button className="act own" id="editMenu" data-ff="edit_memo">Edit memo (cut, remove silence, chapters, record more)</button>{" "}
       <button className="act own" id="txMenu" data-ff="transcribe">Make captions (transcribe)</button>{" "}
+      <button className="act own" id="vfxMenu" data-ff="voice_fx">Voice: optimise and EQ</button>{" "}
       <button className="act own" id="pasteBtn">Paste your written script</button>{" "}
       <button className="act own" id="srtBtn">Import transcript (SRT)</button>{" "}
       <button className="act own" id="rechapBtn">Rebuild chapters from transcript</button>{" "}

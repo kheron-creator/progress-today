@@ -108,6 +108,7 @@ export type EventCatalog = {
   // ---------- Memo Pad: library and player ----------
   "Memo Pad: Uploaded Memo": { duration_s: number; size_mb: number; compressed: boolean };
   "Memo Pad: Edited Memo": { memo_id: string; duration_s: number; recorded_more: boolean };
+  "Memo Pad: Voice Cleaned": { memo_id: string; duration_s: number };
   "Memo Pad: Played Memo": { memo_id: string; own: boolean; duration_s: number; in_playlist: boolean };
   "Memo Pad: Finished Memo": { memo_id: string; duration_s: number };
   "Memo Pad: Shared Memo": { memo_id: string; public: boolean; at: "memo" | "chapter" | "moment" };

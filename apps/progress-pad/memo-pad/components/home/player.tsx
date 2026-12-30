@@ -144,6 +144,7 @@ export function Player() {
             </div>
             <div className="capnx" id="capNx" />
             <button type="button" className="captx" id="capTx" data-ff="transcribe" hidden>Make captions</button>
+            <button type="button" className="captx capvfx" id="capVfx" data-ff="voice_fx" hidden>🎚 Voice</button>
             <button type="button" className="caphint" id="capHint" data-ff="beta_notice">Captions out of sync? <u>Refresh the page</u></button>
             <div className="lofisc capst" id="capSt" role="group" aria-label="Caption style" />
           </div>
