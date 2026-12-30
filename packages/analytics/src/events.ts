@@ -98,6 +98,12 @@ export type EventCatalog = {
   "Beat Started": BeatInfo & { how: BeatHow };
   "Beat Removed": None;
   "Beat Order Changed": { genre: string; change: "Moved" | "Reset" };
+  /** The ♡ on a beat in Mix is tapped. */
+  "Beat Loved": { beat: string; genre: string };
+  "Beat Unloved": { beat: string; genre: string };
+  /** Your own beat playlists in Mix (made from any genre, like playlists of voice tracks). */
+  "Beat Playlist Created": None;
+  "Beat Playlist Edited": { change: "Beat added" | "Beat removed" | "Renamed" | "Deleted"; beat_count: number };
   /** Affirmations dragged into a new order in the list, or put back. */
   "Track Order Changed": { change: "Moved" | "Reset" };
   "Beat Ending Changed": { then: "Repeat beat" | "Play on" | "Shuffle" };
