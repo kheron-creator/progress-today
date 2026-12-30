@@ -5,7 +5,7 @@ import { MEMO_PAD_LOGIN_URL } from '@progress-today/auth';
 import { startAnalytics, track, trackWriting, type PadVia } from './analytics';
 startAnalytics('home');
 import { HOME, at } from './base';
-import { lineRepeater, RATES } from './linerep';
+import { lineRepeater, RATES, snapSentenceEnds } from './linerep';
 import {
   supabase, configured, BUCKET, TABLE, FREE_STORAGE, MAX_FILE,
   rowToTrack, trackToRow, cacheAll, cachePut, cacheDel, audioGet, audioPut, audioDel, audioKeys, cacheClear, onOtherWindowWrite,
@@ -860,7 +860,29 @@ function renderMeta() {
 $('ttl').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); (e.target as El).blur(); } });
 $('ttl').addEventListener('blur', () => { if (!cur || !isOwn(cur)) return; const v = $('ttl').textContent.trim(); if (!v) { $('ttl').textContent = cur.title; return; } if (v !== cur.title) { cur.title = v; save(); renderLib(); } });
 // share: a link that opens this memo, a chapter, or the current moment
-const linkFor = (t, sec, v = '') => `${location.origin}${HOME}${t.is_public ? '/listen?id' : '?m'}=${t.id}${sec > 0 ? '&t=' + (Math.round(sec * 10) / 10) : ''}${t.is_public && v ? '&v=' + v : ''}`;
+const linkFor = (t, sec, v = '', set = {}) => `${location.origin}${HOME}${t.is_public ? '/listen?id' : '?m'}=${t.id}${sec > 0 ? '&t=' + (Math.round(sec * 10) / 10) : ''}${t.is_public && v ? '&v=' + v : ''}${Object.entries(set).map(([k, x]) => `&${k}=${encodeURIComponent(String(x))}`).join('')}`;
+// Kheron 30 Dec: sharing what you're listening to shares your settings too: the pause after each line, the beat under
+// the voice (and its volume) and the speed, so the person opening the link hears it the way you do (they can still change them)
+const GAP_NAMES = { 1: 'short pauses', 2: 'medium pauses', 4: 'long pauses' };
+function shSettings() {
+  const out: Record<string, string | number> = {}, said: string[] = [], left: string[] = [];
+  if (each.g > 0 && lineWords()?.length) { out.g = each.g; said.push(GAP_NAMES[each.g] || `${each.g} s pauses`); }
+  const r = audio.playbackRate || 1; if (Math.abs(r - 1) > 0.01) { out.r = +r.toFixed(2); said.push(`${out.r}× speed`); }
+  const b = BL?.shareInfo?.();
+  if (b) {
+    const mine = b.own ? tracks.find(t => t.id === b.id) : null, yt = b.id.startsWith('yt:');
+    // your own beat only plays for others if they can open it: public (public links) or shared to MemoPad (signed-in links)
+    if (mine && !(cur.is_public ? mine.is_public : mine.is_public || mine.is_shared)) left.push(`Your beat "${b.title}" stays private, so it isn't in the link.`);
+    else if (yt && cur.is_public) left.push(`YouTube beats only play in the app, so "${b.title}" isn't in the public link.`);
+    else { out.b = b.id; out.bv = +b.vol.toFixed(2); said.push('♪ ' + b.title); }
+  }
+  return { out, said, left };
+}
+function shSetUi() {
+  const { said, left } = shSettings(), row = $('shSetRow'); if (!row) return;
+  row.hidden = !said.length; $('shSetTxt').textContent = said.join(' · ');
+  const n = $('shSetLeft'); n.hidden = !left.length; n.textContent = left.join(' ');
+}
 // public links: the sharer picks the visualiser the link opens with (the public page has Captions, Waves, Bars, Circle and the Lofi scenes)
 const SH_VIZ = { captions: 'Captions', wave: 'Waves', bars: 'Bars', circle: 'Circle', ...Object.fromEntries(Object.entries(LOFI_NAMES).filter(([k]) => LOFI_DRAW[k]).map(([k, n]) => ['lofi-' + k, 'Lofi · ' + n])) };
 function shVizNow() { const v = vizStyle === 'cap' ? 'captions' : vizStyle === 'lofi' ? 'lofi-' + lofiScene : vizStyle; return SH_VIZ[v] ? v : 'captions'; }
@@ -874,6 +896,7 @@ $('shareBtn').onclick = () => {
   if (!cur) return; const now = audio.currentTime, k = chapterAt(now), c = cur.chapters[k];
   $('shTitle').textContent = cur.title; $('shSub').textContent = launchSub(cur.id) || short(cur.duration);
   $('pubRow').hidden = !isOwn(cur); $('pubTog').checked = !!cur.is_public; shareLeadText(); shVizUi(); ($('shViz') as any).value = shVizNow(); // starts as the look you're using now
+  ($('shSetTog') as any).checked = true; shSetUi();
   shFrom = [{ at: 'memo', sec: 0, title: cur.title }];
   const rows = [['From the start', 'The whole track']];
   if (c && cur.chapters.length > 1) { shFrom.push({ at: 'chapter', sec: c.t, title: `${cur.title} · ${c.title}` }); rows.push(['This chapter', c.title]); }
@@ -889,7 +912,7 @@ $('pubTog').onchange = async () => {
   const t = cur, on = $('pubTog').checked; if (!t || !isOwn(t)) return;
   const { error } = await supabase.from(TABLE).update({ is_public: on }).eq('id', t.id);
   if (error) { $('pubTog').checked = !on; toast(/is_public/.test(error.message) ? 'Public links need the one-time Supabase setup first.' : 'Could not change it: ' + error.message, true, 6000); return; }
-  t.is_public = on; cachePut(t); shareLeadText(); shVizUi(); renderLib(); toast(on ? 'Public link on. Anyone with the link can listen.' : 'Public link off. Old public links stop working.');
+  t.is_public = on; cachePut(t); shareLeadText(); shVizUi(); shSetUi(); renderLib(); toast(on ? 'Public link on. Anyone with the link can listen.' : 'Public link off. Old public links stop working.');
 };
 async function shareLink(url, title) {
   if (navigator.share) { try { await navigator.share({ title, text: `${title} on MemoPad`, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
@@ -897,8 +920,9 @@ async function shareLink(url, title) {
 }
 async function sendShare(send: boolean) {
   const sv = cur.is_public ? ($('shViz') as any)?.value || '' : '';
-  const f = shFrom[+($('shDlg').querySelector('[name=shAt]:checked') as El).value], url = linkFor(cur, f.sec, sv === 'captions' ? '' : sv);
-  track('Memo Pad: Shared Memo', { memo_id: cur.id, public: !!cur.is_public, at: f.at, ...(sv ? { opens_with: sv } : {}) });
+  const set = ($('shSetTog') as any)?.checked ? shSettings().out : {};
+  const f = shFrom[+($('shDlg').querySelector('[name=shAt]:checked') as El).value], url = linkFor(cur, f.sec, sv === 'captions' ? '' : sv, set);
+  track('Memo Pad: Shared Memo', { memo_id: cur.id, public: !!cur.is_public, at: f.at, ...(sv ? { opens_with: sv } : {}), with_settings: Object.keys(set).join(',') });
   if (send) { try { await navigator.share({ title: f.title, text: `${f.title} on MemoPad`, url }); $('shDlg').classList.remove('open'); return; } catch (e) { if (e.name === 'AbortError') return; } }
   $('shDlg').classList.remove('open');
   try { await navigator.clipboard.writeText(url); toast('Link copied. Paste it anywhere to share.'); } catch { prompt('Copy this link:', url); }
@@ -910,11 +934,21 @@ $('shDlg').addEventListener('click', e => { if ((e.target as El).id === 'shDlg')
 // opening a shared link: remember it through sign in, then jump there
 // a link from a Progress Pad trigger (?tr=<trigger id>, with or without ?m=): the next finished listen ticks that trigger
 (() => { const q = new URLSearchParams(location.search); if (q.get('tr')) { sessionStorage.setItem('mp.deepTrig', JSON.stringify({ tr: q.get('tr'), m: q.get('m') || null })); if (!q.get('m')) history.replaceState(null, '', HOME); } })();
-const deep = (() => { const q = new URLSearchParams(location.search); if (q.get('m')) { sessionStorage.setItem('mp.deep', JSON.stringify({ m: q.get('m'), t: +q.get('t') || 0 })); history.replaceState(null, '', HOME); } try { return JSON.parse(sessionStorage.getItem('mp.deep')); } catch { return null; } })();
+const deep = (() => { const q = new URLSearchParams(location.search); if (q.get('m')) { sessionStorage.setItem('mp.deep', JSON.stringify({ m: q.get('m'), t: +q.get('t') || 0, g: q.get('g'), r: q.get('r'), b: q.get('b'), bv: q.get('bv') })); history.replaceState(null, '', HOME); } try { return JSON.parse(sessionStorage.getItem('mp.deep')); } catch { return null; } })();
+// the sharer's settings for this listen: their pause and speed for now (your own saved choices come back next time) and their beat under this track
+function useSharedSettings(t, d) {
+  if (cur !== t) return; const said: string[] = [];
+  const g = +d.g; if ([1, 2, 4].includes(g)) { each.gap(g); said.push(GAP_NAMES[g]); }
+  const r = +d.r; if (r >= 0.5 && r <= 2) { setRate(r); if (Math.abs(r - 1) > 0.01) said.push(`${r}× speed`); }
+  if (d.b && BL?.useShared?.(d.b, d.bv != null ? +d.bv : undefined)) said.push('♪ ' + (BL.shareInfo?.()?.title || 'their beat'));
+  showOpts();
+  if (said.length) toast('Playing with the shared settings: ' + said.join(' · '), false, 4000);
+}
 function openDeep() {
   const d = deep && JSON.parse(sessionStorage.getItem('mp.deep') || 'null'); if (!d) return false;
   const t = tracks.find(x => x.id === d.m); if (!t) return false;
-  sessionStorage.removeItem('mp.deep'); pl = null; cur = null; skipResume = true; select(t);
+  sessionStorage.removeItem('mp.deep'); pl = null; cur = null; skipResume = true;
+  Promise.resolve(select(t)).then(() => useSharedSettings(t, d)).catch(() => {});
   const go = () => { if (cur === t) audio.currentTime = d.t; };
   setTimeout(() => audio.readyState >= 1 ? go() : audio.addEventListener('loadedmetadata', go, { once: true }), 0);
   return true;
@@ -2430,22 +2464,10 @@ function lineWords() {
 // timings were matched to the voice by hand; for your own memos the end of each sentence is moved to where the voice
 // actually stops in the waveform, so the pause starts the moment the sentence ends, not a little before or after.
 let seKey = '', seWords: any[] = [];
-const sentEnd = w => !!w && (!!w.p || /[.!?…]["'”’)]*$/.test(w.text));
+// (the snapping itself is in lib/linerep.ts, so the public listen page pauses in exactly the same places)
 function snapEnds(t) {
   const k = t.id + ':' + t.words.length + ':' + t.words[0].start + ':' + t.words[t.words.length - 1].end + ':' + t.peaks.length; if (k === seKey) return seWords;
-  const p = t.peaks, n = p.length, s = Array.from(p as ArrayLike<number>).sort((a, b) => a - b), q = f => s[Math.min(n - 1, Math.floor(f * n))] || 0;
-  const thr = q(0.1) + (q(0.9) - q(0.1)) * 0.15, run = 3; // 3 bins = 0.15 s of quiet
-  const W = t.words.map(w => ({ ...w }));
-  for (let i = 0; i < W.length; i++) {
-    if (!sentEnd(W[i])) continue;
-    const nx = W[i + 1], lim = Math.min(n, Math.round(((nx ? nx.start : t.duration) - 0.05) * BPS));
-    // from the start of the word: the first 0.15 s of quiet after its voice is where it really ends, whether the captions
-    // put the end too early or stretched it far into the silence (Kheron 30 Dec: a few pauses were still a little off)
-    let j = Math.max(0, Math.round(W[i].start * BPS)), q0 = 0, stop = -1, heard = false;
-    for (; j < Math.min(lim, Math.round((W[i].end + 0.8) * BPS)); j++) { if (p[j] < thr) { if (heard && ++q0 >= run) { stop = j - run + 1; break; } } else { heard = true; q0 = 0; } }
-    if (stop >= 0) { const e = Math.max(W[i].start + 0.1, stop / BPS + 0.04); if (Math.abs(e - W[i].end) < 1.5) W[i].end = e; }
-  }
-  seKey = k; seWords = W; return W;
+  seKey = k; seWords = snapSentenceEnds(t.words, t.peaks, t.duration, BPS); return seWords;
 }
 const affOf = () => { const W = lineWords(); if (!W?.length) return null; const own = isOwn(cur) && !hostedUrl(cur), k = cur.id + ':' + W.length + ':' + W[0].start + ':' + own; if (k !== affKey) { affKey = k; aff = affirmMap(W); if (own) aff = { ...aff, isAff: true, startWord: 0, startT: 0, ok: new Uint8Array(W.length).fill(1) }; } return aff; };
 const each = lineRepeater(audio, () => lineWords(), () => !!rep || (!!pl && !!cur && !wholeItem(pl.p.items[pl.i], cur)), j => !!affOf()?.ok[j]);

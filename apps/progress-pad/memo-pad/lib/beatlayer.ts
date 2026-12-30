@@ -677,5 +677,9 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   // Settings
   const editGenres = () => { editSet = true; render(); };
   const factoryReset = () => { resetPrefs(); SIMPLE_GENRES.forEach(g => setBeatOrder(g.id, null)); st.muted = []; st.hidden = []; st.pls = []; st.list = null; st.mode = 'on'; st.sshuf = false; el.loop = false; editSet = false; unhid(); store(st); remake(); };
-  return { remake, editGenres, factoryReset, refresh: syncToVoice, label, groups, pick, beatId: () => curBeat?.id || '', render, voiceVol, voiceMute, openSheet, beatMode: () => bm, beat };
+  // sharing what you're listening to (Kheron 30 Dec): the beat playing and its volume go with the link
+  const shareInfo = () => (curBeat && !held ? { id: curBeat.id as string, title: curBeat.title as string, vol: st.vol, own: !!getTracks().find(t => t.id === curBeat.id) } : null);
+  // opening a link someone shared: their beat (and volume) under this track, the same as picking it yourself
+  function useShared(id: string, vol?: number) { if (vol != null && isFinite(vol)) setVol(Math.max(0, Math.min(1, vol))); if (!byId(id)) return false; choose(id); return true; }
+  return { shareInfo, useShared, remake, editGenres, factoryReset, refresh: syncToVoice, label, groups, pick, beatId: () => curBeat?.id || '', render, voiceVol, voiceMute, openSheet, beatMode: () => bm, beat };
 }
