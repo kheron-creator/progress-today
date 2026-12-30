@@ -101,6 +101,12 @@ export function PlaylistDialogs() {
               <span className="sleepleft" id="sleepLeft" />
             </div>
           </div>
+          {/* Kheron 30 Dec: editing your own memo lives in Mix, as one clear strip (own memos only) */}
+          <button className="mixedit own" id="editMemoBtn" type="button" data-ff="edit_memo" hidden>
+            <span className="mxi" aria-hidden="true">✂</span>
+            <span className="mxt"><b>Edit this memo</b><small>Cut, remove gaps, find my rhythm, volume, record more</small></span>
+            <span className="mxa" aria-hidden="true">›</span>
+          </button>
           <div id="beatModes" />
           <h5 id="beatTitle">Beat</h5>
           <p className="lead" id="beatLead">MemoPad beats loop and keep playing when you leave the app.</p>
