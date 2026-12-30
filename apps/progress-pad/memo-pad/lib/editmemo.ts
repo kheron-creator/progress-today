@@ -90,6 +90,7 @@ export function initEditMemo(o: Opts) {
       <button type="button" id="edDel" disabled>✂ Delete selection</button>
       <button type="button" id="edSil" title="Shortens gaps of 3 seconds or more to 1.5 seconds. Natural pauses stay.">Remove large gaps</button>
       <button type="button" id="edRec">● Record here</button>
+      <span class="edpause" role="group" aria-label="Add a pause at the playhead">Add pause <button type="button" data-p="1">Short</button><button type="button" data-p="2">Medium</button><button type="button" data-p="4">Long</button></span>
       <button type="button" id="edAddCh">＋ Chapter here</button>
       <button type="button" id="edUndo" disabled>↶ Undo</button>
     </div>
@@ -267,6 +268,19 @@ export function initEditMemo(o: Opts) {
     push(); let saved = 0; for (const [a, b] of valid.reverse()) { del(a, b); saved += b - a; } sel = null; rebuild();
     msg(`Shortened ${valid.length} large gap${valid.length > 1 ? 's' : ''} to a natural pause, ${saved.toFixed(1)} seconds removed. Shorter pauses were left alone.`);
   };
+  // a short (1 s), medium (2 s) or long (4 s) pause, put in at the nearest quiet spot so no word is cut
+  dlg.querySelectorAll('.edpause button').forEach((b: HTMLElement) => b.onclick = () => {
+    if (busy || rec || !total) return; stopPlay();
+    const len = +(b.dataset.p || 1), thr = quietThr(), i0 = Math.round(head * PPS);
+    let at = head;
+    if ((peaks[i0] ?? 0) >= thr) { for (let d = 1; d <= PPS * 0.6; d++) { if ((peaks[i0 + d] ?? 1) < thr) { at = (i0 + d) / PPS; break; } if ((peaks[i0 - d] ?? 1) < thr) { at = (i0 - d) / PPS; break; } } }
+    at = Math.max(0, Math.min(total, at));
+    push(); const n = Math.round(len * sr), i = sources.push(new Float32Array(n)) - 1; srcPeaks.push(new Float32Array(Math.ceil(len * PPS)));
+    st.segs = insertSegs(st.segs, Math.round(at * sr), { src: i, a: 0, b: n });
+    const r = insertTimes(st.chapters, st.words, at, len); st.chapters = r.chapters; st.words = r.words;
+    head = at + len; sel = null; rebuild(); scrollTo(head);
+    msg(`Added a ${b.textContent!.toLowerCase()} pause (${len} s) at ${fmt(at, true)}.${Math.abs(at - (i0 / PPS)) > 0.05 ? ' Moved to the nearest gap so no word is cut.' : ''}`);
+  });
   $('edAddCh').onclick = () => {
     if (busy) return; if (st.chapters.some(c => Math.abs(c.t - head) < 0.5)) { msg('There is already a chapter here.'); return; }
     push(); st.chapters.push({ t: head, title: 'Chapter at ' + fmt(head) }); st.chapters.sort((a, b) => a.t - b.t); rebuild();

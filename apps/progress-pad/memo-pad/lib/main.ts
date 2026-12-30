@@ -2360,7 +2360,8 @@ const segOn = (id, v) => { const s: any = $(id); if (![...s.options].some(o => +
 // Only a playlist CLIP (part of a track) keeps playing straight through, so its start and end stay right.
 // Kheron 26 Dec: Say each and the pauses only work on affirmation lines (lib/affirm.ts), never in an intro or a podcast
 let affKey = '', aff: AffMap | null = null;
-const affOf = () => { if (!cur?.words?.length) return null; const k = cur.id + ':' + cur.words.length + ':' + cur.words[0].start; if (k !== affKey) { affKey = k; aff = affirmMap(cur.words); } return aff; };
+// Kheron 30 Dec: on your own memos (recordings and uploads) every line counts, so Say each and the pauses always work there
+const affOf = () => { if (!cur?.words?.length) return null; const own = isOwn(cur) && !hostedUrl(cur), k = cur.id + ':' + cur.words.length + ':' + cur.words[0].start + ':' + own; if (k !== affKey) { affKey = k; aff = affirmMap(cur.words); if (own) aff = { ...aff, isAff: true, startWord: 0, startT: 0, ok: new Uint8Array(cur.words.length).fill(1) }; } return aff; };
 const each = lineRepeater(audio, () => cur?.words, () => !!rep || (!!pl && !!cur && !wholeItem(pl.p.items[pl.i], cur)), j => !!affOf()?.ok[j]);
 // Kheron 26 Dec: no Say each (twice / 3×) on the live site, every line is said once there; staging keeps it
 each.set(LIVE ? 1 : localStorage.getItem('mp.each') || 1); each.gap(localStorage.getItem('mp.gap') || 0);
