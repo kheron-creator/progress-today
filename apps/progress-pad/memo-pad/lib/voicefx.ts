@@ -1,55 +1,96 @@
-// Voice clean-up and a simple EQ for your own memos (Kheron, 30 Dec): "Is there something I could press to optimise
-// the voice, or a very basic EQ to take off a bit of bottom end?"
-// It opens over the captions on the main page. One tap on "Optimise voice" sets a voice preset (low cut, less boom and
-// boxiness, more clarity and air, even volume, quieter pauses). The graph shows the EQ: drag the dots up or down, and
-// the low-cut dot left or right. Before / After plays the memo through it while you adjust. Save makes a new MP3 for
-// the memo; the original file is kept, so "Restore original" always goes back.
-// Everything runs on this device (Web Audio), so it costs nothing and works offline once the memo is loaded.
+// Voice: a small vocal production suite for your own memos (Kheron, 30 Dec).
+// "An EQ where I can remove the bottom end and top end, with a graph and the line through the middle, like Logic."
+// It opens over the captions on the main page:
+// - ✨ Optimise voice: one tap sets a voice preset. Other presets: Remove rumble, Warm, Bright & clear, Broadcast, Flat.
+// - The EQ graph (like Logic's Channel EQ): a 0 dB line through the middle; a low cut (white dot, left) and a high cut
+//   (white dot, right) that slide sideways; four bands (Low, Low mid, High mid, High) that drag sideways (pitch) and
+//   up or down (level). Scroll on a band, or use Wider / Narrower, to change its width (Q).
+//   Double tap a dot to reset it. While it plays, the live sound is drawn faintly behind the line.
+// - Light reverb and Light echo: each on or off, kept very subtle (a soft small room; one low, quick repeat).
+// - Even out volume (a gentle leveller) and Quieten pauses (only the room noise in long gaps gets a little quieter;
+//   the pauses themselves stay, so affirmations keep their natural flow).
+// - ▶ with Before / After, then Save: a new MP3 for the memo; the original is kept, and "Restore original" goes back.
+// Everything runs on this device (Web Audio): no credits, works offline once the memo is loaded.
 // Feature switch: voice_fx (on for staging and previews, off on the live site).
 
-export type Fx = { cut: number; bass: number; body: number; clar: number; air: number; level: boolean; gate: boolean };
-export const FLAT: Fx = { cut: 0, bass: 0, body: 0, clar: 0, air: 0, level: false, gate: false };
-export const OPTIMISE: Fx = { cut: 90, bass: -3, body: -3, clar: 3, air: 2, level: true, gate: true };
-const BANDS = [
-  { k: 'bass', f: 120, type: 'lowshelf', q: 0.7, name: 'Bottom end' },
-  { k: 'body', f: 350, type: 'peaking', q: 1.1, name: 'Boxiness' },
-  { k: 'clar', f: 3000, type: 'peaking', q: 0.9, name: 'Clarity' },
-  { k: 'air', f: 10000, type: 'highshelf', q: 0.7, name: 'Air' },
+export type Band = { f: number; g: number; q: number };
+export type Fx = { hp: number; lp: number; b: Band[]; level: boolean; gate: boolean; rev?: boolean; echo?: boolean };
+const BDEF = [
+  { name: 'Low', type: 'lowshelf', f: 120, q: 0.7 },
+  { name: 'Low mid', type: 'peaking', f: 400, q: 1 },
+  { name: 'High mid', type: 'peaking', f: 3000, q: 1 },
+  { name: 'High', type: 'highshelf', f: 10000, q: 0.7 },
 ] as const;
-const F0 = 40, F1 = 16000, DB = 12, CUT_MAX = 250;
-const isFlat = (x: Fx) => !x.cut && !x.bass && !x.body && !x.clar && !x.air && !x.level && !x.gate;
-const same = (a: Fx, b: Fx) => (Object.keys(FLAT) as (keyof Fx)[]).every(k => a[k] === b[k]);
+const mk = (hp: number, lp: number, g: number[], level: boolean, gate: boolean, f?: number[]): Fx =>
+  ({ hp, lp, b: BDEF.map((d, i) => ({ f: f?.[i] ?? d.f, g: g[i], q: d.q })), level, gate, rev: false, echo: false });
+export const FLAT = mk(0, 0, [0, 0, 0, 0], false, false);
+export const PRESETS: { k: string; name: string; fx: Fx; tip: string }[] = [
+  { k: 'opt', name: '✨ Optimise voice', fx: mk(90, 15000, [-3, -3, 3, 2], true, true, [120, 350, 3000, 10000]), tip: 'Low cut, less boom and boxiness, more clarity and air, even volume.' },
+  { k: 'rumble', name: 'Remove rumble', fx: mk(100, 0, [0, 0, 0, 0], false, false), tip: 'Cuts the bottom end below 100 Hz. Nothing else changes.' },
+  { k: 'warm', name: 'Warm', fx: mk(70, 12000, [2, -2, 1, -2], true, false, [150, 450, 2500, 9000]), tip: 'Fuller and softer: a little more body, a gentler top.' },
+  { k: 'bright', name: 'Bright & clear', fx: mk(110, 0, [-4, -3, 4, 4], true, false, [140, 350, 3500, 11000]), tip: 'Lighter low end, more presence and sparkle.' },
+  { k: 'broadcast', name: 'Broadcast', fx: mk(80, 16000, [2, -4, 3, 3], true, true, [110, 300, 4000, 12000]), tip: 'Close, rich radio sound with even volume.' },
+];
+export const OPTIMISE = PRESETS[0].fx;
+const F0 = 20, F1 = 20000, DB = 15, HP_MAX = 500, LP_MIN = 3000;
+const clone = (x: Fx): Fx => ({ ...norm(x), b: x.b.map(b => ({ ...b })) });
+const norm = (x: Fx) => ({ ...x, rev: !!x.rev, echo: !!x.echo });
+const same = (a: Fx, b: Fx) => JSON.stringify(norm(a)) === JSON.stringify(norm(b));
+export const TAIL = 1.6; // seconds added at the end when reverb or echo is on, so they ring out
+const isFlat = (x: Fx) => same(x, FLAT);
+const fmtF = (f: number) => (f >= 1000 ? (f / 1000).toFixed(f >= 10000 ? 0 : 1) + ' kHz' : Math.round(f) + ' Hz');
 
 // the processing chain, the same for listening and for saving
 function chain(ctx: BaseAudioContext, fx: Fx) {
   const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.Q.value = 0.707;
-  const bands = BANDS.map(b => { const n = ctx.createBiquadFilter(); n.type = b.type as BiquadFilterType; n.frequency.value = b.f; n.Q.value = b.q; return n; });
+  const hp2 = ctx.createBiquadFilter(); hp2.type = 'highpass'; hp2.Q.value = 0.707; // two in a row: a steeper 24 dB/oct cut
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.707;
+  const lp2 = ctx.createBiquadFilter(); lp2.type = 'lowpass'; lp2.Q.value = 0.707;
+  const bands = BDEF.map(d => { const n = ctx.createBiquadFilter(); n.type = d.type as BiquadFilterType; return n; });
   const comp = ctx.createDynamicsCompressor(), make = ctx.createGain();
-  hp.connect(bands[0]); bands.reduce((a, b) => (a.connect(b), b)); bands[3].connect(comp); comp.connect(make);
+  const seq: AudioNode[] = [hp, hp2, lp, lp2, ...bands, comp, make];
+  seq.reduce((a, b) => (a.connect(b), b));
+  // very light reverb: a short, soft room (made here, no files), blended in quietly
+  const out = ctx.createGain(); make.connect(out);
+  const conv = ctx.createConvolver(), revG = ctx.createGain(), revLp = ctx.createBiquadFilter(); revLp.type = 'lowpass'; revLp.frequency.value = 6000;
+  conv.buffer = room(ctx, 1.3); make.connect(revLp).connect(conv).connect(revG).connect(out);
+  // very light, low echo: one soft repeat after 0.28 s that fades quickly, with its top end rolled off
+  const dl = ctx.createDelay(1), fb = ctx.createGain(), echoLp = ctx.createBiquadFilter(), echoG = ctx.createGain();
+  dl.delayTime.value = 0.28; fb.gain.value = 0.22; echoLp.type = 'lowpass'; echoLp.frequency.value = 2500;
+  make.connect(dl); dl.connect(echoLp).connect(fb).connect(dl); echoLp.connect(echoG).connect(out);
   const set = (x: Fx) => {
-    hp.frequency.value = x.cut || 10;
-    BANDS.forEach((b, i) => (bands[i].gain.value = (x as any)[b.k]));
-    // "Even out volume": a gentle voice leveller with make-up gain; off = straight through
-    comp.threshold.value = x.level ? -26 : 0; comp.ratio.value = x.level ? 3 : 1; comp.knee.value = 10;
-    comp.attack.value = 0.006; comp.release.value = 0.22; make.gain.value = x.level ? 1.8 : 1;
+    hp.frequency.value = hp2.frequency.value = x.hp || 5;
+    lp.frequency.value = lp2.frequency.value = x.lp || Math.min(22000, ctx.sampleRate / 2 - 100);
+    x.b.forEach((b, i) => { bands[i].frequency.value = b.f; bands[i].gain.value = b.g; bands[i].Q.value = b.q; });
+    comp.threshold.value = x.level ? -24 : 0; comp.ratio.value = x.level ? 2.5 : 1; comp.knee.value = 12;
+    comp.attack.value = 0.008; comp.release.value = 0.25; make.gain.value = x.level ? 1.6 : 1;
+    revG.gain.value = x.rev ? 0.22 : 0; echoG.gain.value = x.echo ? 0.14 : 0;
   };
   set(fx);
-  return { input: hp as AudioNode, output: make as AudioNode, hp, bands, set };
+  return { input: hp as AudioNode, output: out as AudioNode, filters: [hp, hp2, lp, lp2, ...bands], set };
 }
 
-// "Quieten pauses": a gentle downward expander. Between phrases, room noise and hiss drop by up to 12 dB; speech is untouched.
+// a small soft room: decaying stereo noise, darker as it fades
+function room(ctx: BaseAudioContext, secs: number) {
+  const sr = ctx.sampleRate, n = Math.floor(sr * secs), b = ctx.createBuffer(2, n, sr);
+  for (let k = 0; k < 2; k++) { const d = b.getChannelData(k); let lp = 0; for (let i = 0; i < n; i++) { const t = i / n, a = 0.35 + 0.6 * t; lp = lp * a + (Math.random() * 2 - 1) * (1 - a); d[i] = lp * Math.pow(1 - t, 3) * (i < sr * 0.01 ? i / (sr * 0.01) : 1); } }
+  return b;
+}
+
+// "Quieten pauses": only room noise and hiss in the gaps gets quieter (up to 6 dB, faded slowly), and only after
+// 0.4 s of quiet, so breaths, word endings and the natural pauses of an affirmation stay as they are. Nothing is cut.
 export function quietenPauses(ab: AudioBuffer, ctx: BaseAudioContext): AudioBuffer {
   const sr = ab.sampleRate, n = ab.length, chs = [...Array(ab.numberOfChannels)].map((_, k) => ab.getChannelData(k));
   const win = Math.max(1, Math.floor(sr * 0.01)), W = Math.ceil(n / win), rms = new Float32Array(W);
   for (let w = 0; w < W; w++) { let s = 0; const a = w * win, b = Math.min(n, a + win); for (let i = a; i < b; i++) { let v = 0; for (const c of chs) v += c[i]; v /= chs.length; s += v * v; } rms[w] = Math.sqrt(s / (b - a)); }
   const sorted = Array.from(rms).filter(v => v > 1e-5).sort((a, b) => a - b);
-  if (sorted.length < 20) return ab;
-  const floor = sorted[Math.floor(sorted.length * 0.1)], thr = Math.max(floor * 3, 0.004), lo = 0.25;
-  const g = new Float32Array(W); let cur = 1, hold = 0;
+  if (sorted.length < 50) return ab;
+  const floor = sorted[Math.floor(sorted.length * 0.1)], thr = Math.max(floor * 2.5, 0.003), lo = 0.5;
+  const g = new Float32Array(W); let cur = 1, quiet = 0;
   for (let w = 0; w < W; w++) {
-    if (rms[w] >= thr) hold = 15; else if (hold > 0) hold--; // keep 150 ms after speech so word endings aren't clipped
-    const target = hold > 0 || rms[w] >= thr ? 1 : Math.max(lo, (rms[w] / thr) ** 2);
-    cur += (target - cur) * (target > cur ? 0.6 : 0.08); g[w] = cur;
+    quiet = rms[w] < thr ? quiet + 1 : 0;
+    const target = quiet > 40 ? lo : 1; // 40 x 10 ms = 0.4 s of quiet first
+    cur += (target - cur) * (target > cur ? 0.5 : 0.03); g[w] = cur;
   }
   const out = ctx.createBuffer(ab.numberOfChannels, n, sr);
   chs.forEach((c, k) => { const o = out.getChannelData(k); for (let i = 0; i < n; i++) { const p = i / win, w = Math.min(W - 1, Math.floor(p)), w2 = Math.min(W - 1, w + 1), f = p - w; o[i] = c[i] * (g[w] + (g[w2] - g[w]) * f); } });
@@ -59,7 +100,7 @@ export function quietenPauses(ab: AudioBuffer, ctx: BaseAudioContext): AudioBuff
 // render the whole memo through the chain (for saving)
 export async function renderFx(ab: AudioBuffer, fx: Fx, sr: number): Promise<AudioBuffer> {
   const O = (window as any).OfflineAudioContext || (window as any).webkitOfflineAudioContext;
-  const off: OfflineAudioContext = new O(1, Math.ceil(ab.duration * sr), sr);
+  const off: OfflineAudioContext = new O(1, Math.ceil((ab.duration + (fx.rev || fx.echo ? TAIL : 0)) * sr), sr);
   const src = off.createBufferSource(); src.buffer = fx.gate ? quietenPauses(ab, off) : ab;
   const c = chain(off, fx); src.connect(c.input); c.output.connect(off.destination); src.start();
   return off.startRendering();
@@ -69,9 +110,9 @@ type Opts = {
   host: HTMLElement;                                    // where the panel sits (the captions area)
   current: () => any;                                   // the memo on screen
   canUse: (t: any) => boolean;                          // own memo, signed in, switch on
-  source: (t: any) => Promise<Blob>;                    // the original audio (not an earlier clean-up)
+  source: (t: any) => Promise<Blob>;                    // the audio to start from
   hasOriginal: (t: any) => Promise<boolean>;            // a kept original exists (the memo plays a cleaned copy)
-  save: (t: any, ab: AudioBuffer, fx: Fx, onP: (x: number, msg: string) => void) => Promise<void>; // encode, upload, point the memo at it
+  save: (t: any, ab: AudioBuffer, fx: Fx, onP: (x: number, msg: string) => void) => Promise<void>;
   restore: (t: any) => Promise<void>;
   mainAudio: HTMLAudioElement;
   toast: (s: string, warn?: boolean) => void;
@@ -81,16 +122,23 @@ export function initVoiceFx(o: Opts) {
   o.host.insertAdjacentHTML('beforeend', `<div class="vfx" id="vfx" hidden role="dialog" aria-labelledby="vfxH">
     <div class="vfxin">
       <div class="vfxtop"><h3 id="vfxH">Voice</h3><button type="button" class="vfxx" id="vfxX" aria-label="Close">✕</button></div>
-      <button type="button" class="vfxopt" id="vfxOpt">✨ Optimise voice</button>
-      <div class="vfxgraph"><canvas id="vfxG" width="640" height="220" aria-label="EQ graph: drag the dots"></canvas><div class="vfxtip" id="vfxTip"></div></div>
+      <div class="vfxpre" id="vfxPre" role="group" aria-label="Presets">${PRESETS.map(p => `<button type="button" data-p="${p.k}"${p.k === 'opt' ? ' class="big"' : ''}>${p.name}</button>`).join('')}<button type="button" data-p="flat">Flat</button></div>
+      <div class="vfxgraph"><canvas id="vfxG" width="760" height="300" aria-label="EQ graph: drag the dots"></canvas></div>
+      <div class="vfxband" id="vfxBand">
+        <span class="vfxbn" id="vfxBn"></span>
+        <span class="vfxbv" id="vfxBv"></span>
+        <span class="vfxq" id="vfxQ" hidden><button type="button" id="vfxQm">Wider</button><button type="button" id="vfxQp">Narrower</button></span>
+      </div>
       <div class="vfxrow">
         <label class="vfxsw"><input type="checkbox" id="vfxLevel"><span>Even out volume</span></label>
         <label class="vfxsw"><input type="checkbox" id="vfxGate"><span>Quieten pauses</span></label>
+        <label class="vfxsw"><input type="checkbox" id="vfxRev"><span>Light reverb</span></label>
+        <label class="vfxsw"><input type="checkbox" id="vfxEcho"><span>Light echo</span></label>
       </div>
       <div class="vfxrow vfxplay">
         <button type="button" class="vfxpp" id="vfxPlay" aria-label="Play">▶</button>
         <div class="vfxab" role="group" aria-label="Compare"><button type="button" data-ab="0">Before</button><button type="button" data-ab="1" class="on">After</button></div>
-        <button type="button" class="vfxreset" id="vfxReset">Flat</button>
+        <span class="vfxpos" id="vfxPos"></span>
       </div>
       <div class="vfxmsg" id="vfxMsg"></div>
       <div class="vfxacts"><button type="button" class="vfxundo" id="vfxUndo" hidden>Restore original</button><button type="button" class="go" id="vfxSave">SAVE TO THIS MEMO</button></div>
@@ -98,100 +146,141 @@ export function initVoiceFx(o: Opts) {
     </div></div>`);
   const $ = (id: string) => document.getElementById(id) as any;
   const box = $('vfx'), cv = $('vfxG') as HTMLCanvasElement, msg = (s: string) => ($('vfxMsg').textContent = s);
-  let t: any = null, fx: Fx = { ...FLAT }, saved: Fx = { ...FLAT }, ab: AudioBuffer | null = null, gated: AudioBuffer | null = null;
-  let ctx: AudioContext | null = null, c: ReturnType<typeof chain> | null = null, wet: GainNode | null = null, dry: GainNode | null = null;
+  let t: any = null, fx: Fx = clone(FLAT), saved: Fx = clone(FLAT), ab: AudioBuffer | null = null, gated: AudioBuffer | null = null;
+  let ctx: AudioContext | null = null, c: ReturnType<typeof chain> | null = null, wet: GainNode | null = null, dry: GainNode | null = null, an: AnalyserNode | null = null;
   let src: AudioBufferSourceNode | null = null, src2: AudioBufferSourceNode | null = null, startedAt = 0, offset = 0, after = true, busy = false, raf = 0;
-  const key = (id: string) => 'mp.vfx.' + id;
-  const loadFx = (id: string): Fx => { try { return { ...FLAT, ...JSON.parse(localStorage.getItem(key(id)) || 'null') }; } catch { return { ...FLAT }; } };
+  let sel = '', drag = '';
+  const key = (id: string) => 'mp.vfx2.' + id;
+  const loadFx = (id: string): Fx => { try { const v = JSON.parse(localStorage.getItem(key(id)) || 'null'); return v && Array.isArray(v.b) && v.b.length === 4 ? v : clone(FLAT); } catch { return clone(FLAT); } };
 
   function ensureCtx() {
     if (ctx) return ctx;
     const AC = (window as any).AudioContext || (window as any).webkitAudioContext; ctx = new AC() as AudioContext;
-    c = chain(ctx, fx); wet = ctx.createGain(); dry = ctx.createGain();
-    c.output.connect(wet).connect(ctx.destination); dry.connect(ctx.destination);
+    c = chain(ctx, fx); wet = ctx.createGain(); dry = ctx.createGain(); an = ctx.createAnalyser(); an.fftSize = 4096; an.smoothingTimeConstant = 0.82;
+    const out = ctx.createGain(); c.output.connect(wet).connect(out); dry.connect(out); out.connect(an); out.connect(ctx.destination);
     wet.gain.value = after ? 1 : 0; dry.gain.value = after ? 0 : 1;
     return ctx;
   }
   const playing = () => !!src;
+  const pos = () => (src && ctx ? Math.min(ab?.duration || 0, offset + ctx.currentTime - startedAt) : offset);
+  const fmtT = (s: number) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
   function stopPreview(keepPos = true) {
-    if (src) { if (keepPos && ctx) offset = Math.min((ab?.duration || 0), offset + ctx.currentTime - startedAt); try { src.onended = null; src.stop(); } catch {} src.disconnect(); src = null; }
+    if (src) { if (keepPos) offset = pos(); try { src.onended = null; src.stop(); } catch {} src.disconnect(); src = null; }
     if (src2) { try { src2.stop(); } catch {} src2.disconnect(); src2 = null; }
-    $('vfxPlay').textContent = '▶'; $('vfxPlay').setAttribute('aria-label', 'Play'); cancelAnimationFrame(raf);
+    $('vfxPlay').textContent = '▶'; $('vfxPlay').setAttribute('aria-label', 'Play'); cancelAnimationFrame(raf); draw();
   }
   function startPreview() {
     if (!ab) return; const x = ensureCtx(); x.resume();
     o.mainAudio.pause();
     if (offset >= ab.duration - 0.2) offset = 0;
-    // After = through the chain (with quieter pauses if on); Before = the untouched original, in step
+    // After = through the chain (with quieter pauses if on); Before = the untouched recording, in step
     const s = x.createBufferSource(); s.buffer = fx.gate && gated ? gated : ab; s.connect(c!.input);
     if (s.buffer !== ab) { const d = x.createBufferSource(); d.buffer = ab; d.connect(dry!); d.start(0, offset); src2 = d; } else s.connect(dry!);
     s.onended = () => { if (src === s) { src = null; offset = 0; stopPreview(false); } };
     s.start(0, offset); startedAt = x.currentTime; src = s;
     $('vfxPlay').textContent = '❚❚'; $('vfxPlay').setAttribute('aria-label', 'Pause');
+    const loop = () => { draw(); $('vfxPos').textContent = fmtT(pos()) + ' / ' + fmtT(ab!.duration); raf = requestAnimationFrame(loop); }; loop();
   }
-  // the source buffer changes when "Quieten pauses" turns on or off: restart at the same spot
   function swapSource() { if (playing()) { stopPreview(true); startPreview(); } }
 
   // ---------- the graph ----------
   const xOf = (f: number) => (Math.log(f / F0) / Math.log(F1 / F0)) * cv.width;
-  const fOf = (x: number) => F0 * Math.pow(F1 / F0, x / cv.width);
-  const yOf = (db: number) => cv.height / 2 - (db / DB) * (cv.height / 2 - 18);
-  const dbOf = (y: number) => Math.round(((cv.height / 2 - y) / (cv.height / 2 - 18)) * DB);
+  const fOf = (x: number) => F0 * Math.pow(F1 / F0, Math.max(0, Math.min(cv.width, x)) / cv.width);
+  const top = 20, bot = 34, mid = () => top + (cv.height - top - bot) / 2;
+  const yOf = (db: number) => mid() - (db / DB) * ((cv.height - top - bot) / 2);
+  const dbOf = (y: number) => ((mid() - y) / ((cv.height - top - bot) / 2)) * DB;
+  const COL = ['#ff8a5c', '#f5c84c', '#4cc9f0', '#b38cff'];
+  const dots = () => [
+    { k: 'hp', x: xOf(fx.hp || 25), y: yOf(0) },
+    { k: 'lp', x: xOf(fx.lp || 19000), y: yOf(0) },
+    ...fx.b.map((b, i) => ({ k: 'b' + i, x: xOf(b.f), y: yOf(b.g) })),
+  ];
   function draw() {
     const g = cv.getContext('2d'); if (!g) return; const W = cv.width, H = cv.height;
     g.clearRect(0, 0, W, H);
-    g.strokeStyle = 'rgba(255,255,255,.08)'; g.lineWidth = 1; g.font = '600 18px system-ui'; g.fillStyle = 'rgba(255,255,255,.35)';
-    [100, 1000, 10000].forEach(f => { const x = xOf(f); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); g.fillText(f >= 1000 ? f / 1000 + 'k' : String(f), x + 4, H - 6); });
-    g.beginPath(); g.moveTo(0, H / 2); g.lineTo(W, H / 2); g.stroke();
-    // the curve: the real response of the filters
-    const x0 = ensureCtx(); void x0; const N = 160, fr = new Float32Array(N), mag = new Float32Array(N), ph = new Float32Array(N), tot = new Float32Array(N).fill(1);
+    // grid: frequencies, and dB lines, with the 0 dB line through the middle
+    g.font = '600 15px system-ui'; g.lineWidth = 1;
+    [50, 100, 200, 500, 1000, 2000, 5000, 10000].forEach(f => { const x = xOf(f); g.strokeStyle = 'rgba(255,255,255,.06)'; g.beginPath(); g.moveTo(x, top); g.lineTo(x, H - bot); g.stroke(); g.fillStyle = 'rgba(255,255,255,.38)'; g.fillText(f >= 1000 ? f / 1000 + 'k' : String(f), x - 10, H - 12); });
+    [-12, -6, 6, 12].forEach(d => { const y = yOf(d); g.strokeStyle = 'rgba(255,255,255,.05)'; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); g.fillStyle = 'rgba(255,255,255,.3)'; g.fillText((d > 0 ? '+' : '') + d, 6, y - 4); });
+    g.strokeStyle = 'rgba(255,255,255,.3)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(0, mid()); g.lineTo(W, mid()); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.3)'; g.fillText('0 dB', 6, mid() - 5);
+    const x0 = ensureCtx();
+    // live spectrum while it plays
+    if (playing() && an) {
+      const d = new Float32Array(an.frequencyBinCount); an.getFloatFrequencyData(d);
+      g.beginPath(); g.moveTo(0, H - bot);
+      for (let px = 0; px <= W; px += 3) { const f = fOf(px), i = Math.min(d.length - 1, Math.round(f / (x0.sampleRate / 2) * d.length)); const v = Math.max(0, Math.min(1, (d[i] + 100) / 80)); g.lineTo(px, H - bot - v * (H - top - bot)); }
+      g.lineTo(W, H - bot); g.closePath(); g.fillStyle = 'rgba(255,255,255,.07)'; g.fill();
+    }
+    // the EQ line: the real response of the filters
+    const N = 200, fr = new Float32Array(N), mag = new Float32Array(N), ph = new Float32Array(N), tot = new Float32Array(N).fill(1);
     for (let i = 0; i < N; i++) fr[i] = fOf((i / (N - 1)) * W);
-    [c!.hp, ...c!.bands].forEach(n => { n.getFrequencyResponse(fr, mag, ph); for (let i = 0; i < N; i++) tot[i] *= mag[i]; });
+    c!.filters.forEach(n => { n.getFrequencyResponse(fr, mag, ph); for (let i = 0; i < N; i++) tot[i] *= mag[i]; });
     g.beginPath();
-    for (let i = 0; i < N; i++) { const db = Math.max(-DB - 6, 20 * Math.log10(tot[i] || 1e-6)), x = (i / (N - 1)) * W, y = yOf(db); i ? g.lineTo(x, y) : g.moveTo(x, y); }
-    g.strokeStyle = '#25DD5F'; g.lineWidth = 4; g.stroke();
-    g.lineTo(W, H); g.lineTo(0, H); g.closePath(); g.fillStyle = 'rgba(37,221,95,.08)'; g.fill();
+    for (let i = 0; i < N; i++) { const db = Math.max(-DB - 4, Math.min(DB + 4, 20 * Math.log10(tot[i] || 1e-6))), x = (i / (N - 1)) * W, y = yOf(db); i ? g.lineTo(x, y) : g.moveTo(x, y); }
+    g.strokeStyle = '#25DD5F'; g.lineWidth = 3.5; g.stroke();
+    g.lineTo(W, mid()); g.lineTo(0, mid()); g.closePath(); g.fillStyle = 'rgba(37,221,95,.12)'; g.fill();
     // the dots
-    dots().forEach(d => { g.beginPath(); g.arc(d.x, d.y, d.k === drag ? 15 : 12, 0, Math.PI * 2); g.fillStyle = d.k === 'cut' ? '#fff' : '#25DD5F'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#18181c'; g.stroke(); });
+    dots().forEach(d => {
+      const i = d.k[0] === 'b' ? +d.k[1] : -1, on = d.k === sel || d.k === drag;
+      g.beginPath(); g.arc(d.x, d.y, on ? 14 : 11, 0, Math.PI * 2); g.fillStyle = i < 0 ? '#fff' : COL[i]; g.fill();
+      g.lineWidth = on ? 4 : 3; g.strokeStyle = on ? '#fff' : '#15151a'; g.stroke();
+    });
   }
-  const dots = () => [
-    { k: 'cut', x: xOf(Math.max(F0, fx.cut || F0)), y: yOf(0) },
-    ...BANDS.map(b => ({ k: b.k as string, x: xOf(b.f), y: yOf((fx as any)[b.k]) })),
-  ];
-  let drag = '';
-  const tip = (s: string) => ($('vfxTip').textContent = s);
-  const describe = (k: string) => k === 'cut' ? (fx.cut ? `Low cut: below ${fx.cut} Hz removed` : 'Low cut: off (drag right)') : (() => { const b = BANDS.find(b => b.k === k)!; const v = (fx as any)[k]; return `${b.name}: ${v > 0 ? '+' : ''}${v} dB`; })();
-  const pt = (e: PointerEvent) => { const r = cv.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * cv.width, y: ((e.clientY - r.top) / r.height) * cv.height }; };
+  const nameOf = (k: string) => k === 'hp' ? 'Low cut' : k === 'lp' ? 'High cut' : BDEF[+k[1]].name;
+  function showSel() {
+    if (!sel) { $('vfxBn').textContent = 'Drag a dot'; $('vfxBv').textContent = 'White dots cut the bottom end and the top end'; $('vfxQ').hidden = true; return; }
+    $('vfxBn').textContent = nameOf(sel);
+    if (sel === 'hp') $('vfxBv').textContent = fx.hp ? 'removes below ' + fmtF(fx.hp) : 'off · drag right';
+    else if (sel === 'lp') $('vfxBv').textContent = fx.lp ? 'removes above ' + fmtF(fx.lp) : 'off · drag left';
+    else { const b = fx.b[+sel[1]]; $('vfxBv').textContent = `${fmtF(b.f)} · ${b.g > 0 ? '+' : ''}${b.g.toFixed(1)} dB · Q ${b.q.toFixed(1)}`; }
+    $('vfxQ').hidden = sel[0] !== 'b';
+  }
+  const pt = (e: PointerEvent | WheelEvent) => { const r = cv.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * cv.width, y: ((e.clientY - r.top) / r.height) * cv.height }; };
+  const nearest = (p: { x: number; y: number }, max = 70) => { let best = '', bd = 1e9; dots().forEach(d => { const dd = Math.hypot(d.x - p.x, d.y - p.y); if (dd < bd) { bd = dd; best = d.k; } }); return bd <= max ? best : ''; };
+  let lastTap = 0, lastKey = '';
   cv.addEventListener('pointerdown', e => {
-    const p = pt(e); let best = '', bd = 1e9;
-    dots().forEach(d => { const dd = Math.hypot(d.x - p.x, (d.y - p.y) * 0.6); if (dd < bd) { bd = dd; best = d.k; } });
-    if (bd > 90) return; drag = best; cv.setPointerCapture(e.pointerId); tip(describe(drag)); move(e); e.preventDefault();
+    const k = nearest(pt(e)); if (!k) return;
+    // double tap a dot: back to where it started
+    if (k === lastKey && Date.now() - lastTap < 350) { resetDot(k); lastTap = 0; return; }
+    lastTap = Date.now(); lastKey = k;
+    drag = sel = k; cv.setPointerCapture(e.pointerId); e.preventDefault(); showSel(); draw();
   });
   const move = (e: PointerEvent) => {
-    if (!drag) return; const p = pt(e);
-    if (drag === 'cut') { const f = Math.round(fOf(p.x) / 5) * 5; fx.cut = f < 55 ? 0 : Math.min(CUT_MAX, f); }
-    else (fx as any)[drag] = Math.max(-DB, Math.min(DB, dbOf(p.y)));
-    changed(); tip(describe(drag));
+    if (!drag) return; const p = pt(e), f = fOf(p.x);
+    if (drag === 'hp') fx.hp = f < 28 ? 0 : Math.round(Math.min(HP_MAX, f));
+    else if (drag === 'lp') fx.lp = f > 18500 ? 0 : Math.round(Math.max(LP_MIN, f) / 100) * 100;
+    else { const b = fx.b[+drag[1]]; b.f = Math.round(Math.max(30, Math.min(18000, f))); b.g = Math.round(Math.max(-DB, Math.min(DB, dbOf(p.y))) * 2) / 2; }
+    changed();
   };
   cv.addEventListener('pointermove', move);
-  const up = () => { if (!drag) return; drag = ''; draw(); setTimeout(() => { if (!drag) tip('Drag the dots. White = low cut.'); }, 1800); };
+  const up = () => { drag = ''; draw(); };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('wheel', e => { const k = sel[0] === 'b' ? sel : nearest(pt(e), 90); if (!k || k[0] !== 'b') return; e.preventDefault(); sel = k; setQ(e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
+  function setQ(m: number) { if (sel[0] !== 'b') return; const b = fx.b[+sel[1]]; b.q = Math.round(Math.max(0.3, Math.min(8, b.q * m)) * 10) / 10; changed(); }
+  function resetDot(k: string) { if (k === 'hp') fx.hp = 0; else if (k === 'lp') fx.lp = 0; else { const i = +k[1]; fx.b[i] = { f: BDEF[i].f, g: 0, q: BDEF[i].q }; } sel = k; changed(); }
+  $('vfxQm').onclick = () => setQ(1 / 1.3); $('vfxQp').onclick = () => setQ(1.3);
 
   function changed() {
-    c?.set(fx); draw();
-    $('vfxLevel').checked = fx.level; $('vfxGate').checked = fx.gate;
-    $('vfxOpt').classList.toggle('on', same(fx, OPTIMISE));
+    c?.set(fx); if (!playing()) draw(); showSel();
+    $('vfxLevel').checked = fx.level; $('vfxGate').checked = fx.gate; $('vfxRev').checked = !!fx.rev; $('vfxEcho').checked = !!fx.echo;
+    document.querySelectorAll('#vfxPre button').forEach(b => { const k = (b as HTMLElement).dataset.p; const p = k === 'flat' ? FLAT : PRESETS.find(x => x.k === k)?.fx; b.classList.toggle('on', !!p && same(fx, p)); });
     $('vfxSave').disabled = busy || !ab || same(fx, saved);
   }
   function setAB(v: boolean) {
     after = v; document.querySelectorAll('#vfx .vfxab button').forEach(b => b.classList.toggle('on', (b as HTMLElement).dataset.ab === (v ? '1' : '0')));
     if (wet && dry && ctx) { const now = ctx.currentTime; wet.gain.setTargetAtTime(v ? 1 : 0, now, 0.015); dry.gain.setTargetAtTime(v ? 0 : 1, now, 0.015); }
   }
-
-  $('vfxOpt').onclick = () => { fx = { ...OPTIMISE }; if (!gated && ab && ctx) gated = quietenPauses(ab, ctx); swapSource(); setAB(true); changed(); if (!playing() && ab) startPreview(); tip('Optimised: low cut, less boom, more clarity, even volume.'); };
-  $('vfxReset').onclick = () => { fx = { ...FLAT }; swapSource(); changed(); tip('Flat: no changes.'); };
+  const needGate = () => { if (fx.gate && !gated && ab && ctx) gated = quietenPauses(ab, ctx); };
+  document.querySelectorAll('#vfxPre button').forEach(b => ((b as HTMLElement).onclick = () => {
+    const k = (b as HTMLElement).dataset.p, p = PRESETS.find(x => x.k === k);
+    const keep = { rev: fx.rev, echo: fx.echo }; fx = clone(p ? p.fx : FLAT); if (p) Object.assign(fx, keep); needGate(); swapSource(); setAB(true); sel = ''; changed();
+    msg(p ? p.tip : 'Flat: no changes.'); if (p && !playing() && ab) startPreview();
+  }));
   $('vfxLevel').onchange = () => { fx.level = $('vfxLevel').checked; changed(); };
-  $('vfxGate').onchange = () => { fx.gate = $('vfxGate').checked; if (fx.gate && !gated && ab && ctx) gated = quietenPauses(ab, ctx); swapSource(); changed(); };
+  $('vfxRev').onchange = () => { fx.rev = $('vfxRev').checked; changed(); };
+  $('vfxEcho').onchange = () => { fx.echo = $('vfxEcho').checked; changed(); };
+  $('vfxGate').onchange = () => { fx.gate = $('vfxGate').checked; needGate(); swapSource(); changed(); };
   document.querySelectorAll('#vfx .vfxab button').forEach(b => ((b as HTMLElement).onclick = () => { setAB((b as HTMLElement).dataset.ab === '1'); if (!playing()) startPreview(); }));
   $('vfxPlay').onclick = () => (playing() ? stopPreview(true) : startPreview());
   $('vfxX').onclick = () => close();
@@ -199,36 +288,39 @@ export function initVoiceFx(o: Opts) {
   $('vfxSave').onclick = async () => {
     if (!ab || !t || busy) return; const memo = t; busy = true; stopPreview(true); changed();
     try {
-      await o.save(memo, ab, { ...fx }, (x, s) => msg(`${s} ${Math.round(x * 100)}%`));
-      saved = { ...fx }; localStorage.setItem(key(memo.id), JSON.stringify(fx));
-      if (isFlat(fx)) localStorage.removeItem(key(memo.id));
-      msg('Saved ✓ The memo now plays with this sound.'); $('vfxUndo').hidden = isFlat(fx);
+      await o.save(memo, ab, clone(fx), (x, s) => msg(`${s} ${Math.round(x * 100)}%`));
+      saved = clone(fx); if (isFlat(fx)) localStorage.removeItem(key(memo.id)); else localStorage.setItem(key(memo.id), JSON.stringify(fx));
+      msg('Saved ✓ The memo now plays with this sound.'); $('vfxUndo').hidden = false;
       o.toast(`"${memo.title}" saved with the new voice sound ✓`);
     } catch (e: any) { msg('Could not save: ' + (e?.message || e)); }
     busy = false; changed();
   };
   $('vfxUndo').onclick = async () => {
     if (!t || busy) return; const memo = t; busy = true; stopPreview(true); msg('Restoring the original…');
-    try { await o.restore(memo); localStorage.removeItem(key(memo.id)); saved = { ...FLAT }; fx = { ...FLAT }; $('vfxUndo').hidden = true; msg('Original restored ✓'); }
+    try { await o.restore(memo); localStorage.removeItem(key(memo.id)); saved = clone(FLAT); fx = clone(FLAT); $('vfxUndo').hidden = true; ab = null; gated = null; await load(memo); msg('Original restored ✓'); }
     catch (e: any) { msg('Could not restore: ' + (e?.message || e)); }
     busy = false; changed();
   };
 
-  async function open() {
-    const m = o.current(); if (!m || !o.canUse(m)) return;
-    if (t !== m) { stopPreview(false); offset = 0; ab = null; gated = null; }
-    t = m; saved = loadFx(m.id); fx = { ...saved }; box.hidden = false; document.body.classList.add('vfxopen');
-    offset = o.mainAudio.currentTime || offset; setAB(true); tip('Drag the dots. White = low cut.'); changed();
-    $('vfxUndo').hidden = true; o.hasOriginal(m).then(h => { if (t === m) $('vfxUndo').hidden = !h; }).catch(() => {});
-    if (ab) return;
-    msg('Loading the original recording…'); $('vfxOpt').disabled = true;
+  async function load(m: any) {
+    $('vfxPre').classList.add('wait');
     try {
       const blob = await o.source(m); const x = ensureCtx();
       const buf = await x.decodeAudioData(await blob.arrayBuffer());
-      if (t !== m) return; ab = buf; if (fx.gate) gated = quietenPauses(ab, x);
-      msg(isFlat(saved) ? 'Tap Optimise voice, or drag the dots. Press ▶ to listen.' : 'These are the settings it was saved with.');
-    } catch (e: any) { msg('Could not load the audio: ' + (e?.message || e)); }
-    $('vfxOpt').disabled = false; changed();
+      if (t !== m) return; ab = buf; needGate(); $('vfxPos').textContent = fmtT(offset) + ' / ' + fmtT(ab.duration);
+    } finally { $('vfxPre').classList.remove('wait'); }
+  }
+  async function open() {
+    const m = o.current(); if (!m || !o.canUse(m)) return;
+    if (t !== m) { stopPreview(false); offset = 0; ab = null; gated = null; }
+    t = m; saved = loadFx(m.id); fx = clone(saved); sel = ''; box.hidden = false; document.body.classList.add('vfxopen');
+    offset = o.mainAudio.currentTime || offset; setAB(true); changed();
+    $('vfxUndo').hidden = true; o.hasOriginal(m).then(h => { if (t === m) $('vfxUndo').hidden = !h; }).catch(() => {});
+    if (ab) return;
+    msg('Loading the recording…');
+    try { await load(m); msg(isFlat(saved) ? 'Tap ✨ Optimise voice, or drag the dots. Press ▶ to listen.' : 'These are the settings it was saved with.'); }
+    catch (e: any) { msg('Could not load the audio: ' + (e?.message || e)); }
+    changed();
   }
   function close() { stopPreview(true); box.hidden = true; document.body.classList.remove('vfxopen'); }
   return { open, close, isOpen: () => !box.hidden, forget: () => { if (!box.hidden) close(); t = null; ab = null; gated = null; } };

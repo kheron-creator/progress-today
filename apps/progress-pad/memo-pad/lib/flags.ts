@@ -43,7 +43,7 @@ export const FLAGS: FlagDef[] = [
   { key: 'view_captions', name: 'Captions view (the words, read along)', where: 'Centre', launch: 'on' },
   { key: 'lofi', name: 'Lofi scenes', where: 'Centre', launch: 'off', staging: 'off' },
   { key: 'transcribe', name: 'Transcribe: a "Make captions" button for your own memos, and new recordings and uploads make their captions by themselves', where: 'Centre', launch: 'off' },
-  { key: 'voice_fx', name: 'Voice: "Optimise voice" and a simple EQ graph for your own memos (over the captions; the original is kept)', where: 'Centre', launch: 'off' },
+  { key: 'voice_fx', name: 'Voice: vocal production for your own memos (Optimise voice and presets, a Logic-style EQ with low and high cut, even volume, quieter pauses; over the captions, the original is kept)', where: 'Centre', launch: 'off' },
   { key: 'transcript_btn', name: 'Transcript button', where: 'Centre, bottom left', launch: 'off' },
   { key: 'lanes', name: 'Voice and beat lanes (X3-2): two players under the main one, each with play, a waveform to drag and its own volume, plus Play both', where: 'Player', launch: 'on' },
   { key: 'lane_fold', name: '"Hide beat" button (folds the beat player away)', where: 'Player', launch: 'off', staging: 'off' },
