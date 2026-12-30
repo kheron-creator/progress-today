@@ -94,6 +94,12 @@ export function initEditMemo(o: Opts) {
   document.body.insertAdjacentHTML('beforeend', `<div class="cv" id="edDlg"><div class="box eddlg" role="dialog" aria-labelledby="edH">
     <div class="edtop"><h3 id="edH">Edit memo</h3><span class="edttl" id="edTtl"></span></div>
     <p class="lead edlead" id="edLead">Tap a phrase to select it, then drag its white line up or down to change its volume. Drag across the wave to select more. Drag a coloured bar to move a chapter.</p>
+    <div class="edtoolset" id="edTools" role="radiogroup" aria-label="Tool">
+      <button type="button" role="radio" data-tool="pointer" class="on" title="Pointer: tap a phrase to select it, drag chapter bars and volume lines">↖ Pointer</button>
+      <button type="button" role="radio" data-tool="marquee" title="Marquee: drag across the wave to select any part">⬚ Marquee</button>
+      <button type="button" role="radio" data-tool="scissors" title="Scissors: tap a phrase or drag across a part to cut it out">✂ Scissors</button>
+      <button type="button" role="radio" data-tool="zoom" title="Zoom: tap to zoom in, drag across a part to fill the screen with it, Shift or Alt tap to zoom out">🔍 Zoom</button>
+    </div>
     <div class="edwrap" id="edWrap"><canvas id="edCv"></canvas></div>
     <canvas id="edOv" class="edov" aria-hidden="true"></canvas>
     <div class="edrow edtime"><button type="button" class="edplay" id="edPlay" aria-label="Play">▶</button><span id="edClock">0:00 / 0:00</span><span class="edsel" id="edSel"></span>
@@ -154,7 +160,7 @@ export function initEditMemo(o: Opts) {
     const view0 = wrap.scrollLeft - 20, view1 = wrap.scrollLeft + wrap.clientWidth + 20, mid = h / 2 + 8;
     // chapters: tinted bands, bar and a handle at the top
     st.chapters.forEach((c, k) => { const x0 = xOf(c.t), x1 = xOf(st.chapters[k + 1]?.t ?? total); cx.fillStyle = COLS[k % COLS.length]; cx.globalAlpha = 0.08; cx.fillRect(x0, 0, x1 - x0, h); cx.globalAlpha = 1; });
-    if (sel) { const a = xOf(sel[0]), b = xOf(sel[1]); cx.fillStyle = 'rgba(90,169,255,.22)'; cx.fillRect(a, 0, b - a, h); cx.fillStyle = '#5AA9FF'; cx.fillRect(a - 1, 0, 2, h); cx.fillRect(b - 1, 0, 2, h); }
+    if (sel) { const a = xOf(sel[0]), b = xOf(sel[1]), red = drag?.kind === 'cut'; cx.fillStyle = red ? 'rgba(255,90,110,.28)' : 'rgba(90,169,255,.22)'; cx.fillRect(a, 0, b - a, h); cx.fillStyle = red ? '#ff5a6e' : '#5AA9FF'; cx.fillRect(a - 1, 0, 2, h); cx.fillRect(b - 1, 0, 2, h); }
     const step = Math.max(1, Math.round(2)), n = peaks.length;
     for (let x = Math.max(0, Math.floor(view0)); x < Math.min(w, view1); x += step) {
       const i0 = Math.floor(x / w * n), i1 = Math.max(i0 + 1, Math.floor((x + step) / w * n)); let m = 0; for (let i = i0; i < i1 && i < n; i++) m = Math.max(m, peaks[i]);
@@ -204,17 +210,23 @@ export function initEditMemo(o: Opts) {
   function scrollTo(t: number) { if (zoom <= 1) return; const x = xOf(t); if (x < wrap.scrollLeft + 30 || x > wrap.scrollLeft + wrap.clientWidth - 30) wrap.scrollLeft = x - wrap.clientWidth / 3; }
 
   // ---------- pointer: select, move chapter bars, set the playhead ----------
-  let drag: null | { kind: 'sel' | 'ch' | 'edge' | 'vol'; k?: number; x0: number; t0: number; moved: boolean; edge?: 0 | 1 } = null;
+  // tools (Kheron 30 Dec, like Logic's tool menu but only the main ones)
+  type Tool = 'pointer' | 'marquee' | 'scissors' | 'zoom'; let tool: Tool = 'pointer';
+  const TOOL_TIP: Record<Tool, string> = { pointer: 'Pointer: tap a phrase to select it. Drag its white line for volume, or drag a coloured bar to move a chapter.', marquee: 'Marquee: drag across the wave to select any part.', scissors: 'Scissors: tap a phrase or drag across a part to cut it out. Undo puts it back.', zoom: 'Zoom: tap to zoom in, drag across a part to fill the screen with it. Shift or Alt tap zooms out.' };
+  function setTool(t: Tool) { tool = t; wrap.dataset.tool = t; $('edTools').querySelectorAll('button').forEach((b: HTMLElement) => { const on = b.dataset.tool === t; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }); $('edLead').textContent = TOOL_TIP[t]; }
+  $('edTools').addEventListener('click', (e: Event) => { const b = (e.target as HTMLElement).closest('button') as HTMLElement | null; if (b?.dataset.tool) setTool(b.dataset.tool as Tool); });
+  let drag: null | { kind: 'sel' | 'ch' | 'edge' | 'vol' | 'scrub' | 'cut' | 'zoom'; k?: number; x0: number; t0: number; moved: boolean; edge?: 0 | 1 } = null;
   cv.addEventListener('pointerdown', e => {
     if (busy || rec) return; stopPlay();
     const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    if (tool === 'scissors' || tool === 'zoom') { drag = { kind: tool === 'zoom' ? 'zoom' : 'cut', x0: x, t0: tOf(x), moved: false }; (drag as any).alt = e.altKey || e.shiftKey; if (tool === 'scissors') sel = null; cv.setPointerCapture(e.pointerId); e.preventDefault(); return; }
     let k = -1, best = 12; st.chapters.forEach((c, i) => { if (!i) return; const dx = Math.abs(xOf(c.t) - x); if (dx < best && (y < 28 || dx < 6)) { best = dx; k = i; } });
     const vh = sel && sel[1] - sel[0] >= 0.1 && x >= xOf(sel[0]) - 4 && x <= xOf(sel[1]) + 4 && Math.abs(y - yOfDb(selDb(), r.height)) < 14;
     if (vh && sel) { drag = { kind: 'vol', x0: x, t0: 0, moved: false }; volBase = { segs: st.segs.map(s => ({ ...s })), y0: y, db: selDb(), lvl: 0 }; }
     else if (k > 0) drag = { kind: 'ch', k, x0: x, t0: st.chapters[k].t, moved: false };
     else if (sel && Math.abs(xOf(sel[0]) - x) < 10) drag = { kind: 'edge', edge: 0, x0: x, t0: tOf(x), moved: false };
     else if (sel && Math.abs(xOf(sel[1]) - x) < 10) drag = { kind: 'edge', edge: 1, x0: x, t0: tOf(x), moved: false };
-    else drag = { kind: 'sel', x0: x, t0: tOf(x), moved: false };
+    else drag = { kind: tool === 'pointer' ? 'scrub' : 'sel', x0: x, t0: tOf(x), moved: false };
     cv.setPointerCapture(e.pointerId); e.preventDefault();
   });
   cv.addEventListener('pointermove', e => {
@@ -228,15 +240,27 @@ export function initEditMemo(o: Opts) {
     }
     if (Math.abs(x - drag.x0) > 4) drag.moved = true; if (!drag.moved) return;
     if (drag.kind === 'ch') { const k = drag.k!, lo = st.chapters[k - 1].t + 0.3, hi = (st.chapters[k + 1]?.t ?? total) - 0.3; if (!(drag as any).pushed) { push(); (drag as any).pushed = true; } st.chapters[k].t = Math.max(lo, Math.min(hi, t)); head = st.chapters[k].t; }
+    else if (drag.kind === 'scrub') { head = t; scrollTo(t); }
+    else if (drag.kind === 'cut' || drag.kind === 'zoom') { sel = [Math.min(drag.t0, t), Math.max(drag.t0, t)]; }
     else if (drag.kind === 'edge' && sel) { sel[drag.edge!] = t; if (sel[0] > sel[1]) { sel = [sel[1], sel[0]]; drag.edge = drag.edge ? 0 : 1; } head = sel[0]; }
     else { sel = [Math.min(drag.t0, t), Math.max(drag.t0, t)]; head = sel[0]; }
     paintSel(); draw();
   });
   const up = (e: PointerEvent) => {
     if (!drag) return; const r = cv.getBoundingClientRect(), x = e.clientX - r.left;
+    if (drag.kind === 'cut' || drag.kind === 'zoom') {
+      const t = tOf(x), d = drag as any; let range: [number, number] | null = null;
+      if (drag.moved && sel) range = [sel[0], sel[1]]; else if (!drag.moved) { const bk = blocks().find(([a, b]) => t >= a && t <= b); if (bk && drag.kind === 'cut') range = [bk[0], bk[1]]; }
+      drag = null;
+      if (d.kind === 'cut') { if (range && range[1] - range[0] >= 0.05) { push(); del(range[0], range[1]); sel = null; head = range[0]; rebuild(); msg(`Cut out ${(range[1] - range[0]).toFixed(1)} seconds. Undo puts it back.`); } else { sel = null; head = t; paintSel(); draw(); } return; }
+      if (range && range[1] - range[0] >= 0.2) { sel = null; paintSel(); zoom = Math.max(1, Math.min(64, total / (range[1] - range[0]))); draw(); wrap.scrollLeft = xOf(range[0]); head = range[0]; draw(); }
+      else { head = t; sel = null; paintSel(); setZoom(d.alt ? zoom / 2 : zoom * 2); }
+      return;
+    }
+    if (drag.kind === 'scrub') { if (drag.moved) { drag = null; draw(); return; } }
     if (drag.kind === 'ch' && drag.moved) { snapChapter(drag.k!); renderCh(); $('edSave').disabled = busy; }
     else if (drag.kind === 'vol') { if (drag.moved) { const d = selDb(); msg(`Volume of the selection ${d >= 0 ? '+' : ''}${d.toFixed(1)} dB against the rest of the memo.${peakOver() ? ' Red bars are too loud and will be turned down a little when you save.' : ''}`); } volBase = null; }
-    else if (!drag.moved) { const t = tOf(x), bk = blocks().find(([a, b]) => t >= a && t <= b); if (bk) { sel = [bk[0], bk[1]]; head = bk[0]; msg('Phrase selected. Drag its white line up or down to change its volume, or delete it.'); } else { head = t; sel = null; } paintSel(); }
+    else if (!drag.moved) { const t = tOf(x), bk = tool === 'pointer' ? blocks().find(([a, b]) => t >= a && t <= b) : undefined; if (bk) { sel = [bk[0], bk[1]]; head = bk[0]; msg('Phrase selected. Drag its white line up or down to change its volume, or delete it.'); } else { head = t; sel = null; } paintSel(); }
     else if (sel && sel[1] - sel[0] < 0.05) { sel = null; paintSel(); }
     drag = null; draw();
   };
@@ -437,7 +461,7 @@ export function initEditMemo(o: Opts) {
 
   return async function open(t: any) {
     if (!t) return; o.pauseMain();
-    track = t; undo = []; dirty = false; sel = null; head = 0; zoom = 1; busy = true; sources = []; srcPeaks = []; bufs.clear();
+    track = t; undo = []; dirty = false; sel = null; head = 0; zoom = 1; setTool('pointer'); busy = true; sources = []; srcPeaks = []; bufs.clear();
     $('edTtl').textContent = t.title || ''; $('edClose').textContent = 'CANCEL'; dlg.classList.add('open', 'busy');
     st = { segs: [], chapters: [], words: [], added: false }; rebuild(); msg('Loading the memo…');
     try {

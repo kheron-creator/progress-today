@@ -2379,9 +2379,25 @@ const segOn = (id, v) => { const s: any = $(id); if (![...s.options].some(o => +
 // Only a playlist CLIP (part of a track) keeps playing straight through, so its start and end stay right.
 // Kheron 26 Dec: Say each and the pauses only work on affirmation lines (lib/affirm.ts), never in an intro or a podcast
 let affKey = '', aff: AffMap | null = null;
-// Kheron 30 Dec: on your own memos (recordings and uploads) every line counts, so Say each and the pauses always work there
-const affOf = () => { if (!cur?.words?.length) return null; const own = isOwn(cur) && !hostedUrl(cur), k = cur.id + ':' + cur.words.length + ':' + cur.words[0].start + ':' + own; if (k !== affKey) { affKey = k; aff = affirmMap(cur.words); if (own) aff = { ...aff, isAff: true, startWord: 0, startT: 0, ok: new Uint8Array(cur.words.length).fill(1) }; } return aff; };
-const each = lineRepeater(audio, () => cur?.words, () => !!rep || (!!pl && !!cur && !wholeItem(pl.p.items[pl.i], cur)), j => !!affOf()?.ok[j]);
+// Kheron 30 Dec: on your own memos (recordings and uploads) every line counts, so Say each and the pauses always work there.
+// A memo with no captions yet is split into lines at the pauses in its waveform (each phrase = one line), so the
+// Short / Medium / Long pause between affirmations happens by itself on recordings too.
+let lwKey = '', lwWords: any[] = [];
+function lineWords() {
+  if (!cur) return null; if (cur.words?.length) return cur.words;
+  if (!isOwn(cur) || !cur.peaks?.length) return null;
+  const k = cur.id + ':' + cur.peaks.length + ':' + cur.duration; if (k === lwKey) return lwWords;
+  const p = cur.peaks, n = p.length, s = Array.from(p as ArrayLike<number>).sort((a, b) => a - b), q = f => s[Math.min(n - 1, Math.floor(f * n))] || 0;
+  const thr = q(0.1) + (q(0.9) - q(0.1)) * 0.15, minGap = Math.round(0.35 * BPS), out = [];
+  let a = -1, quiet = 0;
+  for (let i = 0; i <= n; i++) {
+    const loud = i < n && p[i] >= thr;
+    if (loud) { if (a < 0) a = i; quiet = 0; } else if (a >= 0) { quiet++; if (quiet >= minGap || i === n) { const e = i - quiet + 1; if ((e - a) / BPS >= 0.4) out.push({ text: '…', start: a / BPS, end: e / BPS, p: 1 }); a = -1; quiet = 0; } }
+  }
+  lwKey = k; lwWords = out; return out;
+}
+const affOf = () => { const W = lineWords(); if (!W?.length) return null; const own = isOwn(cur) && !hostedUrl(cur), k = cur.id + ':' + W.length + ':' + W[0].start + ':' + own; if (k !== affKey) { affKey = k; aff = affirmMap(W); if (own) aff = { ...aff, isAff: true, startWord: 0, startT: 0, ok: new Uint8Array(W.length).fill(1) }; } return aff; };
+const each = lineRepeater(audio, () => lineWords(), () => !!rep || (!!pl && !!cur && !wholeItem(pl.p.items[pl.i], cur)), j => !!affOf()?.ok[j]);
 // Kheron 26 Dec: no Say each (twice / 3×) on the live site, every line is said once there; staging keeps it
 each.set(LIVE ? 1 : localStorage.getItem('mp.each') || 1); each.gap(localStorage.getItem('mp.gap') || 0);
 if (LIVE) { const l = document.getElementById('eachSeg')?.closest('label'); if (l) l.hidden = true; }
@@ -2389,13 +2405,13 @@ audio.loop = loopPref();
 function showOpts() {
   const v = audio.playbackRate || 1; segOn('speed', v); segOn('eachSeg', each.n); segOn('gapSeg', each.g);
   try { tapPaint(); } catch {}
-  $('lineOpts').hidden = !cur?.words?.length; $('loopTrack').checked = audio.loop;
+  $('lineOpts').hidden = !lineWords()?.length; $('loopTrack').checked = audio.loop;
   { const m = affOf(), on = each.n > 1 || each.g > 0; let h = document.getElementById('affHint');
     if (!h) { h = document.createElement('small'); h.id = 'affHint'; h.className = 'affhint'; $('lineOpts').after(h); }
     $('lineOpts').classList.toggle('noaff', !!m && !m.isAff);
     h.hidden = !m; h.textContent = !m ? '' : !m.isAff ? 'This track isn’t affirmations, so it plays straight through.' : `${LIVE ? 'Pauses work' : 'Works'} on the affirmations only${m.startT > 1 ? `, from ${clockFmt(m.startT).replace(/\.\d+$/, '')} (the intro plays straight through)` : ''}.`;
     h.classList.toggle('dim', !on && !!m?.isAff); }
-  const extra = cur?.words?.length ? [each.n > 1 ? `${each.n}×` : '', each.g ? 'pauses' : ''].filter(Boolean) : [];
+  const extra = lineWords()?.length ? [each.n > 1 ? `${each.n}×` : '', each.g ? 'pauses' : ''].filter(Boolean) : [];
   if (LAUNCH) { $('setBtn').innerHTML = `<b class="spd">${+v.toFixed(2)}×</b>`; $('setBtn').setAttribute('aria-label', `Speed ${+v.toFixed(2)}×, beat and voice`); }
   bestPaint(); try { chPanel(); } catch {}
   $('setBtn').classList.toggle('on', v !== (bestRate(cur) || 1) || extra.length > 0 || audio.loop); $('setBtn').title = ['Speed ' + +v.toFixed(2) + '×', ...extra].join(' · ') + (audio.loop ? ' · loop' : '');
