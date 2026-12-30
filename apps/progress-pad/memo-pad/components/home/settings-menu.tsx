@@ -34,6 +34,7 @@ export function SettingsMenu() {
         <select id="ppTrig" className="ppsel"><option value="">None</option></select>
       </div>
       <button className="act" id="convBtn">Make an MP3 from a file</button>{" "}
+      <button className="act own" id="txMenu" data-ff="transcribe">Make captions (transcribe)</button>{" "}
       <button className="act own" id="pasteBtn">Paste your written script</button>{" "}
       <button className="act own" id="srtBtn">Import transcript (SRT)</button>{" "}
       <button className="act own" id="rechapBtn">Rebuild chapters from transcript</button>{" "}

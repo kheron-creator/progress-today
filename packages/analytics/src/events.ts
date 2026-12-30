@@ -117,7 +117,7 @@ export type EventCatalog = {
   "Memo Pad: Moved Memo to Beats": { memo_id: string };
   "Memo Pad: Started Playlist": { item_count: number };
   "Memo Pad: Shared Playlist": { item_count: number };
-  "Memo Pad: Created Transcript": { memo_id: string; source: "speech" | "captions" };
+  "Memo Pad: Created Transcript": { memo_id: string; source: "speech" | "captions" | "elevenlabs" };
   "Memo Pad: Converted File": { format: string; added_to_library: boolean };
 
   // ---------- Memo Pad: making things ----------
