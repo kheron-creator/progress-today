@@ -133,6 +133,7 @@ The full list is in [`apps/progress-pad/memo-pad/lib/analytics.ts`](apps/progres
 | Event | When | Properties |
 |---|---|---|
 | `Uploaded Memo` | Audio added to the library | `duration_s`, `size_mb`, `compressed` |
+| `Voice Cleaned` | Own memo saved with Optimise voice / EQ (voice_fx) | `memo_id`, `duration_s` |
 | `Played Memo` | A memo starts playing (once per memo per visit) | `memo_id`, `own`, `duration_s`, `in_playlist` |
 | `Finished Memo` | A memo plays to the end | `memo_id`, `duration_s` |
 | `Shared Memo` | Share link made | `memo_id`, `public`, `at` (`memo` / `chapter` / `moment`) |

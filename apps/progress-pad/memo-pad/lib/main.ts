@@ -49,6 +49,7 @@ if (EMBED) {
 if (/[?&]look=[36]\b/.test(location.search)) { localStorage.setItem('mp.viz', 'pad'); localStorage.setItem('mp.padsec', 'pt'); }
 import { popOutSweep } from './sweep';
 import { initRecMemo } from './recmemo';
+import { initVoiceFx, renderFx } from './voicefx';
 import { speakBlob } from './tts';
 import { noteFull, notePreview, notePaths, photoUrls } from './notetext';
 
@@ -348,7 +349,8 @@ async function refreshStorage() {
   storageUsed = used;
   // files with no memo (left behind by an upload that stopped half way), older than an hour
   const hour = Date.now() - 3600e3, paths = new Set(tracks.map(t => t.audio_path)), pend = new Set([...pendingDel.keys()]);
-  orphans = (l.data || []).filter(f => f.id && !paths.has(`${user.id}/${f.name}`) && !pend.has(f.name.replace(/\.\w+$/, '')) && Date.parse(f.created_at || (0 as any)) < hour);
+  const ids = new Set(tracks.map(t => t.id)); // a memo's kept original (Voice clean-up) is not a leftover
+  orphans = (l.data || []).filter(f => f.id && !paths.has(`${user.id}/${f.name}`) && !ids.has(f.name.replace(/(\.orig)?\.\w+$/, '')) && !pend.has(f.name.replace(/\.\w+$/, '')) && Date.parse(f.created_at || (0 as any)) < hour);
   const ob = $('orphBtn'); ob.hidden = !orphans.length;
   if (orphans.length) ob.textContent = `Remove ${orphans.length} leftover file${orphans.length === 1 ? '' : 's'} (${mb(orphans.reduce((a, f) => a + (f.metadata?.size || 0), 0))})`;
   const pct = used / FREE_STORAGE * 100, warn = pct >= 70;
@@ -710,6 +712,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) nowL
 async function select(t) {
   if (cur === t) return; savePos(true); recentSnap = { ...recentMap() }; cur = t; playCounted = null; playSecs = 0; audio.pause(); setSrc(null); stopRep();
   const own = isOwn(t);
+  try { if (voiceFx.isOpen()) voiceFx.close(); } catch {}
   document.body.classList.toggle('readonly', !own);
   $('ttl').contentEditable = own ? 'true' : 'false';
   $('emptycard').style.display = 'none'; $('ttl').textContent = t.title; $('nowT').textContent = t.title; $('nowSub').textContent = launchSub(t.id);
@@ -914,7 +917,8 @@ function deleteTrack(t) {
 async function finishDelete(t) {
   pendingDel.delete(t.id);
   track('Memo Pad: Deleted Memo', { memo_id: t.id });
-  const st = await supabase.storage.from(BUCKET).remove([t.audio_path]);
+  const orig = await voiceOriginal(t).catch(() => null); // a kept original from Voice clean-up goes too
+  const st = await supabase.storage.from(BUCKET).remove([t.audio_path, ...(orig ? [orig] : [])]);
   const del = await supabase.from(TABLE).delete().eq('id', t.id);
   if (del.error || st.error) { tracks.push(t); renderCats(); renderLib(); toast('Could not delete: ' + (del.error || st.error).message, true); return; }
   cacheDel(t.id); setPos(t.id, null, true); refreshStorage();
@@ -1682,6 +1686,7 @@ async function serverTranscribe(t) {
 const canTranscribe = t => !!t && isOwn(t) && !(user && user.guest) && flag('transcribe') !== 'off';
 // "Make captions" under the captions, only on your own memos with none yet
 function capTxBtn() {
+  try { capVfxBtn(); if (voiceFx.isOpen() && !canVoiceFx(cur)) voiceFx.close(); } catch {}
   const b = $('capTx'); if (!b) return;
   const busy = !!cur && (txing === cur || txQueue.includes(cur));
   b.hidden = !cur || !!cur.words?.length || busy || !canTranscribe(cur);
@@ -1692,6 +1697,66 @@ function startTranscribe(t, again?) {
   t._txFailed = false; enqueueTranscribe(t, true, true); capShown = null; renderTranscript(); capTxBtn();
 }
 $('capTx').onclick = e => { e.stopPropagation(); startTranscribe(cur); };
+// ---------- Voice: Optimise voice + simple EQ for your own memos (switch voice_fx) ----------
+// Saving makes a new MP3 ("<id>-v<time>.mp3") and points the memo at it. The first file of the memo ("<id>.mp3", or a
+// copy "<id>.orig.<ext>" for memos stored under another name) is kept, so it can always be restored and every new
+// clean-up starts from the original, not from an earlier one.
+const canVoiceFx = t => !!t && isOwn(t) && !(user && user.guest) && !hostedUrl(t) && flag('voice_fx') !== 'off' && !!t.audio_path;
+const fxName = t => (t.audio_path || '').split('/').pop() || '';
+const isFxCopy = t => /-v\d+\.mp3$/.test(fxName(t));
+async function voiceOriginal(t) {
+  if (!user || !t.audio_path?.startsWith(user.id + '/') || !isFxCopy(t)) return null;
+  const l = await supabase.storage.from(BUCKET).list(user.id, { search: t.id, limit: 100 });
+  const f = (l.data || []).find(f => new RegExp('^' + t.id + '(\\.orig)?\\.\\w+$').test(f.name));
+  return f ? `${user.id}/${f.name}` : null;
+}
+async function pointAt(t, path, blob, ab8k?) {
+  const old = t.audio_path, wasCur = cur === t, at0 = wasCur ? audio.currentTime : 0, wasPlaying = wasCur && !audio.paused;
+  const row: any = { audio_path: path }; if (ab8k) { t.peaks = computePeaks(ab8k); row.peaks = t.peaks; }
+  const { data, error } = await supabase.from(TABLE).update(row).eq('id', t.id).select('updated_at').single();
+  if (error) throw new Error(error.message);
+  t.audio_path = path; t.updated_at = data?.updated_at || t.updated_at; t.blob = blob; cachePut(t); await audioPut(t.id, blob).catch(() => {});
+  if (old && old !== path && /-v\d+\.mp3$/.test(old)) supabase.storage.from(BUCKET).remove([old]).catch(() => {}); // an earlier clean-up
+  if (cur === t) { audio.pause(); setSrc(URL.createObjectURL(blob)); const go = () => { audio.currentTime = at0; if (wasPlaying) audio.play().catch(() => {}); }; audio.readyState >= 1 ? go() : audio.addEventListener('loadedmetadata', go, { once: true }); drawOverview(); }
+  refreshStorage();
+}
+const voiceFx = initVoiceFx({
+  host: $('waveWrap'), current: () => cur, canUse: canVoiceFx, mainAudio: audio, toast: (s, w) => toast(s, w),
+  hasOriginal: async t => !!(await voiceOriginal(t)),
+  source: async t => {
+    const o = await voiceOriginal(t); if (!o) return getBlob(t);
+    const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(o, 600); if (error) throw error;
+    const r = await fetch(data.signedUrl); if (!r.ok) throw new Error('download ' + r.status); return r.blob();
+  },
+  save: async (t, ab, fx, onP) => {
+    if (!navigator.onLine) throw new Error('you are offline');
+    const p = settingsFor('standard', ab.duration, 49); if (lowPower && ab.duration > 1800) p.sr = 22050;
+    onP(0.02, 'Applying the sound…');
+    const done = await renderFx(ab, fx, p.sr);
+    const blob = await compress(done, p, { trim: false, norm: true, fmt: 'mp3' }, x => onP(0.1 + 0.7 * x, 'Making the MP3…'));
+    // keep the original: memos stored under another name get a copy called <id>.orig.<ext> first
+    if (!isFxCopy(t) && fxName(t) && !new RegExp('^' + t.id + '\\.\\w+$').test(fxName(t))) {
+      const ext = fxName(t).split('.').pop() || 'mp3', to = `${user.id}/${t.id}.orig.${ext}`;
+      const cp = await supabase.storage.from(BUCKET).copy(t.audio_path, to); if (cp.error && !/exist|duplicate/i.test(cp.error.message || '')) throw new Error('could not keep the original: ' + cp.error.message);
+    }
+    onP(0.85, 'Uploading…');
+    const path = `${user.id}/${t.id}-v${Date.now()}.mp3`;
+    const up = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: 'audio/mpeg', upsert: false }); if (up.error) throw new Error('upload failed: ' + up.error.message);
+    const ab8 = await decodeAt(blob, 8000);
+    try { await pointAt(t, path, blob, ab8); } catch (e) { supabase.storage.from(BUCKET).remove([path]).catch(() => {}); throw e; }
+    onP(1, 'Saved');
+    track('Memo Pad: Voice Cleaned', { memo_id: t.id, duration_s: Math.round(t.duration || 0) });
+  },
+  restore: async t => {
+    const o = await voiceOriginal(t); if (!o) throw new Error('no original found');
+    const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(o, 600); if (error) throw error;
+    const r = await fetch(data.signedUrl); if (!r.ok) throw new Error('download ' + r.status); const blob = await r.blob();
+    await pointAt(t, o, blob, await decodeAt(blob, 8000));
+  },
+});
+function capVfxBtn() { const b = $('capVfx'); if (b) b.hidden = !canVoiceFx(cur); }
+$('capVfx').onclick = e => { e.stopPropagation(); voiceFx.open(); };
+$('vfxMenu').onclick = () => { $('pop').classList.remove('open'); voiceFx.open(); };
 $('txMenu').onclick = () => {
   $('pop').classList.remove('open'); if (!cur) return;
   if (cur.words.length && !confirm(`Make new captions for "${cur.title}"? The ones it has now (and chapters made from them) will be replaced.`)) return;
