@@ -116,6 +116,8 @@ type Opts = {
   restore: (t: any) => Promise<void>;
   mainAudio: HTMLAudioElement;
   toast: (s: string, warn?: boolean) => void;
+  blockSave?: () => string | null;                      // a reason not to save now (e.g. unsaved Edit memo changes)
+  afterSave?: (t: any, inline: boolean) => void;        // after Save or Restore (Edit memo reloads its wave)
 };
 
 export function initVoiceFx(o: Opts) {
@@ -286,18 +288,19 @@ export function initVoiceFx(o: Opts) {
   $('vfxX').onclick = () => close();
 
   $('vfxSave').onclick = async () => {
-    if (!ab || !t || busy) return; const memo = t; busy = true; stopPreview(true); changed();
+    if (!ab || !t || busy) return; const why = o.blockSave?.(); if (why) { msg(why); return; }
+    const memo = t; busy = true; stopPreview(true); changed();
     try {
       await o.save(memo, ab, clone(fx), (x, s) => msg(`${s} ${Math.round(x * 100)}%`));
       saved = clone(fx); if (isFlat(fx)) localStorage.removeItem(key(memo.id)); else localStorage.setItem(key(memo.id), JSON.stringify(fx));
       msg('Saved ✓ The memo now plays with this sound.'); $('vfxUndo').hidden = false;
-      o.toast(`"${memo.title}" saved with the new voice sound ✓`);
+      o.toast(`"${memo.title}" saved with the new voice sound ✓`); o.afterSave?.(memo, inline());
     } catch (e: any) { msg('Could not save: ' + (e?.message || e)); }
     busy = false; changed();
   };
   $('vfxUndo').onclick = async () => {
     if (!t || busy) return; const memo = t; busy = true; stopPreview(true); msg('Restoring the original…');
-    try { await o.restore(memo); localStorage.removeItem(key(memo.id)); saved = clone(FLAT); fx = clone(FLAT); $('vfxUndo').hidden = true; ab = null; gated = null; await load(memo); msg('Original restored ✓'); }
+    try { await o.restore(memo); localStorage.removeItem(key(memo.id)); saved = clone(FLAT); fx = clone(FLAT); $('vfxUndo').hidden = true; ab = null; gated = null; await load(memo); msg('Original restored ✓'); o.afterSave?.(memo, inline()); }
     catch (e: any) { msg('Could not restore: ' + (e?.message || e)); }
     busy = false; changed();
   };
@@ -310,8 +313,12 @@ export function initVoiceFx(o: Opts) {
       if (t !== m) return; ab = buf; needGate(); $('vfxPos').textContent = fmtT(offset) + ' / ' + fmtT(ab.duration);
     } finally { $('vfxPre').classList.remove('wait'); }
   }
-  async function open() {
+  // the panel sits over the captions, or inside another sheet (Edit memo) when one is given
+  const inline = () => box.classList.contains('inline');
+  function mount(where?: HTMLElement) { const to = where || o.host; if (box.parentElement !== to) to.appendChild(box); box.classList.toggle('inline', !!where); }
+  async function open(where?: HTMLElement) {
     const m = o.current(); if (!m || !o.canUse(m)) return;
+    mount(where);
     if (t !== m) { stopPreview(false); offset = 0; ab = null; gated = null; }
     t = m; saved = loadFx(m.id); fx = clone(saved); sel = ''; box.hidden = false; document.body.classList.add('vfxopen');
     offset = o.mainAudio.currentTime || offset; setAB(true); changed();
@@ -322,6 +329,8 @@ export function initVoiceFx(o: Opts) {
     catch (e: any) { msg('Could not load the audio: ' + (e?.message || e)); }
     changed();
   }
-  function close() { stopPreview(true); box.hidden = true; document.body.classList.remove('vfxopen'); }
-  return { open, close, isOpen: () => !box.hidden, forget: () => { if (!box.hidden) close(); t = null; ab = null; gated = null; } };
+  function close() { stopPreview(true); box.hidden = true; document.body.classList.remove('vfxopen'); mount(); }
+  // after the memo's file changed elsewhere (an Edit memo save): load it again next time
+  const reload = () => { stopPreview(false); ab = null; gated = null; if (!box.hidden && t) load(t).then(changed).catch(() => {}); };
+  return { open, close, reload, isOpen: () => !box.hidden, isInline: inline, forget: () => { if (!box.hidden) close(); t = null; ab = null; gated = null; } };
 }

@@ -3085,3 +3085,9 @@ html.ffno-beat_mute .ordg .blove{right:38px}
 .vfxacts .go:disabled{opacity:.4;cursor:default}
 .vfxundo{background:none;border:0;color:#ddd;text-decoration:underline;font-weight:700;cursor:pointer}
 .vfxnote{margin:0;font-size:12px;color:#888;text-align:right}
+/* the Voice panel inside Edit memo (🎚 EQ & sound) */
+.edfx:empty{display:none}
+.edfx{margin-top:10px}
+.vfx.inline{position:static;inset:auto;background:#141418;border:1px solid #2c2c33;border-radius:18px;backdrop-filter:none;-webkit-backdrop-filter:none;padding:12px;overflow:visible}
+.vfx.inline .vfxtop h3{font-size:16px}
+.edtools button.on{background:#25DD5F;color:#0b0b0d;border-color:#25DD5F}
