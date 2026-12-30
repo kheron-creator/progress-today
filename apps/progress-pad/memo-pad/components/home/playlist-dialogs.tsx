@@ -44,25 +44,6 @@ export function PlaylistDialogs() {
       <div className="cv sheetdlg" id="beatDlg">
         <div className="box" role="dialog" aria-label="Voice, beat and speed">
           <div className="shead"><b>Voice, beat and speed</b><button id="beatClose" type="button">Done</button></div>
-          <h5 id="beatTitle">Beat</h5>
-          <p className="lead" id="beatLead">MemoPad beats loop and keep playing when you leave the app.</p>
-          <div id="beatList" className="blist" />
-          <h5 className="yth" data-ff="youtube">YouTube beats (these stop when you leave the app)</h5>
-          <div className="moods" id="ybTiles" data-ff="youtube" />
-          <div className="ybrow" data-ff="youtube">
-            <input id="ybQ" type="search" placeholder="Search YouTube, e.g. lofi rain" autoComplete="off" />
-            <button type="button" id="ybFind">Search</button>
-          </div>
-          <div className="ytres" id="ybRes" data-ff="youtube" />
-          <div className="ybrow" data-ff="youtube">
-            <input
-              id="ybUrl"
-              type="text"
-              placeholder="Or paste any YouTube link (song or playlist)"
-              autoComplete="off"
-            />
-            <button type="button" id="ybLoad">Load</button>
-          </div>
           <div className="dsetm">
             <label className="vrow" id="vVolRow">
               Voice{" "}
@@ -119,6 +100,26 @@ export function PlaylistDialogs() {
               </label>
               <span className="sleepleft" id="sleepLeft" />
             </div>
+          </div>
+          <div id="beatModes" />
+          <h5 id="beatTitle">Beat</h5>
+          <p className="lead" id="beatLead">MemoPad beats loop and keep playing when you leave the app.</p>
+          <div id="beatList" className="blist" />
+          <h5 className="yth" data-ff="youtube">YouTube beats (these stop when you leave the app)</h5>
+          <div className="moods" id="ybTiles" data-ff="youtube" />
+          <div className="ybrow" data-ff="youtube">
+            <input id="ybQ" type="search" placeholder="Search YouTube, e.g. lofi rain" autoComplete="off" />
+            <button type="button" id="ybFind">Search</button>
+          </div>
+          <div className="ytres" id="ybRes" data-ff="youtube" />
+          <div className="ybrow" data-ff="youtube">
+            <input
+              id="ybUrl"
+              type="text"
+              placeholder="Or paste any YouTube link (song or playlist)"
+              autoComplete="off"
+            />
+            <button type="button" id="ybLoad">Load</button>
           </div>
           <div className="row shfoot">
             <a href="/memo-pad/reader" className="bmk" data-ff="make_new">✦ Make something new</a>
