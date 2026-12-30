@@ -3120,3 +3120,8 @@ html.ffno-beat_mute .ordg .blove{right:38px}
 .edwrap[data-tool=zoom] canvas{cursor:zoom-in}
 @media (max-width:600px){.edtoolset{width:100%}.edtoolset button{flex:1;padding:0 6px}}
 .edtools .edai{border-color:#2f6b4a;color:#c9f5dc;background:linear-gradient(180deg,#1f2a24,#1a1f1c)}
+.edmvmode{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin:0 0 8px;color:var(--mute);font-size:12px;font-weight:700}
+.edmvmode[hidden]{display:none}
+.edmvmode button{height:28px;padding:0 10px;border-radius:14px;border:1px solid #3a3a42;background:#1d1d22;color:var(--mute);font:inherit;font-size:12px;cursor:pointer}
+.edmvmode button.on{background:#fff;color:#111;border-color:#fff}
+.edwrap[data-tool=move] canvas{cursor:ew-resize}

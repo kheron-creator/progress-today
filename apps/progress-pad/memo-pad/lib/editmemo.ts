@@ -12,7 +12,7 @@ import { affirmMap } from './affirm';
 type Word = { text: string; start: number; end: number; p?: 1 };
 type Chap = { t: number; title: string };
 type Seg = { src: number; a: number; b: number; g?: number }; // samples [a, b) of sources[src], played at gain g (1 if unset)
-type State = { segs: Seg[]; chapters: Chap[]; words: Word[]; added: boolean };
+type State = { segs: Seg[]; chapters: Chap[]; words: Word[]; added: boolean; lines?: number[] };
 
 export type EditResult = { pcm: Float32Array; sr: number; chapters: Chap[]; words: Word[]; added: boolean };
 type Opts = {
@@ -100,8 +100,10 @@ export function initEditMemo(o: Opts) {
       <button type="button" role="radio" data-tool="pointer" class="on" title="Pointer: tap a phrase to select it, drag chapter bars and volume lines">↖ Pointer</button>
       <button type="button" role="radio" data-tool="marquee" title="Marquee: drag across the wave to select any part">⬚ Marquee</button>
       <button type="button" role="radio" data-tool="scissors" title="Scissors: tap a phrase or drag across a part to cut it out">✂ Scissors</button>
+      <button type="button" role="radio" data-tool="move" title="Move: drag a line to move that bit. Tap the wave to add your own line.">⇆ Move</button>
       <button type="button" role="radio" data-tool="zoom" title="Zoom: tap to zoom in, drag across a part to fill the screen with it, Shift or Alt tap to zoom out">🔍 Zoom</button>
     </div>
+    <div class="edmvmode" id="edMvMode" role="radiogroup" aria-label="What a drag moves" hidden>Dragging a line moves <button type="button" role="radio" data-m="after" class="on" aria-checked="true">this bit + everything after</button><button type="button" role="radio" data-m="one" aria-checked="false">only this bit</button></div>
     <div class="edwrap" id="edWrap"><canvas id="edCv"></canvas></div>
     <canvas id="edOv" class="edov" aria-hidden="true"></canvas>
     <div class="edrow edtime"><button type="button" class="edplay" id="edPlay" aria-label="Play">▶</button><span id="edClock">0:00 / 0:00</span><span class="edsel" id="edSel"></span>
@@ -142,14 +144,16 @@ export function initEditMemo(o: Opts) {
     head = Math.min(head, total); if (sel) { sel = [Math.min(sel[0], total), Math.min(sel[1], total)]; if (sel[1] - sel[0] < 0.05) sel = null; }
     $('edUndo').disabled = !undo.length; $('edSave').disabled = !dirty || busy; paintSel(); renderCh(); draw();
   }
-  function push() { volBase = null; grid = null; undo.push({ segs: st.segs.map(s => ({ ...s })), chapters: st.chapters.map(c => ({ ...c })), words: st.words, added: st.added }); if (undo.length > 40) undo.shift(); dirty = true; }
+  function push(keepGrid = false) { volBase = null; if (!keepGrid) grid = null; undo.push({ segs: st.segs.map(s => ({ ...s })), chapters: st.chapters.map(c => ({ ...c })), words: st.words, added: st.added, lines: [...(st.lines || [])] }); if (undo.length > 40) undo.shift(); dirty = true; }
   function del(t0: number, t1: number) {
     t0 = Math.max(0, t0); t1 = Math.min(total, t1); if (t1 - t0 < 0.01) return;
     st.segs = cutSegs(st.segs, Math.round(t0 * sr), Math.round(t1 * sr));
     const r = cutTimes(st.chapters, st.words, t0, t1); st.chapters = r.chapters; st.words = r.words;
+    if (st.lines) st.lines = st.lines.filter(t => t <= t0 || t >= t1).map(t => t >= t1 ? t - (t1 - t0) : t);
     if (!st.chapters.length || st.chapters[0].t > 0.01) st.chapters.unshift({ t: 0, title: st.chapters[0]?.title || 'Start' }), st.chapters.length > 1 && Math.abs(st.chapters[1].t) < 0.05 && st.chapters.splice(1, 1);
     total = segLen(st.segs) / sr;
   }
+  function insLines(at: number, len: number) { if (st.lines) st.lines = st.lines.map(t => t > at ? t + len : t); }
 
   // ---------- drawing ----------
   const dpr = () => window.devicePixelRatio || 1;
@@ -176,6 +180,7 @@ export function initEditMemo(o: Opts) {
       if (k > 0) { cx.beginPath(); cx.roundRect ? cx.roundRect(x - 9, 0, 18, 18, 5) : cx.rect(x - 9, 0, 18, 18); cx.fill(); cx.fillStyle = '#111'; cx.font = '700 11px Poppins, system-ui'; cx.textAlign = 'center'; cx.fillText(String(k + 1), x, 13); cx.textAlign = 'start'; }
     });
     if (grid && grid.P > 0.3) { cx.strokeStyle = 'rgba(37,221,95,.35)'; cx.lineWidth = 1; cx.setLineDash([2, 5]); for (let t = grid.t0; t < total; t += grid.P) { const x = xOf(t); if (x < view0 || x > view1) continue; cx.beginPath(); cx.moveTo(x, 22); cx.lineTo(x, h); cx.stroke(); } cx.setLineDash([]); }
+    if (tool === 'move') for (const L of shownLines()) { const x = xOf(L.t); if (x < view0 || x > view1) continue; const on = !!mv && Math.abs(mv.x + mv.d - L.t) < 0.01, col = L.own ? '#FFC53D' : '#25DD5F'; cx.fillStyle = col; cx.globalAlpha = on ? 1 : 0.75; cx.fillRect(x - 1, 22, 2, h - 22); cx.beginPath(); cx.moveTo(x - 7, h - 14); cx.lineTo(x + 7, h - 14); cx.lineTo(x, h - 4); cx.closePath(); cx.fill(); cx.fillRect(x - 6, h - 18, 12, 4); cx.globalAlpha = 1; }
     const hx = xOf(head); cx.fillStyle = '#fff'; cx.fillRect(hx - 1, 0, 2, h);
     // CapCut-style volume: a dashed line for the rest of the track, and the selection's own line to drag up or down
     if (sel && sel[1] - sel[0] >= 0.1) {
@@ -216,14 +221,15 @@ export function initEditMemo(o: Opts) {
 
   // ---------- pointer: select, move chapter bars, set the playhead ----------
   // tools (Kheron 30 Dec, like Logic's tool menu but only the main ones)
-  type Tool = 'pointer' | 'marquee' | 'scissors' | 'zoom'; let tool: Tool = 'pointer';
-  const TOOL_TIP: Record<Tool, string> = { pointer: 'Pointer: tap a phrase to select it. Drag its white line for volume, or drag a coloured bar to move a chapter.', marquee: 'Marquee: drag across the wave to select any part.', scissors: 'Scissors: tap a phrase or drag across a part to cut it out. Undo puts it back.', zoom: 'Zoom: tap to zoom in, drag across a part to fill the screen with it. Shift or Alt tap zooms out.' };
-  function setTool(t: Tool) { tool = t; wrap.dataset.tool = t; $('edTools').querySelectorAll('button').forEach((b: HTMLElement) => { const on = b.dataset.tool === t; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }); $('edLead').textContent = TOOL_TIP[t]; }
+  type Tool = 'pointer' | 'marquee' | 'scissors' | 'move' | 'zoom'; let tool: Tool = 'pointer';
+  const TOOL_TIP: Record<Tool, string> = { pointer: 'Pointer: tap a phrase to select it. Drag its white line for volume, or drag a coloured bar to move a chapter.', marquee: 'Marquee: drag across the wave to select any part.', scissors: 'Scissors: tap a phrase or drag across a part to cut it out. Undo puts it back.', move: 'Move: drag a line left or right to move that bit (it snaps lightly to the beat). Double-tap a line and that bit jumps to the beat on its own. Tap the wave to add your own line.', zoom: 'Zoom: tap to zoom in, drag across a part to fill the screen with it. Shift or Alt tap zooms out.' };
+  function setTool(t: Tool) { tool = t; wrap.dataset.tool = t; $('edTools').querySelectorAll('button').forEach((b: HTMLElement) => { const on = b.dataset.tool === t; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }); $('edLead').textContent = TOOL_TIP[t]; ($('edMvMode') as HTMLElement).hidden = t !== 'move'; if (t === 'move' && !grid) { const b = findBeat(); if (typeof b !== 'string') grid = { t0: b.intro, P: b.P }; } draw(); }
   $('edTools').addEventListener('click', (e: Event) => { const b = (e.target as HTMLElement).closest('button') as HTMLElement | null; if (b?.dataset.tool) setTool(b.dataset.tool as Tool); });
   let drag: null | { kind: 'sel' | 'ch' | 'edge' | 'vol' | 'scrub' | 'cut' | 'zoom'; k?: number; x0: number; t0: number; moved: boolean; edge?: 0 | 1 } = null;
   cv.addEventListener('pointerdown', e => {
     if (busy || rec) return; stopPlay();
     const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    if (tool === 'move') { moveDown(x, e.shiftKey || e.altKey); cv.setPointerCapture(e.pointerId); e.preventDefault(); return; }
     if (tool === 'scissors' || tool === 'zoom') { drag = { kind: tool === 'zoom' ? 'zoom' : 'cut', x0: x, t0: tOf(x), moved: false }; (drag as any).alt = e.altKey || e.shiftKey; if (tool === 'scissors') sel = null; cv.setPointerCapture(e.pointerId); e.preventDefault(); return; }
     let k = -1, best = 12; st.chapters.forEach((c, i) => { if (!i) return; const dx = Math.abs(xOf(c.t) - x); if (dx < best && (y < 28 || dx < 6)) { best = dx; k = i; } });
     const vh = sel && sel[1] - sel[0] >= 0.1 && x >= xOf(sel[0]) - 4 && x <= xOf(sel[1]) + 4 && Math.abs(y - yOfDb(selDb(), r.height)) < 14;
@@ -235,6 +241,7 @@ export function initEditMemo(o: Opts) {
     cv.setPointerCapture(e.pointerId); e.preventDefault();
   });
   cv.addEventListener('pointermove', e => {
+    if (mv) { const r = cv.getBoundingClientRect(); moveDrag(e.clientX - r.left); return; }
     if (!drag) return; const r = cv.getBoundingClientRect(), x = e.clientX - r.left, t = tOf(x);
     if (drag.kind === 'vol' && volBase && sel) {
       const y = e.clientY - r.top; if (Math.abs(y - volBase.y0) > 2) drag.moved = true; if (!drag.moved) return;
@@ -252,6 +259,7 @@ export function initEditMemo(o: Opts) {
     paintSel(); draw();
   });
   const up = (e: PointerEvent) => {
+    if (mv || mvTap != null) { moveUp(); return; }
     if (!drag) return; const r = cv.getBoundingClientRect(), x = e.clientX - r.left;
     if (drag.kind === 'cut' || drag.kind === 'zoom') {
       const t = tOf(x), d = drag as any; let range: [number, number] | null = null;
@@ -362,7 +370,7 @@ export function initEditMemo(o: Opts) {
     at = Math.max(0, Math.min(total, at));
     push(); const n = Math.round(len * sr), i = sources.push(new Float32Array(n)) - 1; srcPeaks.push(new Float32Array(Math.ceil(len * PPS)));
     st.segs = insertSegs(st.segs, Math.round(at * sr), { src: i, a: 0, b: n });
-    const r = insertTimes(st.chapters, st.words, at, len); st.chapters = r.chapters; st.words = r.words;
+    const r = insertTimes(st.chapters, st.words, at, len); st.chapters = r.chapters; st.words = r.words; insLines(at, len);
     head = at + len; sel = null; rebuild(); scrollTo(head);
     msg(`Added a ${b.textContent!.toLowerCase()} pause (${len} s) at ${fmt(at, true)}.${Math.abs(at - (i0 / PPS)) > 0.05 ? ' Moved to the nearest gap so no word is cut.' : ''}`);
   });
@@ -380,28 +388,34 @@ export function initEditMemo(o: Opts) {
     for (const s of st.segs) { const L = s.b - s.a, s0 = pos; pos += L; const a = Math.max(x0, s0), b = Math.min(x1, pos); if (b > a) out.push({ ...s, a: s.a + (a - s0), b: s.a + (b - s0) }); }
     return out;
   }
+  let silSrc = -1; // a short piece of digital silence, made once and reused when a gap has no room sound to copy
   function stretchGap(g0: number, g1: number, d: number) { // d > 0 lengthens the gap [g0, g1] by d seconds, d < 0 shortens it
     const mid = (g0 + g1) / 2;
     if (d < 0) { const cut = Math.min(-d, g1 - g0 - 0.25); if (cut > 0.02) del(mid - cut / 2, mid + cut / 2); return; }
     if (d < 0.02) return;
     let tone = segsAt(Math.max(g0 + 0.05, mid - 0.1), Math.min(g1 - 0.05, mid + 0.1));
-    if (!segLen(tone)) { const i = sources.push(new Float32Array(Math.round(0.2 * sr))) - 1; srcPeaks.push(new Float32Array(Math.ceil(0.2 * PPS))); tone = [{ src: i, a: 0, b: sources[i].length }]; }
+    if (!segLen(tone)) { if (silSrc < 0) { silSrc = sources.push(new Float32Array(Math.round(0.5 * sr))) - 1; srcPeaks.push(new Float32Array(Math.ceil(0.5 * PPS))); } tone = [{ src: silSrc, a: 0, b: sources[silSrc].length }]; }
     const need = Math.round(d * sr); let x = Math.round(mid * sr), done = 0;
     while (done < need) for (const p of tone) { if (done >= need) break; const L = Math.min(p.b - p.a, need - done), piece = { ...p, b: p.a + L }; st.segs = insertSegs(st.segs, x, piece); x += L; done += L; }
-    const r = insertTimes(st.chapters, st.words, mid, need / sr); st.chapters = r.chapters; st.words = r.words; total = segLen(st.segs) / sr;
+    const r = insertTimes(st.chapters, st.words, mid, need / sr); st.chapters = r.chapters; st.words = r.words; insLines(mid, need / sr); total = segLen(st.segs) / sr;
   }
-  $('edRhythm').onclick = () => {
-    if (busy || rec || !total) return; stopPlay();
-    const strength = 0.6, ph = phrases(); // loose: moves each space most of the way to the beat, keeps some of the speaker's own feel
-    if (ph.length < 5) { msg('Not enough separate affirmations to find a rhythm yet (at least 5 with a pause between them).'); return; }
+  // the speaker's own beat: where the intro ends and the typical time from one affirmation's start to the next
+  function findBeat(): string | { ph: [number, number][]; on: number[]; start: number; P: number; intro: number } {
+    const ph = phrases();
+    if (ph.length < 5) return 'Not enough separate affirmations to find a rhythm yet (at least 5 with a pause between them).';
     const on = ph.map(p => p[0]), iv = on.slice(1).map((o, i) => o - on[i]);
-    // where the rhythm starts: after the intro the captions found, or the first run of 4 similar spacings
     let start = 0;
     const m = st.words.length ? affirmMap(st.words) : null;
     if (m?.isAff && m.startT > 0.5) { const k = ph.findIndex(p => p[0] >= m.startT - 0.3); if (k > 0) start = k; }
     else for (let k = 0; k + 3 < iv.length; k++) { const w = iv.slice(k, k + 4), lo = Math.min(...w), hi = Math.max(...w); if (hi / lo <= 1.8) { start = k; break; } }
-    const rest = iv.slice(start).sort((a, c) => a - c); if (rest.length < 3) { msg('After the intro there aren\'t enough affirmations to find a rhythm.'); return; }
-    const P = rest[Math.floor(rest.length / 2)];
+    const rest = iv.slice(start).sort((a, c) => a - c); if (rest.length < 3) return 'After the intro there aren\'t enough affirmations to find a rhythm.';
+    return { ph, on, start, P: rest[Math.floor(rest.length / 2)], intro: start > 0 ? ph[start][0] : 0 };
+  }
+  $('edRhythm').onclick = () => {
+    if (busy || rec || !total) return; stopPlay();
+    const strength = 0.6; // loose: moves each space most of the way to the beat, keeps some of the speaker's own feel
+    const fb = findBeat(); if (typeof fb === 'string') { msg(fb); return; }
+    const { ph, on, start, P } = fb;
     // the new spacing for each affirmation after the intro: a whole number of beats, never closer than a short breath
     const dI: number[] = new Array(ph.length).fill(0);
     for (let i = start + 1; i < ph.length; i++) {
@@ -415,6 +429,76 @@ export function initEditMemo(o: Opts) {
     const moved = dI.filter(d => Math.abs(d) >= 0.03).length;
     msg(`Found your rhythm: about one affirmation every ${P.toFixed(1)} s${start > 0 ? `, starting after the intro at ${fmt(intro)}` : ''}. Evened out ${moved} space${moved > 1 ? 's' : ''} gently; the green lines show the beat. Undo if it feels off.`);
   };
+  // ---------- Move tool (Kheron 30 Dec): each bit starts at a line. Drag a line to move that bit (and, by choice, everything
+  // after it), with a light snap to the beat. Double-tap a line and that bit alone jumps to the nearest beat. Tap the wave to
+  // add your own line, to split a bit so the end of a sentence can come in earlier or a new sentence can start later.
+  // Only silence is added or taken away, so a moved bit never covers speech.
+  let mvMode: 'after' | 'one' = 'after', mvTap: number | null = null, biteCache: { ver: number; L: { t: number; own: boolean }[] } | null = null;
+  let mv: null | { x: number; base: State; total: number; g0: number; e0: number; y: number; one: boolean; x0: number; d: number; pushed: boolean; L: { t: number; own: boolean }[]; snapped: boolean; capped: boolean } = null;
+  $('edMvMode').addEventListener('click', (e: Event) => { const b = (e.target as HTMLElement).closest('button') as HTMLElement | null; if (!b) return; mvMode = b.dataset.m as 'after' | 'one'; $('edMvMode').querySelectorAll('button').forEach((x: HTMLElement) => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', String(on)); }); });
+  function quietBefore(t: number) { const env = envOf(), thr = speechThr(env); let i = Math.min(env.length, Math.round(t / 0.02)) - 1; while (i >= 0 && env[i] < thr) i--; return Math.min(t, Math.max(0, (i + 1) * 0.02)); }
+  function biteLines() {
+    if (biteCache?.ver === ver) return biteCache.L;
+    const L = phrases().slice(1).map(p => ({ t: p[0], own: false }));
+    for (const t of st.lines || []) { const k = L.findIndex(l => Math.abs(l.t - t) < 0.15); if (k >= 0) L[k].own = true; else L.push({ t, own: true }); }
+    L.sort((a, b) => a.t - b.t); biteCache = { ver, L }; return L;
+  }
+  function shownLines() { const m = mv; if (!m) return biteLines(); return m.L.map(l => ({ own: l.own, t: l.t === m.x || (l.t > m.x && !m.one) ? l.t + m.d : l.t })); }
+  const copyState = (b: State): State => ({ segs: b.segs.map(s => ({ ...s })), chapters: b.chapters.map(c => ({ ...c })), words: b.words, added: b.added, lines: [...(b.lines || [])] });
+  function lineNear(x: number) { const L = biteLines(); let k = -1, best = 12; L.forEach((l, i) => { const dx = Math.abs(xOf(l.t) - x); if (dx < best) { best = dx; k = i; } }); return k; }
+  function startMove(k: number, one: boolean, x0: number) {
+    const L = biteLines(), t = L[k].t, nx = L[k + 1]?.t;
+    if (!grid) { const b = findBeat(); if (typeof b !== 'string') grid = { t0: b.intro, P: b.P }; }
+    mv = { x: t, base: copyState(st), total, g0: quietBefore(t), e0: nx != null ? quietBefore(nx) : total, y: nx ?? total, one: one && nx != null, x0, d: 0, pushed: false, L: L.map(l => ({ ...l })), snapped: false, capped: false };
+  }
+  function fitMove(d: number) { // light snap to the beat, then keep a short breath so no words touch
+    const m = mv!; m.snapped = false; m.capped = false;
+    if (grid && grid.P > 0.3) { const tg = m.x + d, b = grid.t0 + Math.round((tg - grid.t0) / grid.P) * grid.P; if (b > 0 && Math.abs(tg - b) < Math.min(0.18, grid.P * 0.12)) { d = b - m.x; m.snapped = true; } }
+    const lo = -Math.max(0, m.x - m.g0 - 0.12), hi = m.one ? Math.max(0, m.y - m.e0 - 0.12) : Infinity;
+    if (d < lo) { d = lo; m.capped = true; m.snapped = false; } if (d > hi) { d = hi; m.capped = true; m.snapped = false; }
+    return d;
+  }
+  function shiftGap(g0: number, g1: number, d: number) { if (d > 0) { stretchGap(g0, g1, d); return; } const c = Math.min(-d, g1 - g0); if (c > 0.005) { const mid = (g0 + g1) / 2; del(mid - c / 2, mid + c / 2); } }
+  function applyMove(d: number) {
+    const m = mv!; st = copyState(m.base); total = m.total; m.d = d;
+    if (Math.abs(d) < 0.005) return;
+    if (m.one) shiftGap(m.e0, m.y, -d); // later edit first, so the earlier times stay right
+    shiftGap(m.g0, m.x, d);
+  }
+  function moveDown(x: number, flip: boolean) {
+    const k = lineNear(x); if (k < 0) { mvTap = tOf(x); return; }
+    startMove(k, flip ? mvMode !== 'one' : mvMode === 'one', x); draw();
+  }
+  function moveDrag(px: number) {
+    const m = mv!; if (!m.pushed && Math.abs(px - m.x0) < 4) return;
+    if (!m.pushed) { push(true); m.pushed = true; }
+    const d = fitMove((px - m.x0) / W() * m.total); if (Math.abs(d - m.d) < 0.004 && m.d) return;
+    applyMove(d); head = m.x + d; sel = null; rebuild();
+  }
+  function moveDone() {
+    const m = mv!; mv = null;
+    if (!m.pushed || Math.abs(m.d) < 0.005) { if (m.pushed) { const s = undo.pop(); if (s) st = s; } rebuild(); return; }
+    rebuild();
+    msg(`Moved that bit ${Math.abs(m.d).toFixed(2)} s ${m.d > 0 ? 'later' : 'earlier'}${m.snapped ? ', onto the beat' : ''}${m.one ? '; everything after it stayed where it was' : ', with everything after it'}.${m.capped ? ' It stopped there so no words overlap.' : ''} Undo puts it back.`);
+  }
+  function moveUp() {
+    if (mv) { moveDone(); return; }
+    let t = mvTap!; mvTap = null;
+    const env = envOf(); let bi = Math.round(t / 0.02); for (let i = Math.max(0, bi - 12); i <= Math.min(env.length - 1, bi + 12); i++) if (env[i] < env[bi] * 0.9) bi = i; // nearest quiet dip, so the line falls between words
+    t = Math.max(0.05, Math.min(total - 0.05, bi * 0.02 + 0.01));
+    if (biteLines().some(l => Math.abs(l.t - t) < 0.15)) { head = t; draw(); return; }
+    push(true); st.lines = [...(st.lines || []), t].sort((a, b) => a - b); head = t; rebuild();
+    msg(`Line added at ${fmt(t, true)}. Drag it to move the bit after it. Undo removes it.`);
+  }
+  cv.addEventListener('dblclick', e => {
+    if (tool !== 'move' || busy || rec) return; const r = cv.getBoundingClientRect(), k = lineNear(e.clientX - r.left); if (k < 0) return;
+    startMove(k, true, 0); const m = mv!;
+    if (!grid) { mv = null; msg('There isn\'t a steady enough rhythm here to snap to yet.'); return; }
+    const b = grid.t0 + Math.round((m.x - grid.t0) / grid.P) * grid.P; let d = b - m.x;
+    const lo = -Math.max(0, m.x - m.g0 - 0.12), hi = Math.max(0, m.y - m.e0 - 0.12); m.capped = d < lo || (m.one && d > hi); d = Math.max(lo, m.one ? Math.min(hi, d) : d);
+    if (Math.abs(d) < 0.01) { mv = null; msg(m.capped ? 'That bit can\'t move closer to the beat without touching other words.' : 'That bit is already on the beat.'); return; }
+    push(true); m.pushed = true; applyMove(d); m.snapped = !m.capped; head = m.x + d; moveDone();
+  });
   $('edNorm').onclick = () => {
     if (busy || !total) return; stopPlay();
     const bk = blocks().filter(([a, b]) => b - a >= 0.3); if (bk.length < 2) { msg('Not enough separate phrases to even out.'); return; }
@@ -450,7 +534,7 @@ export function initEditMemo(o: Opts) {
         push(); if (over) del(over[0], over[1]);
         const i = sources.push(pcm) - 1; srcPeaks.push(peaksOf(pcm));
         st.segs = insertSegs(st.segs, Math.round(at * sr), { src: i, a: 0, b: pcm.length });
-        const len = pcm.length / sr, r = insertTimes(st.chapters, st.words, at, len); st.chapters = r.chapters; st.words = r.words; st.added = true;
+        const len = pcm.length / sr, r = insertTimes(st.chapters, st.words, at, len); st.chapters = r.chapters; st.words = r.words; st.added = true; insLines(at, len);
         sel = [at, at + len]; head = at; rebuild(); scrollTo(at);
         msg(`Added ${len.toFixed(1)} seconds${over ? ' in place of the selection' : ''}. It's selected: press play to hear it. Captions are remade when you save.`);
       } catch { msg('Could not read that recording. Try again.'); }
@@ -514,7 +598,7 @@ export function initEditMemo(o: Opts) {
 
   return async function open(t: any) {
     if (!t) return; o.pauseMain();
-    track = t; undo = []; dirty = false; sel = null; head = 0; zoom = 1; setTool('pointer'); busy = true; sources = []; srcPeaks = []; bufs.clear();
+    track = t; undo = []; dirty = false; sel = null; head = 0; zoom = 1; setTool('pointer'); busy = true; sources = []; srcPeaks = []; silSrc = -1; bufs.clear();
     $('edTtl').textContent = t.title || ''; $('edClose').textContent = 'CANCEL'; dlg.classList.add('open', 'busy');
     st = { segs: [], chapters: [], words: [], added: false }; rebuild(); msg('Loading the memo…');
     try {
