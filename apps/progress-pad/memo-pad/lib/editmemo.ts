@@ -7,6 +7,8 @@
 // move with each cut or insert, so they stay in step with the voice. Save renders the pieces into one
 // MP3 and hands it to main.ts, which replaces the memo's audio.
 
+import { affirmMap } from './affirm';
+
 type Word = { text: string; start: number; end: number; p?: 1 };
 type Chap = { t: number; title: string };
 type Seg = { src: number; a: number; b: number; g?: number }; // samples [a, b) of sources[src], played at gain g (1 if unset)
@@ -110,6 +112,7 @@ export function initEditMemo(o: Opts) {
       <button type="button" id="edSil" title="Shortens gaps of 3 seconds or more to 1.5 seconds. Natural pauses stay.">Remove large gaps</button>
       <button type="button" id="edRec">● Record here</button>
       <span class="edpause" role="group" aria-label="Add a pause at the playhead">Add pause <button type="button" data-p="1">Short</button><button type="button" data-p="2">Medium</button><button type="button" data-p="4">Long</button></span>
+      <button type="button" id="edRhythm" class="edai" title="AI listens for your intro, finds your natural rhythm after it, and gently evens out the spaces between affirmations. The words themselves are never stretched.">✨ Find my rhythm</button>
       <button type="button" id="edAddCh">＋ Chapter here</button>
       <button type="button" id="edUndo" disabled>↶ Undo</button>
     </div>
@@ -130,6 +133,7 @@ export function initEditMemo(o: Opts) {
   const msg = (t: string) => ($('edMsg').textContent = t);
 
   // ---------- state ----------
+  let grid: { t0: number; P: number } | null = null;
   let ver = 0, envCache: { ver: number; env: Float32Array } | null = null;
   function rebuild() {
     ver++; total = segLen(st.segs) / sr; if (!volBase) trackLvl = 0;
@@ -138,7 +142,7 @@ export function initEditMemo(o: Opts) {
     head = Math.min(head, total); if (sel) { sel = [Math.min(sel[0], total), Math.min(sel[1], total)]; if (sel[1] - sel[0] < 0.05) sel = null; }
     $('edUndo').disabled = !undo.length; $('edSave').disabled = !dirty || busy; paintSel(); renderCh(); draw();
   }
-  function push() { volBase = null; undo.push({ segs: st.segs.map(s => ({ ...s })), chapters: st.chapters.map(c => ({ ...c })), words: st.words, added: st.added }); if (undo.length > 40) undo.shift(); dirty = true; }
+  function push() { volBase = null; grid = null; undo.push({ segs: st.segs.map(s => ({ ...s })), chapters: st.chapters.map(c => ({ ...c })), words: st.words, added: st.added }); if (undo.length > 40) undo.shift(); dirty = true; }
   function del(t0: number, t1: number) {
     t0 = Math.max(0, t0); t1 = Math.min(total, t1); if (t1 - t0 < 0.01) return;
     st.segs = cutSegs(st.segs, Math.round(t0 * sr), Math.round(t1 * sr));
@@ -171,6 +175,7 @@ export function initEditMemo(o: Opts) {
       const x = xOf(c.t), col = COLS[k % COLS.length]; cx.fillStyle = col; cx.fillRect(x - 1, 0, 2, h);
       if (k > 0) { cx.beginPath(); cx.roundRect ? cx.roundRect(x - 9, 0, 18, 18, 5) : cx.rect(x - 9, 0, 18, 18); cx.fill(); cx.fillStyle = '#111'; cx.font = '700 11px Poppins, system-ui'; cx.textAlign = 'center'; cx.fillText(String(k + 1), x, 13); cx.textAlign = 'start'; }
     });
+    if (grid && grid.P > 0.3) { cx.strokeStyle = 'rgba(37,221,95,.35)'; cx.lineWidth = 1; cx.setLineDash([2, 5]); for (let t = grid.t0; t < total; t += grid.P) { const x = xOf(t); if (x < view0 || x > view1) continue; cx.beginPath(); cx.moveTo(x, 22); cx.lineTo(x, h); cx.stroke(); } cx.setLineDash([]); }
     const hx = xOf(head); cx.fillStyle = '#fff'; cx.fillRect(hx - 1, 0, 2, h);
     // CapCut-style volume: a dashed line for the rest of the track, and the selection's own line to drag up or down
     if (sel && sel[1] - sel[0] >= 0.1) {
@@ -362,6 +367,54 @@ export function initEditMemo(o: Opts) {
     msg(`Added a ${b.textContent!.toLowerCase()} pause (${len} s) at ${fmt(at, true)}.${Math.abs(at - (i0 / PPS)) > 0.05 ? ' Moved to the nearest gap so no word is cut.' : ''}`);
   });
   // Even out volume: every phrase is brought to the memo's typical level (at most 3x louder or quieter), pauses untouched
+  // Find my rhythm (Kheron 30 Dec): a loose quantise for spoken affirmations. The intro is left as it is; after it, the gap
+  // before each affirmation is nudged so they start on the speaker's own beat (the typical time from one start to the next).
+  // Only the spaces change: gaps are shortened from their middle or lengthened with their own room sound, never the words.
+  function phrases(): [number, number][] {
+    const out: [number, number][] = [];
+    for (const b of blocks()) { const l = out[out.length - 1]; if (l && b[0] - l[1] < 0.45) l[1] = b[1]; else out.push([b[0], b[1]]); }
+    return out;
+  }
+  function segsAt(t0: number, t1: number): Seg[] {
+    const x0 = Math.round(t0 * sr), x1 = Math.round(t1 * sr), out: Seg[] = []; let pos = 0;
+    for (const s of st.segs) { const L = s.b - s.a, s0 = pos; pos += L; const a = Math.max(x0, s0), b = Math.min(x1, pos); if (b > a) out.push({ ...s, a: s.a + (a - s0), b: s.a + (b - s0) }); }
+    return out;
+  }
+  function stretchGap(g0: number, g1: number, d: number) { // d > 0 lengthens the gap [g0, g1] by d seconds, d < 0 shortens it
+    const mid = (g0 + g1) / 2;
+    if (d < 0) { const cut = Math.min(-d, g1 - g0 - 0.25); if (cut > 0.02) del(mid - cut / 2, mid + cut / 2); return; }
+    if (d < 0.02) return;
+    let tone = segsAt(Math.max(g0 + 0.05, mid - 0.1), Math.min(g1 - 0.05, mid + 0.1));
+    if (!segLen(tone)) { const i = sources.push(new Float32Array(Math.round(0.2 * sr))) - 1; srcPeaks.push(new Float32Array(Math.ceil(0.2 * PPS))); tone = [{ src: i, a: 0, b: sources[i].length }]; }
+    const need = Math.round(d * sr); let x = Math.round(mid * sr), done = 0;
+    while (done < need) for (const p of tone) { if (done >= need) break; const L = Math.min(p.b - p.a, need - done), piece = { ...p, b: p.a + L }; st.segs = insertSegs(st.segs, x, piece); x += L; done += L; }
+    const r = insertTimes(st.chapters, st.words, mid, need / sr); st.chapters = r.chapters; st.words = r.words; total = segLen(st.segs) / sr;
+  }
+  $('edRhythm').onclick = () => {
+    if (busy || rec || !total) return; stopPlay();
+    const strength = 0.6, ph = phrases(); // loose: moves each space most of the way to the beat, keeps some of the speaker's own feel
+    if (ph.length < 5) { msg('Not enough separate affirmations to find a rhythm yet (at least 5 with a pause between them).'); return; }
+    const on = ph.map(p => p[0]), iv = on.slice(1).map((o, i) => o - on[i]);
+    // where the rhythm starts: after the intro the captions found, or the first run of 4 similar spacings
+    let start = 0;
+    const m = st.words.length ? affirmMap(st.words) : null;
+    if (m?.isAff && m.startT > 0.5) { const k = ph.findIndex(p => p[0] >= m.startT - 0.3); if (k > 0) start = k; }
+    else for (let k = 0; k + 3 < iv.length; k++) { const w = iv.slice(k, k + 4), lo = Math.min(...w), hi = Math.max(...w); if (hi / lo <= 1.8) { start = k; break; } }
+    const rest = iv.slice(start).sort((a, c) => a - c); if (rest.length < 3) { msg('After the intro there aren\'t enough affirmations to find a rhythm.'); return; }
+    const P = rest[Math.floor(rest.length / 2)];
+    // the new spacing for each affirmation after the intro: a whole number of beats, never closer than a short breath
+    const dI: number[] = new Array(ph.length).fill(0);
+    for (let i = start + 1; i < ph.length; i++) {
+      const I = on[i] - on[i - 1], len = ph[i - 1][1] - ph[i - 1][0], want = Math.max(P * Math.max(1, Math.round(I / P)), len + 0.35);
+      dI[i] = (want - I) * strength;
+    }
+    if (dI.every(d => Math.abs(d) < 0.03)) { msg('Your affirmations are already on a steady rhythm.'); return; }
+    push();
+    for (let i = ph.length - 1; i > start; i--) if (Math.abs(dI[i]) >= 0.03) stretchGap(ph[i - 1][1], ph[i][0], dI[i]);
+    const intro = start > 0 ? ph[start][0] : 0; grid = { t0: intro, P }; sel = null; head = intro; rebuild(); grid = { t0: intro, P }; draw();
+    const moved = dI.filter(d => Math.abs(d) >= 0.03).length;
+    msg(`Found your rhythm: about one affirmation every ${P.toFixed(1)} s${start > 0 ? `, starting after the intro at ${fmt(intro)}` : ''}. Evened out ${moved} space${moved > 1 ? 's' : ''} gently; the green lines show the beat. Undo if it feels off.`);
+  };
   $('edNorm').onclick = () => {
     if (busy || !total) return; stopPlay();
     const bk = blocks().filter(([a, b]) => b - a >= 0.3); if (bk.length < 2) { msg('Not enough separate phrases to even out.'); return; }
