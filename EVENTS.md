@@ -151,6 +151,7 @@ The full list is in [`apps/progress-pad/memo-pad/lib/analytics.ts`](apps/progres
 | `Made Beat With AI` | A made beat is saved | `mood`, `seconds` |
 | `Played Beat Playlist` | A beat playlist starts | `own` |
 | `Created Beat Playlist` / `Edited Beat Playlist` / `Deleted Beat Playlist` | Your own beat playlist added, changed (Done pressed) or removed | `beat_count` (edited only) |
+| `Loved Beat` / `Unloved Beat` | The ♡ on a beat in Mix is tapped | `beat`, `genre` |
 
 ### The Pad inside Memo Pad
 `via` says how it got there: `typed` (by hand), `pt` (filed by PT), `pop_out` (Mind Sweep pop-out) or `favourite` (a line favourited while listening).

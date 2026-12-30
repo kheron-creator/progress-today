@@ -139,6 +139,9 @@ export type EventCatalog = {
   "Memo Pad: Created Beat Playlist": None;
   "Memo Pad: Edited Beat Playlist": { beat_count: number };
   "Memo Pad: Deleted Beat Playlist": None;
+  /** The ♡ on a beat in Mix. */
+  "Memo Pad: Loved Beat": { beat: string; genre: string };
+  "Memo Pad: Unloved Beat": { beat: string; genre: string };
 
   // ---------- Memo Pad: the Pad ----------
   "Memo Pad: Completed Pad Introduction": { triggers_created: number; triggers_planned: number; prompt_count: number; tutorial_on: boolean };
