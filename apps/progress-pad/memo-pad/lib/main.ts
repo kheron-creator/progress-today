@@ -482,6 +482,7 @@ const openEdit = initEditMemo({
     Object.assign(t, { audio_path: path, duration: next.duration, peaks: next.peaks, chapters: next.chapters, words: next.words, blob, updated_at: data?.updated_at || t.updated_at, _text: null });
     cachePut(t); audioPut(t.id, blob); setPos(t.id, null, true);
     if (cur === t) { cur = null; await select(t); } renderLib();
+    try { voiceFx.reload(); } catch {}
     track('Memo Pad: Edited Memo', { memo_id: t.id, duration_s: Math.round(t.duration), recorded_more: !!r.added });
     if (r.added && canTranscribe(t)) setTimeout(() => startTranscribe(t, true), 300); // new speech: make the captions again
   },
@@ -1757,6 +1758,9 @@ async function pointAt(t, path, blob, ab8k?) {
 }
 const voiceFx = initVoiceFx({
   host: $('waveWrap'), current: () => cur, canUse: canVoiceFx, mainAudio: audio, toast: (s, w) => toast(s, w),
+  // inside Edit memo: save the edit first, so the EQ works on the edited sound
+  blockSave: () => voiceFx.isInline() && !$('edSave').disabled ? 'Save your edit first (SAVE CHANGES), then save the EQ.' : null,
+  afterSave: (t, inline) => { if (inline && $('edDlg').classList.contains('open')) { $('edClose').click(); setTimeout(() => { openEdit(t); setTimeout(() => $('edEq')?.click(), 400); }, 50); } },
   hasOriginal: async t => !!(await voiceOriginal(t)),
   source: async t => {
     // start from the original only when the file playing now is an earlier Voice clean-up; after an Edit memo cut
@@ -1794,6 +1798,21 @@ const voiceFx = initVoiceFx({
 });
 function capVfxBtn() { const b = $('capVfx'); if (b) b.hidden = !canVoiceFx(cur); }
 $('capVfx').onclick = e => { e.stopPropagation(); voiceFx.open(); };
+// the same EQ and sound panel inside Edit memo, as one more tool beside Remove silence, Record and Chapter here
+{
+  const tools = document.querySelector('#edDlg .edtools'), b = document.createElement('button');
+  b.type = 'button'; b.id = 'edEq'; b.textContent = '🎚 EQ & sound'; b.setAttribute('data-ff', 'voice_fx');
+  const slot = document.createElement('div'); slot.id = 'edFx'; slot.className = 'edfx';
+  tools?.appendChild(b); tools?.insertAdjacentElement('afterend', slot);
+  b.onclick = () => {
+    if (voiceFx.isOpen() && voiceFx.isInline()) { voiceFx.close(); b.classList.remove('on'); return; }
+    if (!canVoiceFx(cur)) { toast('EQ works on your own memos.', true); return; }
+    voiceFx.open(slot); b.classList.add('on');
+    setTimeout(() => slot.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50);
+  };
+  // closing Edit memo puts the panel back over the captions
+  new MutationObserver(() => { if (!$('edDlg').classList.contains('open') && voiceFx.isInline()) { voiceFx.close(); b.classList.remove('on'); } }).observe($('edDlg'), { attributes: true, attributeFilter: ['class'] });
+}
 $('vfxMenu').onclick = () => { $('pop').classList.remove('open'); voiceFx.open(); };
 $('txMenu').onclick = () => {
   $('pop').classList.remove('open'); if (!cur) return;
