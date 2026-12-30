@@ -84,8 +84,20 @@ export function PlaylistDialogs() {
                     <option value="4">long</option>
                   </select>
                 </label>
-              </span>{" "}
-              <label data-ff="mix_loop"><input type="checkbox" id="loopTrack" /> Loop</label>
+              </span>
+            </div>
+            {/* Kheron 30 Dec: options to repeat memos, play next, shuffle */}
+            <div className="srow endrow" data-ff="memo_ends">
+              <label>
+                When a memo ends{" "}
+                <select id="endSeg" defaultValue="next">
+                  <option value="next">→ Play next</option>
+                  <option value="one">↻ Repeat memo</option>
+                  <option value="ch">↻ Repeat chapter</option>
+                  <option value="shuf">⤨ Shuffle</option>
+                  <option value="stop">■ Stop</option>
+                </select>
+              </label>
             </div>
             <div className="srow" data-ff="mix_sleep">
               <label>
