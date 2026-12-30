@@ -88,7 +88,7 @@ export function initEditMemo(o: Opts) {
       <span class="edzoom"><button type="button" id="edZo" aria-label="Zoom out">−</button><button type="button" id="edZi" aria-label="Zoom in">＋</button></span></div>
     <div class="edrow edtools">
       <button type="button" id="edDel" disabled>✂ Delete selection</button>
-      <button type="button" id="edSil">Remove silence</button>
+      <button type="button" id="edSil" title="Shortens gaps of 3 seconds or more to 1.5 seconds. Natural pauses stay.">Remove large gaps</button>
       <button type="button" id="edRec">● Record here</button>
       <button type="button" id="edAddCh">＋ Chapter here</button>
       <button type="button" id="edUndo" disabled>↶ Undo</button>
@@ -254,17 +254,18 @@ export function initEditMemo(o: Opts) {
     const step = 0.02, n = Math.ceil(total / step), env = new Float32Array(n), win = Math.round(step * sr);
     let pos = 0, i = 0, acc = 0, cnt = 0;
     for (const s of st.segs) { const A = sources[s.src]; for (let j = s.a; j < s.b; j += 2) { acc += A[j] * A[j]; cnt++; if (++pos * 2 >= win) { if (i < n) env[i++] = Math.sqrt(acc / cnt); acc = 0; cnt = 0; pos = 0; } } }
-    const keep = 0.4, pauses = findPauses(env.subarray(0, i), step, 0.9);
+    // affirmations breathe: only large gaps (3 s or more) are touched, and each keeps 1.5 s so the natural pause and flow stay
+    const BIG = 3, keep = 1.5, pauses = findPauses(env.subarray(0, i), step, 1.5);
     const cuts: [number, number][] = [];
     for (const [a, b] of pauses) {
-      if (a <= 0.05) { if (b - 0.2 > 0.05) cuts.push([0, b - 0.2]); continue; } // silence before the voice starts
-      if (b >= total - 0.05) { cuts.push([a + 0.3, total]); continue; } // silence after the last word
-      cuts.push([a + keep / 2, b - keep / 2]);
+      if (a <= 0.05) { if (b > 1.5) cuts.push([0, b - 0.6]); continue; } // a long wait before the voice starts
+      if (b >= total - 0.05) { if (b - a > 2) cuts.push([a + 1.2, total]); continue; } // long silence after the last word
+      if (b - a >= BIG) cuts.push([a + keep / 2, b - keep / 2]);
     }
     const valid = cuts.filter(([a, b]) => b - a > 0.05);
-    if (!valid.length) { msg('No long pauses found. Select a part and delete it to cut by hand.'); return; }
+    if (!valid.length) { msg('No large gaps found (3 seconds or more). Natural pauses are left as they are. Select a part and delete it to cut by hand.'); return; }
     push(); let saved = 0; for (const [a, b] of valid.reverse()) { del(a, b); saved += b - a; } sel = null; rebuild();
-    msg(`Shortened ${valid.length} pause${valid.length > 1 ? 's' : ''}, ${saved.toFixed(1)} seconds of silence removed. Undo if it feels rushed.`);
+    msg(`Shortened ${valid.length} large gap${valid.length > 1 ? 's' : ''} to a natural pause, ${saved.toFixed(1)} seconds removed. Shorter pauses were left alone.`);
   };
   $('edAddCh').onclick = () => {
     if (busy) return; if (st.chapters.some(c => Math.abs(c.t - head) < 0.5)) { msg('There is already a chapter here.'); return; }
