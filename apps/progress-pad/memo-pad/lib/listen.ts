@@ -285,6 +285,11 @@ async function shared(data, hosted) {
   }
   if (url) { bEl.src = url; bOn = true; pill('lBeatTog', true, '♪ ' + title); if (!audio.paused) bPlay(); }
 }
+// Kheron 30 Dec: repeat the memo here too. On if the sharer had Repeat memo on (&rp=1) or you turned it on before (this device).
+function setRep(on: boolean, keep = true) { audio.loop = on; $('lRep').setAttribute('aria-pressed', String(on)); if (keep) try { localStorage.setItem('mpl.rep', on ? '1' : '0'); } catch {} }
+setRep(q.get('rp') === '1' || store('mpl.rep') === '1', false);
+$('lRep').addEventListener('click', () => setRep(!audio.loop));
+addEventListener('keydown', e => { if (e.key === 'r' && !(e.target as HTMLElement)?.closest?.('input,textarea,select,[contenteditable]') && !e.metaKey && !e.ctrlKey) setRep(!audio.loop); });
 $('lBeatTog').addEventListener('click', () => { bOn = !bOn; $('lBeatTog').setAttribute('aria-pressed', String(bOn)); if (bOn && !audio.paused) bPlay(); else bEl.pause(); });
 $('lGapTog').addEventListener('click', () => { const on = $('lGapTog').getAttribute('aria-pressed') !== 'true'; $('lGapTog').setAttribute('aria-pressed', String(on)); each.gap(on ? gapWant : 0); });
 $('lRateTog').addEventListener('click', () => { const on = $('lRateTog').getAttribute('aria-pressed') !== 'true'; $('lRateTog').setAttribute('aria-pressed', String(on)); audio.defaultPlaybackRate = audio.playbackRate = on ? rateWant : 1; });

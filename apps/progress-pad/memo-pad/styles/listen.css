@@ -65,6 +65,7 @@ body.full .yt:not(.cap) .lsent{font-size:clamp(24px,4.6vw,52px);padding-bottom:c
 .yb{border:0;background:none;width:42px;height:42px;display:grid;place-items:center;border-radius:50%;padding:0;flex:0 0 auto;opacity:.92}
 @media (hover:hover){.yb:hover{opacity:1;background:rgba(255,255,255,.1)}}
 .yb svg{width:26px;height:26px;fill:#fff}
+#lRep{opacity:.55}#lRep[aria-pressed=true]{opacity:1}#lRep[aria-pressed=true] svg,body.light #lRep[aria-pressed=true] svg{fill:#25DD5F}
 .ysk svg text{font-family:var(--head);font-weight:800;font-size:6.5px;fill:#fff}
 .yt .ipa,.yt.playing .ip{display:none}
 .yt.playing .ipa{display:inline}

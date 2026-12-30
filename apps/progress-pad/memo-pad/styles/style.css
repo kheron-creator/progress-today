@@ -2519,6 +2519,9 @@ select.tapsel{display:none !important}
 .tapseg{display:inline-flex;gap:4px;padding:3px;border-radius:999px;background:rgba(255,255,255,.07);vertical-align:middle;margin-left:4px}
 .tapseg button{border:0;background:none;color:inherit;opacity:.7;padding:6px 11px;border-radius:999px;font:inherit;font-size:13px;cursor:pointer;touch-action:manipulation}
 .tapseg button.on{background:#25DD5F;color:#000;opacity:1;font-weight:700}
+.endrow label{display:block}
+#endSegTap{display:flex;flex-wrap:wrap;margin:6px 0 0;border-radius:18px;width:fit-content;max-width:100%}
+#endSegTap button{min-height:36px}
 /* caption timing sheet */
 #capSt .capsync{min-width:34px}
 #capSync{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.55);display:none;align-items:flex-end;justify-content:center}

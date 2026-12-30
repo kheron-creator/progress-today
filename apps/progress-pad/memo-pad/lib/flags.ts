@@ -59,7 +59,7 @@ export const FLAGS: FlagDef[] = [
   { key: 'all_genres', name: 'Every beat genre (off: Hip hop, Afro, Gentle, Calm, in the simple Mix panel)', where: 'Beat panel', launch: 'off', staging: 'off' },
   { key: 'more_settings', name: '"More settings" (tips, colours, themes)', where: 'Beat panel', launch: 'off' },
   { key: 'guest_play', name: 'Play without an account (sign-up prompt with Skip)', where: 'Sign-up', launch: 'on' },
-  { key: 'mix_loop', name: 'Loop (repeats the affirmation)', where: 'Beat panel', launch: 'off' },
+  { key: 'memo_ends', name: 'When a memo ends: play next, repeat memo, repeat chapter, shuffle, stop', where: 'Beat panel', launch: 'on' },
   { key: 'mix_sleep', name: 'Sleep timer', where: 'Beat panel', launch: 'off' },
   { key: 'own_beats', name: 'Your own genres and beats: rename, mute, archive or delete them just for yourself (Edit in Mix, and Settings)', where: 'Beat panel', launch: 'on' },
   { key: 'beat_mute', name: 'Mute a beat so the playlist skips it (🔊 on each beat in Mix)', where: 'Beat panel', launch: 'off' },

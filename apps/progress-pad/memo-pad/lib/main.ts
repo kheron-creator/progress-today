@@ -170,7 +170,7 @@ async function start(u) {
   }
   if (!u.guest) await Promise.race([loadFlags(u.id), new Promise(r => setTimeout(r, 2500))]); else loadFlags();
   problemsSignedIn(!u.guest); setTimeout(problemBell, 1500);
-  launchUi();
+  launchUi(); audio.loop = loopPref(); // the switches are in now
   user = u; document.documentElement.classList.toggle('guest', !!u.guest); setTimeout(() => { try { padData = null; if (vizStyle === 'pad') padLoad(); sideTab(localStorage.getItem('mp.side2')); } catch {} }, 0);
   $('auth').hidden = true; $('app').hidden = false;
   $('whoTxt').textContent = u.guest ? 'Listening as a guest' : u.email || 'Signed in'; $('whoSide').textContent = u.guest ? '' : u.email || '';
@@ -800,11 +800,18 @@ audio.addEventListener('pause', () => savePos(true));
 audio.addEventListener('ended', () => {
   if (cur) track('Memo Pad: Finished Memo', { memo_id: cur.id, duration_s: Math.round(cur.duration || 0) });
   if (cur) setPos(cur.id, null, true);
-  if (pl) { nextInPlaylist(); return; }
-  if (sleep.chapter) return; // the sleep timer said stop here
-  // carry on with the next memo down your list
-  const order = [...document.querySelectorAll('#lib .item.vm')].map(el => (el as any)._t).filter(Boolean), i = order.indexOf(cur), n = order[i + 1];
-  if (n) { toast('Up next: ' + n.title, false, 2500); select(n).then(() => audio.play().catch(() => {})); }
+  if (sleep.chapter && !pl) return; // the sleep timer said stop here
+  const m = repeatMode();
+  if (m === 'one' || m === 'ch') { // play it again (the end of the last chapter lands here too)
+    const k = m === 'ch' && cur?.chapters?.length ? chapterAt(Math.max(0, (cur.duration || audio.duration || 0) - 0.5)) : -1;
+    audio.currentTime = k >= 0 ? cur.chapters[k].t : (pl && pl.p.items[pl.i]?.t0) || 0; audio.play().catch(() => {}); return;
+  }
+  if (pl) { nextInPlaylist(true); return; }
+  if (m === 'stop') return;
+  // carry on with the next memo down your list, or a random one
+  const order = [...document.querySelectorAll('#lib .item.vm')].map(el => (el as any)._t).filter(Boolean), i = order.indexOf(cur);
+  const n = m === 'shuf' ? shufPick(order, cur) : order[i + 1];
+  if (n) { toast((m === 'shuf' ? 'Shuffle: ' : 'Up next: ') + n.title, false, 2500); select(n).then(() => audio.play().catch(() => {})); }
 });
 addEventListener('pagehide', () => savePos(true));
 document.addEventListener('visibilitychange', () => { if (document.hidden) { savePos(true); flushPositions(); } });
@@ -876,6 +883,7 @@ function shSettings() {
     else if (yt && cur.is_public) left.push(`YouTube beats only play in the app, so "${b.title}" isn't in the public link.`);
     else { out.b = b.id; out.bv = +b.vol.toFixed(2); said.push('♪ ' + b.title); }
   }
+  if (repeatMode() === 'one') { out.rp = 1; said.push('↻ Repeat'); } // Kheron 30 Dec: a shared memo can loop too
   return { out, said, left };
 }
 function shSetUi() {
@@ -935,13 +943,14 @@ $('shDlg').addEventListener('click', e => { if ((e.target as El).id === 'shDlg')
 // opening a shared link: remember it through sign in, then jump there
 // a link from a Progress Pad trigger (?tr=<trigger id>, with or without ?m=): the next finished listen ticks that trigger
 (() => { const q = new URLSearchParams(location.search); if (q.get('tr')) { sessionStorage.setItem('mp.deepTrig', JSON.stringify({ tr: q.get('tr'), m: q.get('m') || null })); if (!q.get('m')) history.replaceState(null, '', HOME); } })();
-const deep = (() => { const q = new URLSearchParams(location.search); if (q.get('m')) { sessionStorage.setItem('mp.deep', JSON.stringify({ m: q.get('m'), t: +q.get('t') || 0, g: q.get('g'), r: q.get('r'), b: q.get('b'), bv: q.get('bv') })); history.replaceState(null, '', HOME); } try { return JSON.parse(sessionStorage.getItem('mp.deep')); } catch { return null; } })();
+const deep = (() => { const q = new URLSearchParams(location.search); if (q.get('m')) { sessionStorage.setItem('mp.deep', JSON.stringify({ m: q.get('m'), t: +q.get('t') || 0, g: q.get('g'), r: q.get('r'), b: q.get('b'), bv: q.get('bv'), rp: q.get('rp') })); history.replaceState(null, '', HOME); } try { return JSON.parse(sessionStorage.getItem('mp.deep')); } catch { return null; } })();
 // the sharer's settings for this listen: their pause and speed for now (your own saved choices come back next time) and their beat under this track
 function useSharedSettings(t, d) {
   if (cur !== t) return; const said: string[] = [];
   const g = +d.g; if ([1, 2, 4].includes(g)) { each.gap(g); said.push(GAP_NAMES[g]); }
   const r = +d.r; if (r >= 0.5 && r <= 2) { setRate(r); if (Math.abs(r - 1) > 0.01) said.push(`${r}× speed`); }
   if (d.b && BL?.useShared?.(d.b, d.bv != null ? +d.bv : undefined)) said.push('♪ ' + (BL.shareInfo?.()?.title || 'their beat'));
+  if (d.rp === '1') { audio.loop = true; said.push('↻ repeat'); audio.addEventListener('emptied', () => { audio.loop = loopPref(); }, { once: true }); } // only for this memo
   showOpts();
   if (said.length) toast('Playing with the shared settings: ' + said.join(' · '), false, 4000);
 }
@@ -2018,7 +2027,7 @@ function frame() {
     const t = audio.currentTime; $('clock').textContent = clockFmt(t);
     tlPaint(t);
     const k = chapterAt(t); if (k !== lastChap) { lastChap = k; $('chapnow').textContent = k >= 0 && cur.chapters.length > 1 ? `Chapter ${k + 1} · ${cur.chapters[k].title}` : ''; $('clist').querySelectorAll('.chap').forEach(el => el.classList.toggle('on', +(el as El).dataset.k === k)); updateMediaSession(); try { chPanel(); } catch {} }
-    if (repeatMode === 'ch' && !pl && !rep && !audio.paused && k >= 0) { const end = cur.chapters[k + 1]?.t ?? cur.duration; if (t >= end - 0.05) audio.currentTime = cur.chapters[k].t; }
+    if (repeatMode() === 'ch' && (!pl || wholeItem(pl.p.items[pl.i], cur)) && !rep && !audio.paused && k >= 0) { const end = cur.chapters[k + 1]?.t ?? cur.duration; if (t >= end - 0.05) audio.currentTime = cur.chapters[k].t; }
     if (++favTick % 15 === 0) updateMain();
     tickStats(t); tickPlaylist(t); tickRep(t); if (!$('reader').hidden) tickReader(t);
     updateTranscript(); if (++ovTick % 6 === 0) drawOverview();
@@ -2139,9 +2148,23 @@ async function cvRun(addToLib) {
 })();
 
 
-// ---------- repeat: off, the whole track, or the current chapter ----------
-const repeatMode: string = 'off'; // repeat options were removed at Kheron's request (2026-11-05)
-localStorage.removeItem('mp.repeat');
+// ---------- when a memo ends (Kheron 30 Dec: "give options to repeat memos ... play next, shuffle etc") ----------
+// next = carry on down the list or playlist (how it always worked), one = repeat this memo, ch = repeat this chapter,
+// shuf = a random memo next (every one once before any comes back), stop = stop at the end of this memo.
+// Like the beats' "When a beat ends". Replaces the old Loop tick box (a Loop choice made before comes back as Repeat memo).
+const END_MODES = ['next', 'one', 'ch', 'shuf', 'stop'];
+const END_NAMES = { next: 'Play next', one: 'Repeat memo', ch: 'Repeat chapter', shuf: 'Shuffle', stop: 'Stop at the end' };
+let endMode: string = (() => { const v = localStorage.getItem('mp.end'); if (END_MODES.includes(v)) return v; return localStorage.getItem('mp.loop') === '1' ? 'one' : 'next'; })();
+localStorage.removeItem('mp.repeat'); localStorage.removeItem('mp.loop');
+const repeatMode = () => shown('memo_ends') ? endMode : 'next';
+function setEndMode(v) { if (!END_MODES.includes(v)) return; endMode = v; localStorage.setItem('mp.end', v); audio.loop = repeatMode() === 'one'; shufBag = []; }
+// shuffle without repeats: a bag of what has played since the last reshuffle (memo ids, or playlist positions)
+let shufBag: any[] = [];
+function shufPick(all: any[], now: any) {
+  let left = all.filter(x => x !== now && !shufBag.includes(x));
+  if (!left.length) { shufBag = []; left = all.filter(x => x !== now); }
+  const n = left[Math.floor(Math.random() * left.length)]; if (n != null) shufBag.push(n); return n;
+}
 
 // ---------- offline: memos whose audio is saved on this device ----------
 let offline = new Set();
@@ -2346,8 +2369,8 @@ $('peClose').onclick = closePe;
 $('plDlg').addEventListener('click', e => { if ((e.target as El).id === 'plDlg') $('plDlg').classList.remove('open'); });
 $('plEdit').addEventListener('click', e => { if ((e.target as El).id === 'plEdit') closePe(); });
 audio.addEventListener('play', () => { if (!pl && launchOnly() && inLaunch(cur)) { const p = launchMine(), i = p ? p.items.findIndex(it => it.m === cur.id) : -1; if (i >= 0) { pl = { p, i }; updatePlNow(); } } });
-async function startPlaylist(p, i) { track('Memo Pad: Started Playlist', { item_count: p.items.length }); pl = { p, i }; audio.loop = false; await playItem(); }
-const loopPref = () => shown('mix_loop') && localStorage.getItem('mp.loop') === '1'; // while Loop is hidden, a choice made earlier can't get stuck on
+async function startPlaylist(p, i) { track('Memo Pad: Started Playlist', { item_count: p.items.length }); pl = { p, i }; shufBag = [i]; audio.loop = loopPref(); await playItem(); }
+const loopPref = () => repeatMode() === 'one'; // while the choice is hidden, one made earlier can't get stuck on
 function stopPlaylist() { if (!pl) return; pl = null; audio.loop = loopPref(); updatePlNow(); renderLib(); }
 async function playItem() {
   const { p, i } = pl, it = p.items[i]; const t = tracks.find(x => x.id === it.m);
@@ -2362,10 +2385,18 @@ async function playItem() {
   audio.readyState >= 1 ? go() : audio.addEventListener('loadedmetadata', go, { once: true });
 }
 // Kheron 26 Dec: a back button beside the playlist goes to the track before (the first track just starts again)
-function prevInPlaylist() { if (!pl) return; pl.i = pl.i > 0 ? pl.i - 1 : (pl.p.loop || repeatMode !== 'off') ? pl.p.items.length - 1 : 0; playItem(); }
-function nextInPlaylist() {
-  if (!pl) return; pl.i++;
-  if (pl.i >= pl.p.items.length) { if (repeatMode !== 'off' || pl.p.loop) pl.i = 0; else { const n = pl.p.name; stopPlaylist(); audio.pause(); toast(`"${n}" finished.`); logListen(`Listened to the "${n}" playlist on MemoPad`, 'pl:' + n); return; } }
+function prevInPlaylist() { if (!pl) return; pl.i = pl.i > 0 ? pl.i - 1 : pl.p.loop ? pl.p.items.length - 1 : 0; playItem(); }
+// auto = the memo (or clip) came to its end by itself, so "When a memo ends" decides; the › button always moves on
+function nextInPlaylist(auto?) {
+  if (!pl) return; const m = repeatMode();
+  if (auto === true && (m === 'one' || m === 'ch')) { playItem(); return; } // a clip repeats from its start
+  if (auto === true && m === 'stop') { stopPlaylist(); audio.pause(); return; }
+  if (m === 'shuf' && pl.p.items.length > 1) { // every item once in a random order; then again if the playlist loops
+    const idx = pl.p.items.map((_, j) => j), left = idx.filter(j => j !== pl.i && !shufBag.includes(j));
+    if (left.length || pl.p.loop || auto !== true) { pl.i = shufPick(idx, pl.i); playItem(); return; }
+    pl.i = pl.p.items.length; // all played: finish below
+  } else pl.i++;
+  if (pl.i >= pl.p.items.length) { if (pl.p.loop) pl.i = 0; else { const n = pl.p.name; stopPlaylist(); audio.pause(); toast(`"${n}" finished.`); logListen(`Listened to the "${n}" playlist on MemoPad`, 'pl:' + n); return; } }
   playItem();
 }
 // You jumped somewhere else in this memo (a chapter, a line, the scrub bar) while a playlist clip was playing:
@@ -2376,11 +2407,11 @@ audio.addEventListener('seeking', () => {
   if (!it || !cur || cur.id !== it.m || it.t1 == null) return;
   if (t >= it.t1 - 0.05 || t < (it.t0 || 0) - 1) { const n = pl.p.name; stopPlaylist(); toast(`Left "${n}" to play from here.`, false, 2500); }
 });
-function tickPlaylist(t) { if (!pl || audio.paused) return; const it = pl.p.items[pl.i]; if (it && it.t1 != null && cur && cur.id === it.m && t >= it.t1 - 0.05) nextInPlaylist(); }
+function tickPlaylist(t) { if (!pl || audio.paused) return; const it = pl.p.items[pl.i]; if (it && it.t1 != null && cur && cur.id === it.m && t >= it.t1 - 0.05) nextInPlaylist(true); }
 function updatePlNow() {
   const el = $('plnow'); if (!pl) { el.hidden = true; return; }
   el.hidden = false; el.innerHTML = `Playlist · ${esc(pl.p.name)} · ${pl.i + 1} of ${pl.p.items.length} <button type="button" id="plBack" title="Back in playlist" aria-label="Previous track">‹</button><button type="button" id="plSkip" title="Next in playlist">›</button><button type="button" id="plStop" title="Stop playlist">✕</button>`;
-  $('plBack').onclick = prevInPlaylist; $('plSkip').onclick = nextInPlaylist; $('plStop').onclick = stopPlaylist;
+  $('plBack').onclick = prevInPlaylist; $('plSkip').onclick = () => nextInPlaylist(); $('plStop').onclick = stopPlaylist;
 }
 
 // ---------- sentences (one affirmation) in the transcript ----------
@@ -2479,7 +2510,7 @@ audio.loop = loopPref();
 function showOpts() {
   const v = audio.playbackRate || 1; segOn('speed', v); segOn('eachSeg', each.n); segOn('gapSeg', each.g);
   try { tapPaint(); } catch {}
-  $('lineOpts').hidden = !lineWords()?.length; $('loopTrack').checked = audio.loop;
+  $('lineOpts').hidden = !lineWords()?.length; ($('endSeg') as HTMLSelectElement).value = endMode;
   { const m = affOf(), on = each.n > 1 || each.g > 0; let h = document.getElementById('affHint');
     if (!h) { h = document.createElement('small'); h.id = 'affHint'; h.className = 'affhint'; $('lineOpts').after(h); }
     $('lineOpts').classList.toggle('noaff', !!m && !m.isAff);
@@ -2488,7 +2519,7 @@ function showOpts() {
   const extra = lineWords()?.length ? [each.n > 1 ? `${each.n}×` : '', each.g ? 'pauses' : ''].filter(Boolean) : [];
   if (LAUNCH) { $('setBtn').innerHTML = `<b class="spd">${+v.toFixed(2)}×</b>`; $('setBtn').setAttribute('aria-label', `Speed ${+v.toFixed(2)}×, beat and voice`); }
   bestPaint(); try { chPanel(); } catch {}
-  $('setBtn').classList.toggle('on', v !== (bestRate(cur) || 1) || extra.length > 0 || audio.loop); $('setBtn').title = ['Speed ' + +v.toFixed(2) + '×', ...extra].join(' · ') + (audio.loop ? ' · loop' : '');
+  const em = repeatMode(); $('setBtn').classList.toggle('on', v !== (bestRate(cur) || 1) || extra.length > 0 || em !== 'next'); $('setBtn').title = ['Speed ' + +v.toFixed(2) + '×', ...extra, ...(em !== 'next' ? [END_NAMES[em]] : [])].join(' · ');
 }
 document.addEventListener('click', e => { if ((e.target as El).closest?.('.besthint') && cur) { const b = bestRate(cur); if (b) { setRate(b); toast(`Speed set to ${b}×`, false, 1500); } } });
 const segClick = (id, f) => $(id).addEventListener('change', e => { f(+(e.target as El).value); showOpts(); });
@@ -2496,7 +2527,7 @@ segClick('speed', setRate);
 segClick('eachSeg', v => { if (LIVE) return; each.set(v); localStorage.setItem('mp.each', v); });
 segClick('gapSeg', v => { each.gap(v); localStorage.setItem('mp.gap', v); if (+v > 0 && cur && !cur.words?.length && canTranscribe(cur) && txing !== cur && !txQueue.includes(cur)) { startTranscribe(cur); toast('Making captions so the pauses fall after each sentence. Until then they follow the clear stops in your voice.', false, 4000); } });
 // Kheron 26 Dec: Say each and Pause as tap buttons, so a change takes effect the moment you tap (no picker to close)
-['eachSeg', 'gapSeg'].forEach(id => {
+['eachSeg', 'gapSeg', 'endSeg'].forEach(id => {
   const sel = $(id) as HTMLSelectElement; if (!sel || sel.dataset.tap) return; sel.dataset.tap = '1'; sel.classList.add('tapsel');
   const row = document.createElement('span'); row.className = 'tapseg'; row.id = id + 'Tap'; row.setAttribute('role', 'radiogroup');
   row.innerHTML = [...sel.options].map(o => `<button type="button" role="radio" data-v="${o.value}">${esc(o.text)}</button>`).join('');
@@ -2504,10 +2535,10 @@ segClick('gapSeg', v => { each.gap(v); localStorage.setItem('mp.gap', v); if (+v
   row.addEventListener('click', e => { const b = (e.target as El).closest('button') as El; if (!b) return; sel.value = b.dataset.v; sel.dispatchEvent(new Event('change')); tapPaint();
     if (id === 'gapSeg' && cur && !audio.paused && +b.dataset.v > 0 && !each.inGap()) toast(`${b.textContent} pause from the end of this line`, false, 1400); });
 });
-function tapPaint() { ['eachSeg', 'gapSeg'].forEach(id => { const v = ($(id) as HTMLSelectElement).value; document.querySelectorAll(`#${id}Tap button`).forEach(b => { const on = (b as El).dataset.v === v; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }); }); }
+function tapPaint() { ['eachSeg', 'gapSeg', 'endSeg'].forEach(id => { const v = ($(id) as HTMLSelectElement).value; document.querySelectorAll(`#${id}Tap button`).forEach(b => { const on = (b as El).dataset.v === v; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }); }); }
 tapPaint();
 ['speed', 'sleep'].forEach(id => roomyDropdown($(id)));
-$('loopTrack').onchange = () => { audio.loop = $('loopTrack').checked; localStorage.setItem('mp.loop', audio.loop ? '1' : '0'); showOpts(); };
+$('endSeg').addEventListener('change', e => { setEndMode((e.target as El).value); showOpts(); if (cur) toast('When this memo ends: ' + END_NAMES[endMode].toLowerCase() + '.', false, 1800); });
 
 // ---------- repeat one affirmation 3, 5 or 10 times ----------
 let rep = null, repHide = 0;

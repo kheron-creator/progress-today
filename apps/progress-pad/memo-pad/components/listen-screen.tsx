@@ -86,6 +86,11 @@ export function ListenScreen() {
                   <text x="12" y="16.3" textAnchor="middle">15</text>
                 </svg>
               </button>{" "}
+              <button id="lRep" className="yb" aria-label="Repeat this memo" title="Repeat this memo (r)" aria-pressed="false">
+                <svg viewBox="0 0 24 24">
+                  <path d="M7 7h10v3l4-4-4-4v3H5v6h2zM17 17H7v-3l-4 4 4 4v-3h12v-6h-2z" />
+                </svg>
+              </button>{" "}
               <span className="ytime"><span id="lNow">0:00</span> / <span id="lDur">0:00</span></span>{" "}
               <span className="ychn" id="lChn" />{" "}
               <span className="ysp" />{" "}

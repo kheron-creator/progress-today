@@ -12,7 +12,7 @@ export const THERE: Site = HERE === 'staging' ? 'production' : 'staging';
 
 /** Features the two sites start with set differently from what the other site's own list (lib/flags.ts) says. Keep this the same on both. */
 export const STARTS: Record<Site, Record<string, 'on' | 'off'>> = {
-  staging: { all_genres: 'off', mix_loop: 'on', mix_sleep: 'on' },
+  staging: { all_genres: 'off', mix_sleep: 'on' },
   production: { side_notes: 'on' },
 };
 
