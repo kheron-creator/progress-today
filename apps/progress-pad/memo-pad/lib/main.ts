@@ -48,6 +48,7 @@ if (EMBED) {
 }
 if (/[?&]look=[36]\b/.test(location.search)) { localStorage.setItem('mp.viz', 'pad'); localStorage.setItem('mp.padsec', 'pt'); }
 import { popOutSweep } from './sweep';
+import { initRecMemo } from './recmemo';
 import { speakBlob } from './tts';
 import { noteFull, notePreview, notePaths, photoUrls } from './notetext';
 
@@ -446,6 +447,9 @@ async function addFile(f, preCompressed?) {
   } finally { uploading(false); }
 }
 let upBusy = false;
+// Record a memo (switch record_memo): the recording goes through addFile like an upload
+const openRec = initRecMemo({ save: f => (queue = queue.then(() => addFile(f)).then(() => {})), signedIn: () => !!user && !user.guest, signUp: () => openSignup('Sign up free to record your own memos and keep them in My Affirmations.') });
+$('recMemoBtn').onclick = $('recEmpty').onclick = () => { closeLib(); openRec(); };
 function uploading(on) { upBusy = on; updateMain(); }
 
 function computePeaks(ab) {

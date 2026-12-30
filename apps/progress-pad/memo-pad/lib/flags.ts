@@ -25,6 +25,7 @@ export const FLAGS: FlagDef[] = [
   { key: 'notes_soon', name: 'Notes tab with its "Coming soon" screen (only while the Notes tab is off)', where: 'Right side', launch: 'off', staging: 'off' },
   { key: 'side_pad', name: 'Pad tab', where: 'Right side', launch: 'off' },
   { key: 'create', name: 'Make your own affirmations (Reader, Play, add audio)', where: 'Left side', launch: 'off' },
+  { key: 'record_memo', name: 'Record a memo (speak into the mic, hear it back, save to My Affirmations)', where: 'Left side', launch: 'off' },
   { key: 'theme_tabs', name: 'Theme tabs (Confidence, Tasks, Mornings, Mindset, Gratitude)', where: 'Left side', launch: 'off' },
   { key: 'left_pp_link', name: '"Open Progress Pad" link', where: 'Left side', launch: 'off' },
   { key: 'recent_added', name: '"Recently added" filter', where: 'Left side', launch: 'off', staging: 'off' },
