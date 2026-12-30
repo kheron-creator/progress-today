@@ -452,7 +452,7 @@ async function addFile(f, preCompressed?, cat?) {
 }
 let upBusy = false;
 // Record a memo (switch record_memo): the recording goes through addFile like an upload
-const openRec = initRecMemo({ save: f => (queue = queue.then(() => addFile(f, false, REC_CAT)).then(() => {})), signedIn: () => !!user && !user.guest, signUp: () => openSignup('Sign up free to record your own memos and keep them in My Affirmations.') });
+const openRec = initRecMemo({ save: f => (queue = queue.then(() => addFile(f, false, REC_CAT)).then(() => {})), signedIn: () => !!user && !user.guest, signUp: () => openSignup('Recording your own memos') });
 $('recMemoBtn').onclick = $('recEmpty').onclick = () => { closeLib(); openRec(); };
 function uploading(on) { upBusy = on; }
 
