@@ -9,9 +9,11 @@ export function ListenScreen() {
           <div className="lsw" id="lSw" role="group" aria-label="View style">
             <button type="button" data-v="captions">Captions</button>
             <button type="button" data-v="wave">Waves</button>
+            <button type="button" data-v="bars">Bars</button>
             <button type="button" data-v="circle">Circle</button>
             <button type="button" data-v="lofi">Lofi</button>
           </div>
+          <div className="lsw lscn" id="lScn" role="group" aria-label="Lofi scene" hidden />
           <div className="ych" id="lCh" />
           <div className="lsent" id="lSent" />
           <div className="ytap" id="ytap">

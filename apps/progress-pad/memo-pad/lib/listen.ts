@@ -6,7 +6,7 @@ import { at } from './base';
 // Public listen page: anyone with the link can hear a memo the owner made public. No sign-up.
 import { supabase, BUCKET, TABLE } from './cloud';
 import { displayStarts } from './sync';
-import { LOFI_DRAW } from './lofi';
+import { LOFI_DRAW, LOFI_NAMES } from './lofi';
 const $ = (id: string) => document.getElementById(id) as El;
 const pad = n => String(n).padStart(2, '0');
 const short = s => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`; };
@@ -150,29 +150,37 @@ $('lBlack').onclick = () => blackout(true);
 $('blackout').addEventListener('click', () => { const n = Date.now(); if (n - lastTap < 400) blackout(false); else hint(); lastTap = n; });
 addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (!$('blackout').hidden) blackout(false); else if (document.body.classList.contains('full')) setFull(false); });
 
-// ---------- view styles: Captions, Waves, Circle, Lofi (the same looks as the app's full screen view) ----------
+// ---------- view styles: Captions, Waves, Bars, Circle, Lofi (the same looks as the app's full screen view) ----------
 const BPS = 20, COLS = ['#25DD5F', '#FFB000', '#EB7100', '#E10195'];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const hex = h => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
 function lerpCol(cols, f) { f = clamp(f, 0, 1) * (cols.length - 1); const i = Math.min(cols.length - 2, Math.floor(f)), k = f - i, a = hex(cols[i]), b = hex(cols[i + 1]); return `rgb(${a.map((v, j) => Math.round(v + (b[j] - v) * k)).join(',')})`; }
 function rrect(x, px, py, w, h, r) { x.beginPath(); if (x.roundRect) x.roundRect(px, py, w, h, r); else x.rect(px, py, w, h); x.fill(); }
-const LOFI = ['glass', 'neon', 'path', 'boat'];
-const VIEWS = ['captions', 'wave', 'circle', 'lofi'];
+const LOFI = Object.keys(LOFI_NAMES).filter(k => LOFI_DRAW[k]);
+const VIEWS = ['captions', 'wave', 'bars', 'circle', 'lofi'];
 const store = (k, v?) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch {} };
-let view = VIEWS.includes(store('mpl.view')) ? store('mpl.view') : 'captions', lofiScene = LOFI.includes(store('mpl.lofi')) ? store('mpl.lofi') : 'glass', vizEnv = 0;
+// the person who shared can pick the look the link opens with (?v=wave, ?v=lofi-neon); the listener can still switch
+const linkV = (q.get('v') || '').toLowerCase(), [lv, ls] = linkV.split('-');
+let view = VIEWS.includes(lv) ? lv : VIEWS.includes(store('mpl.view')) ? store('mpl.view') : 'captions',
+  lofiScene = lv === 'lofi' && LOFI.includes(ls) ? ls : LOFI.includes(store('mpl.lofi')) ? store('mpl.lofi') : 'glass', vizEnv = 0;
 const cv = $('lViz'), cx2 = cv.getContext('2d');
-function setView(v) {
-  view = v; store('mpl.view', v); yt.classList.toggle('cap', v === 'captions');
+function scnUi() {
+  const r = $('lScn'); r.hidden = view !== 'lofi'; if (r.hidden) return;
+  if (!r.childElementCount) { r.innerHTML = LOFI.map(k => `<button type="button" data-k="${k}">${LOFI_NAMES[k]}</button>`).join(''); r.querySelectorAll('button').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); poke(); lofiScene = (b as El).dataset.k; store('mpl.lofi', lofiScene); setView('lofi', true); })); }
+  r.querySelectorAll('button').forEach(b => b.classList.toggle('on', (b as El).dataset.k === lofiScene));
+}
+function setView(v, mine = false) {
+  view = v; if (mine) store('mpl.view', v); yt.classList.toggle('cap', v === 'captions');
   LOFI.forEach(k => yt.classList.toggle('lofi-' + k, v === 'lofi' && lofiScene === k));
   $('lSw').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  scnUi();
   if (v !== 'captions') anSync(true);
 }
 $('lSw').querySelectorAll('button').forEach(b => b.addEventListener('click', e => {
   e.stopPropagation(); poke();
   if (b.dataset.v === 'lofi' && view === 'lofi') { lofiScene = LOFI[(LOFI.indexOf(lofiScene) + 1) % LOFI.length]; store('mpl.lofi', lofiScene); }
-  setView(b.dataset.v);
+  setView(b.dataset.v, true);
 }));
-setView(view);
 // live sound: a silent twin of the player feeds an analyser, so the audio you hear never goes through Web Audio
 let an = null;
 function anEnsure() {
@@ -196,6 +204,7 @@ function anSync(gesture) {
 }
 addEventListener('pointerdown', () => anSync(true), true);
 addEventListener('keydown', () => anSync(true), true);
+setView(view); // after the analyser code above, so a link that opens on Waves or Bars can start it
 const BANDS = Array.from({ length: 33 }, (_, k) => Math.round(2 + Math.pow(k / 32, 1.7) * 92));
 function liveBands() {
   if (!an || an.dead || !an.el || an.el.paused || an.ac.state !== 'running') return null;
@@ -216,6 +225,11 @@ function drawViz() {
   if (view === 'lofi') { x.save(); LOFI_DRAW[lofiScene](x, W, H, M, e, now); x.restore(); return; }
   x.fillStyle = '#0b0b0d'; x.fillRect(0, 0, W, H);
   const small = H < 520 * d, cx = W / 2, cy = H * (small ? 0.36 : 0.42);
+  if (view === 'bars') {
+    const N = 32, gap = 3 * d, bw = Math.min(18 * d, (W * 0.86 / (N * 2)) - gap), x0 = cx;
+    for (let k = 0; k < N; k++) { const h = Math.max(4 * d, band(k) * H * (small ? 0.5 : 0.6)); x.fillStyle = lerpCol(COLS, k / N); rrect(x, x0 + k * (bw + gap) + gap / 2, cy - h / 2, bw, h, bw / 2); rrect(x, x0 - (k + 1) * (bw + gap) + gap / 2, cy - h / 2, bw, h, bw / 2); }
+    return;
+  }
   if (view === 'circle') {
     const N = 72, r0 = M * (small ? 0.11 : 0.15) + e * M * 0.03;
     x.lineCap = 'round'; x.lineWidth = Math.max(3 * d, (2 * Math.PI * r0 / N) * 0.55);

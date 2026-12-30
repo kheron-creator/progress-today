@@ -103,6 +103,13 @@ export function MemoDialogs() {
             </span>
             <input type="checkbox" id="pubTog" />
           </label>
+          <label className="shpub shviz" id="shVizRow" hidden>
+            <span>
+              <b>Opens with</b>
+              <small>The look they see first. They can still switch.</small>
+            </span>
+            <select id="shViz" aria-label="Opens with" />
+          </label>
           <p className="shlead" id="shLead" />
           <div className="acts">
             <button id="shCopy" type="button">Copy link</button>

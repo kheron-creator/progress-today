@@ -69,6 +69,8 @@ function artScene(key, bg, o) {
       for (let j = 0; j < 2; j++) { const p = (now / 2.8 + j / 2) % 1, bx = X(sx + j * 8), by = Y(sy) - p * 26 * k; x.globalAlpha = 1 - p; x.beginPath(); x.moveTo(bx, by); x.bezierCurveTo(bx - 6 * k, by - 8 * k, bx + 6 * k, by - 12 * k, bx, by - 22 * k); x.stroke(); } x.globalAlpha = 1; }
   };
 }
+// the Lofi scenes a listener can pick (Breathe stays hidden, as in the app); used by the public page and the share sheet
+export const LOFI_NAMES = { glass: 'Rain on glass', neon: 'Neon message', path: 'The forward path', boat: 'Paper boat', anime: 'Anime night', water: 'Watercolour', minimal: 'Calm gradient', paper: 'Paper city', candle: 'Candle' };
 export const LOFI_DRAW = {
   glass(x, W, H, M, e, now) { // 1. a rainy window at night, city lights blurred behind it, drops running down the glass
     x.drawImage(lofiLayer('glass', W, H, g => {
