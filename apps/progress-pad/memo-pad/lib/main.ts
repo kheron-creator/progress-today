@@ -1747,7 +1747,7 @@ async function voiceOriginal(t) {
 }
 async function pointAt(t, path, blob, ab8k?) {
   const old = t.audio_path, wasCur = cur === t, at0 = wasCur ? audio.currentTime : 0, wasPlaying = wasCur && !audio.paused;
-  const row: any = { audio_path: path }; if (ab8k) { t.peaks = computePeaks(ab8k); row.peaks = t.peaks; }
+  const row: any = { audio_path: path }; if (ab8k) { t.peaks = computePeaks(ab8k); row.peaks = t.peaks; t.duration = ab8k.duration; row.duration_s = Math.round(ab8k.duration * 1000) / 1000; } // reverb/echo add a short tail
   const { data, error } = await supabase.from(TABLE).update(row).eq('id', t.id).select('updated_at').single();
   if (error) throw new Error(error.message);
   t.audio_path = path; t.updated_at = data?.updated_at || t.updated_at; t.blob = blob; cachePut(t); await audioPut(t.id, blob).catch(() => {});
