@@ -9,7 +9,7 @@
 
 type Word = { text: string; start: number; end: number; p?: 1 };
 type Chap = { t: number; title: string };
-type Seg = { src: number; a: number; b: number }; // samples [a, b) of sources[src]
+type Seg = { src: number; a: number; b: number; g?: number }; // samples [a, b) of sources[src], played at gain g (1 if unset)
 type State = { segs: Seg[]; chapters: Chap[]; words: Word[]; added: boolean };
 
 export type EditResult = { pcm: Float32Array; sr: number; chapters: Chap[]; words: Word[]; added: boolean };
@@ -34,8 +34,8 @@ export function cutSegs(segs: Seg[], x0: number, x1: number): Seg[] {
   for (const s of segs) {
     const L = s.b - s.a, s0 = pos, s1 = pos + L; pos = s1;
     if (s1 <= x0 || s0 >= x1) { out.push({ ...s }); continue; }
-    if (s0 < x0) out.push({ src: s.src, a: s.a, b: s.a + (x0 - s0) });
-    if (s1 > x1) out.push({ src: s.src, a: s.a + (x1 - s0), b: s.b });
+    if (s0 < x0) out.push({ ...s, b: s.a + (x0 - s0) });
+    if (s1 > x1) out.push({ ...s, a: s.a + (x1 - s0) });
   }
   return out;
 }
@@ -45,10 +45,22 @@ export function insertSegs(segs: Seg[], x: number, piece: Seg): Seg[] {
   for (const s of segs) {
     const L = s.b - s.a, s0 = pos, s1 = pos + L; pos = s1;
     if (!done && x <= s0) { out.push(piece); done = true; }
-    if (!done && x > s0 && x < s1) { out.push({ src: s.src, a: s.a, b: s.a + (x - s0) }, piece, { src: s.src, a: s.a + (x - s0), b: s.b }); done = true; continue; }
+    if (!done && x > s0 && x < s1) { out.push({ ...s, b: s.a + (x - s0) }, piece, { ...s, a: s.a + (x - s0) }); done = true; continue; }
     out.push({ ...s });
   }
   if (!done) out.push(piece);
+  return out;
+}
+/** split pieces at sample x of the edited audio, so a range can get its own volume */
+export function splitAt(segs: Seg[], x: number): Seg[] {
+  const out: Seg[] = []; let pos = 0;
+  for (const s of segs) { const L = s.b - s.a, s0 = pos; pos += L; if (x > s0 && x < s0 + L) out.push({ ...s, b: s.a + (x - s0) }, { ...s, a: s.a + (x - s0) }); else out.push({ ...s }); }
+  return out;
+}
+/** multiply the volume of samples [x0, x1) by f(old gain) */
+export function gainRange(segs: Seg[], x0: number, x1: number, f: (g: number) => number): Seg[] {
+  const out = splitAt(splitAt(segs, x0), x1); let pos = 0;
+  for (const s of out) { const s0 = pos; pos += s.b - s.a; if (s0 >= x0 && pos <= x1) s.g = f(s.g ?? 1); }
   return out;
 }
 /** chapters and words after cutting seconds [t0, t1) */
@@ -81,15 +93,17 @@ export function findPauses(env: Float32Array, step: number, minPause = 0.9) {
 export function initEditMemo(o: Opts) {
   document.body.insertAdjacentHTML('beforeend', `<div class="cv" id="edDlg"><div class="box eddlg" role="dialog" aria-labelledby="edH">
     <div class="edtop"><h3 id="edH">Edit memo</h3><span class="edttl" id="edTtl"></span></div>
-    <p class="lead edlead" id="edLead">Drag across the wave to select. Drag a coloured bar to move a chapter.</p>
+    <p class="lead edlead" id="edLead">Tap a phrase to select it, then drag its white line up or down to change its volume. Drag across the wave to select more. Drag a coloured bar to move a chapter.</p>
     <div class="edwrap" id="edWrap"><canvas id="edCv"></canvas></div>
     <canvas id="edOv" class="edov" aria-hidden="true"></canvas>
     <div class="edrow edtime"><button type="button" class="edplay" id="edPlay" aria-label="Play">▶</button><span id="edClock">0:00 / 0:00</span><span class="edsel" id="edSel"></span>
       <span class="edzoom"><button type="button" id="edZo" aria-label="Zoom out">−</button><button type="button" id="edZi" aria-label="Zoom in">＋</button></span></div>
     <div class="edrow edtools">
       <button type="button" id="edDel" disabled>✂ Delete selection</button>
-      <button type="button" id="edSil">Remove silence</button>
+      <button type="button" id="edNorm" title="Brings quiet and loud phrases to the same level across the whole memo">Even out volume</button>
+      <button type="button" id="edSil" title="Shortens gaps of 3 seconds or more to 1.5 seconds. Natural pauses stay.">Remove large gaps</button>
       <button type="button" id="edRec">● Record here</button>
+      <span class="edpause" role="group" aria-label="Add a pause at the playhead">Add pause <button type="button" data-p="1">Short</button><button type="button" data-p="2">Medium</button><button type="button" data-p="4">Long</button></span>
       <button type="button" id="edAddCh">＋ Chapter here</button>
       <button type="button" id="edUndo" disabled>↶ Undo</button>
     </div>
@@ -101,7 +115,7 @@ export function initEditMemo(o: Opts) {
   </div></div>`);
   const $ = (id: string) => document.getElementById(id) as any;
   const dlg = $('edDlg'), wrap = $('edWrap') as HTMLDivElement, cv = $('edCv') as HTMLCanvasElement, cx = cv.getContext('2d')!, ov = $('edOv') as HTMLCanvasElement, ox = ov.getContext('2d')!;
-  let track: any = null, sr = 44100, sources: Float32Array[] = [], srcPeaks: Float32Array[] = [];
+  let track: any = null, sr = 44100, sources: Float32Array[] = [], srcPeaks: Float32Array[] = [], dispMax = 1, volBase: null | { segs: Seg[]; y0: number; db: number; lvl: number } = null, trackLvl = 0;
   let st: State = { segs: [], chapters: [], words: [], added: false }, undo: State[] = [], dirty = false;
   let peaks = new Float32Array(0), total = 0; // display peaks and length in seconds of the edited audio
   let head = 0, sel: [number, number] | null = null, zoom = 1, busy = false;
@@ -110,14 +124,15 @@ export function initEditMemo(o: Opts) {
   const msg = (t: string) => ($('edMsg').textContent = t);
 
   // ---------- state ----------
+  let ver = 0, envCache: { ver: number; env: Float32Array } | null = null;
   function rebuild() {
-    total = segLen(st.segs) / sr;
+    ver++; total = segLen(st.segs) / sr; if (!volBase) trackLvl = 0;
     const n = Math.max(1, Math.ceil(total * PPS)); peaks = new Float32Array(n); let k = 0;
-    for (const s of st.segs) { const P = srcPeaks[s.src], i0 = Math.floor(s.a / sr * PPS), i1 = Math.ceil(s.b / sr * PPS); for (let i = i0; i < i1 && k < n; i++) peaks[k++] = P[i] || 0; }
+    for (const s of st.segs) { const P = srcPeaks[s.src], i0 = Math.floor(s.a / sr * PPS), i1 = Math.ceil(s.b / sr * PPS), m = Math.pow(s.g ?? 1, 0.6) / dispMax; for (let i = i0; i < i1 && k < n; i++) peaks[k++] = (P[i] || 0) * m; }
     head = Math.min(head, total); if (sel) { sel = [Math.min(sel[0], total), Math.min(sel[1], total)]; if (sel[1] - sel[0] < 0.05) sel = null; }
     $('edUndo').disabled = !undo.length; $('edSave').disabled = !dirty || busy; paintSel(); renderCh(); draw();
   }
-  function push() { undo.push({ segs: st.segs.map(s => ({ ...s })), chapters: st.chapters.map(c => ({ ...c })), words: st.words, added: st.added }); if (undo.length > 40) undo.shift(); dirty = true; }
+  function push() { volBase = null; undo.push({ segs: st.segs.map(s => ({ ...s })), chapters: st.chapters.map(c => ({ ...c })), words: st.words, added: st.added }); if (undo.length > 40) undo.shift(); dirty = true; }
   function del(t0: number, t1: number) {
     t0 = Math.max(0, t0); t1 = Math.min(total, t1); if (t1 - t0 < 0.01) return;
     st.segs = cutSegs(st.segs, Math.round(t0 * sr), Math.round(t1 * sr));
@@ -143,14 +158,23 @@ export function initEditMemo(o: Opts) {
     const step = Math.max(1, Math.round(2)), n = peaks.length;
     for (let x = Math.max(0, Math.floor(view0)); x < Math.min(w, view1); x += step) {
       const i0 = Math.floor(x / w * n), i1 = Math.max(i0 + 1, Math.floor((x + step) / w * n)); let m = 0; for (let i = i0; i < i1 && i < n; i++) m = Math.max(m, peaks[i]);
-      const t = x / w * total, inSel = sel && t >= sel[0] && t <= sel[1], ph = Math.max(1, m * (h - 30) * 0.95);
-      cx.fillStyle = inSel ? '#9fcbff' : t <= head ? '#25DD5F' : '#6b6b75'; cx.fillRect(x, mid - ph / 2, Math.max(1, step - 0.6), ph);
+      const t = x / w * total, inSel = sel && t >= sel[0] && t <= sel[1], ph = Math.max(1, Math.min(1, m) * (h - 30) * 0.95);
+      cx.fillStyle = m > 1.02 ? '#ff6b7a' : inSel ? '#9fcbff' : t <= head ? '#25DD5F' : '#6b6b75'; cx.fillRect(x, mid - ph / 2, Math.max(1, step - 0.6), ph);
     }
     st.chapters.forEach((c, k) => {
       const x = xOf(c.t), col = COLS[k % COLS.length]; cx.fillStyle = col; cx.fillRect(x - 1, 0, 2, h);
       if (k > 0) { cx.beginPath(); cx.roundRect ? cx.roundRect(x - 9, 0, 18, 18, 5) : cx.rect(x - 9, 0, 18, 18); cx.fill(); cx.fillStyle = '#111'; cx.font = '700 11px Poppins, system-ui'; cx.textAlign = 'center'; cx.fillText(String(k + 1), x, 13); cx.textAlign = 'start'; }
     });
     const hx = xOf(head); cx.fillStyle = '#fff'; cx.fillRect(hx - 1, 0, 2, h);
+    // CapCut-style volume: a dashed line for the rest of the track, and the selection's own line to drag up or down
+    if (sel && sel[1] - sel[0] >= 0.1) {
+      const db = selDb(), a = xOf(sel[0]), b = xOf(sel[1]), y0 = yOfDb(0, h), y = yOfDb(db, h);
+      cx.setLineDash([4, 4]); cx.strokeStyle = 'rgba(255,255,255,.35)'; cx.lineWidth = 1; cx.beginPath(); cx.moveTo(view0, y0); cx.lineTo(view1, y0); cx.stroke(); cx.setLineDash([]);
+      cx.strokeStyle = '#fff'; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(a, y); cx.lineTo(b, y); cx.stroke();
+      const lab = (db >= 0 ? '+' : '') + db.toFixed(1) + ' dB', mx = Math.max(a + 4, Math.min(b - 4, (a + b) / 2)); cx.font = '700 11px Poppins, system-ui';
+      const tw = cx.measureText('⇕ ' + lab).width + 14; cx.fillStyle = '#fff'; cx.beginPath(); cx.roundRect ? cx.roundRect(mx - tw / 2, y - 10, tw, 20, 10) : cx.rect(mx - tw / 2, y - 10, tw, 20); cx.fill();
+      cx.fillStyle = '#111'; cx.textAlign = 'center'; cx.fillText('⇕ ' + lab, mx, y + 4); cx.textAlign = 'start';
+    }
     $('edClock').textContent = `${fmt(head, true)} / ${fmt(total, true)}`;
     drawOv();
   }
@@ -180,12 +204,14 @@ export function initEditMemo(o: Opts) {
   function scrollTo(t: number) { if (zoom <= 1) return; const x = xOf(t); if (x < wrap.scrollLeft + 30 || x > wrap.scrollLeft + wrap.clientWidth - 30) wrap.scrollLeft = x - wrap.clientWidth / 3; }
 
   // ---------- pointer: select, move chapter bars, set the playhead ----------
-  let drag: null | { kind: 'sel' | 'ch' | 'edge'; k?: number; x0: number; t0: number; moved: boolean; edge?: 0 | 1 } = null;
+  let drag: null | { kind: 'sel' | 'ch' | 'edge' | 'vol'; k?: number; x0: number; t0: number; moved: boolean; edge?: 0 | 1 } = null;
   cv.addEventListener('pointerdown', e => {
     if (busy || rec) return; stopPlay();
     const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
     let k = -1, best = 12; st.chapters.forEach((c, i) => { if (!i) return; const dx = Math.abs(xOf(c.t) - x); if (dx < best && (y < 28 || dx < 6)) { best = dx; k = i; } });
-    if (k > 0) drag = { kind: 'ch', k, x0: x, t0: st.chapters[k].t, moved: false };
+    const vh = sel && sel[1] - sel[0] >= 0.1 && x >= xOf(sel[0]) - 4 && x <= xOf(sel[1]) + 4 && Math.abs(y - yOfDb(selDb(), r.height)) < 14;
+    if (vh && sel) { drag = { kind: 'vol', x0: x, t0: 0, moved: false }; volBase = { segs: st.segs.map(s => ({ ...s })), y0: y, db: selDb(), lvl: 0 }; }
+    else if (k > 0) drag = { kind: 'ch', k, x0: x, t0: st.chapters[k].t, moved: false };
     else if (sel && Math.abs(xOf(sel[0]) - x) < 10) drag = { kind: 'edge', edge: 0, x0: x, t0: tOf(x), moved: false };
     else if (sel && Math.abs(xOf(sel[1]) - x) < 10) drag = { kind: 'edge', edge: 1, x0: x, t0: tOf(x), moved: false };
     else drag = { kind: 'sel', x0: x, t0: tOf(x), moved: false };
@@ -193,6 +219,13 @@ export function initEditMemo(o: Opts) {
   });
   cv.addEventListener('pointermove', e => {
     if (!drag) return; const r = cv.getBoundingClientRect(), x = e.clientX - r.left, t = tOf(x);
+    if (drag.kind === 'vol' && volBase && sel) {
+      const y = e.clientY - r.top; if (Math.abs(y - volBase.y0) > 2) drag.moved = true; if (!drag.moved) return;
+      if (!(drag as any).pushed) { const b = volBase; push(); volBase = b; (drag as any).pushed = true; }
+      const per = 18 / (r.height / 2 - 22), want = Math.max(-30, Math.min(18, volBase.db + (volBase.y0 - y) * per)), dDb = want - volBase.db, f = Math.pow(10, dDb / 20);
+      st.segs = gainRange(volBase.segs, Math.round(sel[0] * sr), Math.round(sel[1] * sr), g => g * f);
+      const b = volBase; rebuild(); volBase = b; selDbKey = ''; return;
+    }
     if (Math.abs(x - drag.x0) > 4) drag.moved = true; if (!drag.moved) return;
     if (drag.kind === 'ch') { const k = drag.k!, lo = st.chapters[k - 1].t + 0.3, hi = (st.chapters[k + 1]?.t ?? total) - 0.3; if (!(drag as any).pushed) { push(); (drag as any).pushed = true; } st.chapters[k].t = Math.max(lo, Math.min(hi, t)); head = st.chapters[k].t; }
     else if (drag.kind === 'edge' && sel) { sel[drag.edge!] = t; if (sel[0] > sel[1]) { sel = [sel[1], sel[0]]; drag.edge = drag.edge ? 0 : 1; } head = sel[0]; }
@@ -202,7 +235,8 @@ export function initEditMemo(o: Opts) {
   const up = (e: PointerEvent) => {
     if (!drag) return; const r = cv.getBoundingClientRect(), x = e.clientX - r.left;
     if (drag.kind === 'ch' && drag.moved) { snapChapter(drag.k!); renderCh(); $('edSave').disabled = busy; }
-    else if (!drag.moved) { head = tOf(x); sel = null; paintSel(); }
+    else if (drag.kind === 'vol') { if (drag.moved) { const d = selDb(); msg(`Volume of the selection ${d >= 0 ? '+' : ''}${d.toFixed(1)} dB against the rest of the memo.${peakOver() ? ' Red bars are too loud and will be turned down a little when you save.' : ''}`); } volBase = null; }
+    else if (!drag.moved) { const t = tOf(x), bk = blocks().find(([a, b]) => t >= a && t <= b); if (bk) { sel = [bk[0], bk[1]]; head = bk[0]; msg('Phrase selected. Drag its white line up or down to change its volume, or delete it.'); } else { head = t; sel = null; } paintSel(); }
     else if (sel && sel[1] - sel[0] < 0.05) { sel = null; paintSel(); }
     drag = null; draw();
   };
@@ -214,6 +248,31 @@ export function initEditMemo(o: Opts) {
     let j = i; while (j < peaks.length && peaks[j] < thr) j++;
     const t = Math.max(st.chapters[k - 1].t + 0.3, j / PPS - 0.15); if (j < peaks.length && t < (st.chapters[k + 1]?.t ?? total) - 0.3) { c.t = t; head = t; msg(`Chapter ${k + 1} moved to where the voice starts (${fmt(t, true)}).`); }
   }
+  // loudness, one value per 20 ms, with each piece's volume applied
+  function envOf() {
+    if (envCache && envCache.ver === ver) return envCache.env;
+    const step = 0.02, n = Math.ceil(total / step), env = new Float32Array(n), win = Math.round(step * sr);
+    let pos = 0, i = 0, acc = 0, cnt = 0;
+    for (const s of st.segs) { const A = sources[s.src], g2 = (s.g ?? 1) ** 2; for (let j = s.a; j < s.b; j += 2) { acc += A[j] * A[j] * g2; cnt++; if (++pos * 2 >= win) { if (i < n) env[i++] = Math.sqrt(acc / cnt); acc = 0; cnt = 0; pos = 0; } } }
+    envCache = { ver, env: env.subarray(0, i) }; return envCache.env;
+  }
+  function speechThr(env: Float32Array) { const q = Array.from(env).sort((a, b) => a - b), f = (x: number) => q[Math.min(q.length - 1, Math.floor(x * q.length))] || 0; return Math.max(0.004, f(0.1) + (f(0.9) - f(0.1)) * 0.1); }
+  // level of the voice in [t0, t1) (pauses left out), in dB
+  function lvlOf(t0: number, t1: number) {
+    const env = envOf(), thr = speechThr(env); let s2 = 0, n = 0;
+    for (let i = Math.floor(t0 / 0.02); i < Math.min(env.length, Math.ceil(t1 / 0.02)); i++) if (env[i] >= thr) { s2 += env[i] * env[i]; n++; }
+    return n ? 10 * Math.log10(s2 / n) : -90;
+  }
+  // speech blocks between pauses of 0.3 s or more: what a click selects, and what Even out volume levels
+  function blocks(): [number, number][] {
+    const env = envOf(), step = 0.02, pauses = findPauses(env, step, 0.3), out: [number, number][] = []; let a = 0;
+    for (const [p0, p1] of pauses) { if (p0 - a >= 0.15) out.push([a, p0]); a = p1; }
+    if (total - a >= 0.15) out.push([a, total]);
+    return out;
+  }
+  const yOfDb = (db: number, h: number) => { const mid = h / 2 + 8; return mid - Math.max(-18, Math.min(18, db)) / 18 * (h / 2 - 22); };
+  let selDbKey = '', selDbVal = 0;
+  function selDb() { if (!sel) return 0; const k = ver + ':' + sel[0] + ':' + sel[1]; if (k !== selDbKey) { selDbKey = k; if (!trackLvl) trackLvl = lvlOf(0, total); selDbVal = Math.max(-40, lvlOf(sel[0], sel[1]) - trackLvl); } return selDbVal; }
   function quietThr() { const s = Array.from(peaks).sort((a, b) => a - b), q = (f: number) => s[Math.floor(f * (s.length - 1))] || 0; return q(0.1) + (q(0.9) - q(0.1)) * 0.12; }
   wrap.addEventListener('scroll', drawOvOnly);
   function drawOvOnly() { draw(); }
@@ -235,7 +294,7 @@ export function initEditMemo(o: Opts) {
       const S = pos / sr, L = (s.b - s.a) / sr; pos += s.b - s.a;
       if (S + L <= from || S >= to) continue;
       const off = Math.max(0, from - S), dur = Math.min(S + L, to) - (S + off);
-      const n = ac.createBufferSource(); n.buffer = bufOf(s.src); n.connect(ac.destination); n.start(when + (S + off - from), s.a / sr + off, dur); nodes.push(n);
+      const n = ac.createBufferSource(); n.buffer = bufOf(s.src); if ((s.g ?? 1) !== 1) { const gn = ac.createGain(); gn.gain.value = s.g!; n.connect(gn); gn.connect(ac.destination); } else n.connect(ac.destination); n.start(when + (S + off - from), s.a / sr + off, dur); nodes.push(n);
     }
     playing = { nodes, t0: when, from, to }; $('edPlay').textContent = '❚❚'; $('edPlay').setAttribute('aria-label', 'Pause');
     const loop = () => { if (!playing || !ac) return; const t = playing.from + Math.max(0, ac.currentTime - playing.t0); head = Math.min(t, playing.to); scrollTo(head); draw(); if (t >= playing.to) { stopPlay(); if (sel) head = sel[0]; draw(); return; } raf = requestAnimationFrame(loop); };
@@ -251,20 +310,43 @@ export function initEditMemo(o: Opts) {
   };
   $('edSil').onclick = () => {
     if (busy || !total) return; stopPlay();
-    const step = 0.02, n = Math.ceil(total / step), env = new Float32Array(n), win = Math.round(step * sr);
-    let pos = 0, i = 0, acc = 0, cnt = 0;
-    for (const s of st.segs) { const A = sources[s.src]; for (let j = s.a; j < s.b; j += 2) { acc += A[j] * A[j]; cnt++; if (++pos * 2 >= win) { if (i < n) env[i++] = Math.sqrt(acc / cnt); acc = 0; cnt = 0; pos = 0; } } }
-    const keep = 0.4, pauses = findPauses(env.subarray(0, i), step, 0.9);
+    const step = 0.02, env = envOf();
+    // affirmations breathe: only large gaps (3 s or more) are touched, and each keeps 1.5 s so the natural pause and flow stay
+    const BIG = 3, keep = 1.5, pauses = findPauses(env, step, 1.5);
     const cuts: [number, number][] = [];
     for (const [a, b] of pauses) {
-      if (a <= 0.05) { if (b - 0.2 > 0.05) cuts.push([0, b - 0.2]); continue; } // silence before the voice starts
-      if (b >= total - 0.05) { cuts.push([a + 0.3, total]); continue; } // silence after the last word
-      cuts.push([a + keep / 2, b - keep / 2]);
+      if (a <= 0.05) { if (b > 1.5) cuts.push([0, b - 0.6]); continue; } // a long wait before the voice starts
+      if (b >= total - 0.05) { if (b - a > 2) cuts.push([a + 1.2, total]); continue; } // long silence after the last word
+      if (b - a >= BIG) cuts.push([a + keep / 2, b - keep / 2]);
     }
     const valid = cuts.filter(([a, b]) => b - a > 0.05);
-    if (!valid.length) { msg('No long pauses found. Select a part and delete it to cut by hand.'); return; }
+    if (!valid.length) { msg('No large gaps found (3 seconds or more). Natural pauses are left as they are. Select a part and delete it to cut by hand.'); return; }
     push(); let saved = 0; for (const [a, b] of valid.reverse()) { del(a, b); saved += b - a; } sel = null; rebuild();
-    msg(`Shortened ${valid.length} pause${valid.length > 1 ? 's' : ''}, ${saved.toFixed(1)} seconds of silence removed. Undo if it feels rushed.`);
+    msg(`Shortened ${valid.length} large gap${valid.length > 1 ? 's' : ''} to a natural pause, ${saved.toFixed(1)} seconds removed. Shorter pauses were left alone.`);
+  };
+  // a short (1 s), medium (2 s) or long (4 s) pause, put in at the nearest quiet spot so no word is cut
+  dlg.querySelectorAll('.edpause button').forEach((b: HTMLElement) => b.onclick = () => {
+    if (busy || rec || !total) return; stopPlay();
+    const len = +(b.dataset.p || 1), thr = quietThr(), i0 = Math.round(head * PPS);
+    let at = head;
+    if ((peaks[i0] ?? 0) >= thr) { for (let d = 1; d <= PPS * 0.6; d++) { if ((peaks[i0 + d] ?? 1) < thr) { at = (i0 + d) / PPS; break; } if ((peaks[i0 - d] ?? 1) < thr) { at = (i0 - d) / PPS; break; } } }
+    at = Math.max(0, Math.min(total, at));
+    push(); const n = Math.round(len * sr), i = sources.push(new Float32Array(n)) - 1; srcPeaks.push(new Float32Array(Math.ceil(len * PPS)));
+    st.segs = insertSegs(st.segs, Math.round(at * sr), { src: i, a: 0, b: n });
+    const r = insertTimes(st.chapters, st.words, at, len); st.chapters = r.chapters; st.words = r.words;
+    head = at + len; sel = null; rebuild(); scrollTo(head);
+    msg(`Added a ${b.textContent!.toLowerCase()} pause (${len} s) at ${fmt(at, true)}.${Math.abs(at - (i0 / PPS)) > 0.05 ? ' Moved to the nearest gap so no word is cut.' : ''}`);
+  });
+  // Even out volume: every phrase is brought to the memo's typical level (at most 3x louder or quieter), pauses untouched
+  $('edNorm').onclick = () => {
+    if (busy || !total) return; stopPlay();
+    const bk = blocks().filter(([a, b]) => b - a >= 0.3); if (bk.length < 2) { msg('Not enough separate phrases to even out.'); return; }
+    const lv = bk.map(([a, b]) => lvlOf(a, b)), sorted = [...lv].filter(v => v > -80).sort((a, b) => a - b), target = sorted[Math.floor(sorted.length / 2)];
+    push(); let segs = st.segs, moved = 0;
+    bk.forEach(([a, b], i) => { if (lv[i] <= -80) return; const dDb = Math.max(-9.5, Math.min(9.5, target - lv[i])); if (Math.abs(dDb) < 1) return; moved++; const f = Math.pow(10, dDb / 20); segs = gainRange(segs, Math.round(a * sr), Math.round(b * sr), g => g * f); });
+    if (!moved) { undo.pop(); msg('The volume is already even across the memo.'); return; }
+    st.segs = segs; trackLvl = 0; rebuild();
+    msg(`Evened out ${moved} phrase${moved > 1 ? 's' : ''} to the same level. Tap a phrase to fine-tune it by dragging its line.`);
   };
   $('edAddCh').onclick = () => {
     if (busy) return; if (st.chapters.some(c => Math.abs(c.t - head) < 0.5)) { msg('There is already a chapter here.'); return; }
@@ -311,13 +393,16 @@ export function initEditMemo(o: Opts) {
   function peaksOf(pcm: Float32Array) {
     const n = Math.ceil(pcm.length / sr * PPS), step = sr / PPS, out = new Float32Array(n);
     for (let i = 0; i < n; i++) { let m = 0; const a = Math.floor(i * step), b = Math.min(pcm.length, Math.floor((i + 1) * step)); for (let j = a; j < b; j += 4) { const v = Math.abs(pcm[j]); if (v > m) m = v; } out[i] = m; }
-    let mx = 0; for (const v of out) mx = Math.max(mx, v); if (mx > 0) for (let i = 0; i < n; i++) out[i] = Math.pow(out[i] / mx, 0.6);
+    for (let i = 0; i < n; i++) out[i] = Math.pow(out[i], 0.6); // true level, so louder and quieter parts show as they are
     return out;
   }
   // new recordings are scaled to the same display height as the memo
+  function peakOver() { for (const v of peaks) if (v > 1.02) return true; return false; }
   function render() {
-    const out = new Float32Array(segLen(st.segs)); let k = 0;
-    for (const s of st.segs) { out.set(sources[s.src].subarray(s.a, s.b), k); k += s.b - s.a; }
+    const out = new Float32Array(segLen(st.segs)); let k = 0, mx = 0;
+    for (const s of st.segs) { const A = sources[s.src].subarray(s.a, s.b), g = s.g ?? 1; if (g === 1) out.set(A, k); else for (let i = 0; i < A.length; i++) out[k + i] = A[i] * g; k += A.length; }
+    for (let i = 0; i < out.length; i++) { const v = Math.abs(out[i]); if (v > mx) mx = v; }
+    if (mx > 0.97) { const f = 0.97 / mx; for (let i = 0; i < out.length; i++) out[i] *= f; } // never clips: louder parts turn the whole memo down a touch
     return out;
   }
 
@@ -360,7 +445,7 @@ export function initEditMemo(o: Opts) {
       // long memos are edited at a lower sample rate to spare phone memory (the saved file is resampled anyway)
       sr = (t.duration || 0) > 1500 ? 22050 : 44100;
       const pcm = await toMono(blob); if (track !== t) return;
-      sources = [pcm]; srcPeaks = [peaksOf(pcm)];
+      sources = [pcm]; srcPeaks = [peaksOf(pcm)]; { let mx = 0; for (const v of srcPeaks[0]) if (v > mx) mx = v; dispMax = mx || 1; }
       const len = pcm.length / sr;
       const chapters = (t.chapters?.length ? t.chapters : [{ t: 0, title: 'Start' }]).map((c: Chap) => ({ t: Math.min(c.t, len), title: c.title }));
       st = { segs: [{ src: 0, a: 0, b: pcm.length }], chapters, words: (t.words || []).map((w: Word) => ({ ...w })), added: false };
