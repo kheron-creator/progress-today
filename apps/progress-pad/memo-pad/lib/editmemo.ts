@@ -1,0 +1,371 @@
+// Edit a memo (Kheron, 30 Dec): see the whole track, drag chapter bars, select a part and delete it,
+// shorten long pauses, and record more (at the playhead, or at the end to carry on).
+// Feature switch: edit_memo (on for staging and previews, off on the live site until Kheron says).
+//
+// How it works: the memo is decoded once into one mono buffer. Every edit changes a list of pieces of
+// that buffer (and of any new recordings), so nothing is copied until Save. Chapters and caption words
+// move with each cut or insert, so they stay in step with the voice. Save renders the pieces into one
+// MP3 and hands it to main.ts, which replaces the memo's audio.
+
+type Word = { text: string; start: number; end: number; p?: 1 };
+type Chap = { t: number; title: string };
+type Seg = { src: number; a: number; b: number }; // samples [a, b) of sources[src]
+type State = { segs: Seg[]; chapters: Chap[]; words: Word[]; added: boolean };
+
+export type EditResult = { pcm: Float32Array; sr: number; chapters: Chap[]; words: Word[]; added: boolean };
+type Opts = {
+  blobOf: (t: any) => Promise<Blob>; // the memo's audio file
+  pauseMain: () => void;
+  apply: (t: any, r: EditResult, onP: (msg: string) => void) => Promise<void>; // encode, upload, replace (main.ts)
+  toast: (msg: string, warn?: boolean) => void;
+};
+
+const COLS = ['#FFB000', '#E10195', '#5197A8', '#EB7100', '#FFCD5E', '#B3D5DD'];
+const PPS = 100; // display peaks per second
+const fmt = (s: number, tenth = false) => { s = Math.max(0, s); const m = Math.floor(s / 60), x = s - m * 60; return m + ':' + (tenth ? x.toFixed(1).padStart(4, '0') : String(Math.floor(x)).padStart(2, '0')); };
+const esc = (s: string) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
+const pickType = () => ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg;codecs=opus'].find(t => window.MediaRecorder?.isTypeSupported?.(t)) || '';
+
+// ---------- pure edit helpers (also used by the tests) ----------
+export function segLen(segs: Seg[]) { let n = 0; for (const s of segs) n += s.b - s.a; return n; }
+/** cut samples [x0, x1) of the edited audio out of the piece list */
+export function cutSegs(segs: Seg[], x0: number, x1: number): Seg[] {
+  const out: Seg[] = []; let pos = 0;
+  for (const s of segs) {
+    const L = s.b - s.a, s0 = pos, s1 = pos + L; pos = s1;
+    if (s1 <= x0 || s0 >= x1) { out.push({ ...s }); continue; }
+    if (s0 < x0) out.push({ src: s.src, a: s.a, b: s.a + (x0 - s0) });
+    if (s1 > x1) out.push({ src: s.src, a: s.a + (x1 - s0), b: s.b });
+  }
+  return out;
+}
+/** put a new piece in at sample x of the edited audio */
+export function insertSegs(segs: Seg[], x: number, piece: Seg): Seg[] {
+  const out: Seg[] = []; let pos = 0, done = false;
+  for (const s of segs) {
+    const L = s.b - s.a, s0 = pos, s1 = pos + L; pos = s1;
+    if (!done && x <= s0) { out.push(piece); done = true; }
+    if (!done && x > s0 && x < s1) { out.push({ src: s.src, a: s.a, b: s.a + (x - s0) }, piece, { src: s.src, a: s.a + (x - s0), b: s.b }); done = true; continue; }
+    out.push({ ...s });
+  }
+  if (!done) out.push(piece);
+  return out;
+}
+/** chapters and words after cutting seconds [t0, t1) */
+export function cutTimes(chapters: Chap[], words: Word[], t0: number, t1: number) {
+  const d = t1 - t0, mv = (t: number) => (t >= t1 ? t - d : t > t0 ? t0 : t);
+  const ch: Chap[] = [];
+  for (const c of chapters) { const t = mv(c.t); if (!ch.some(x => Math.abs(x.t - t) < 0.05)) ch.push({ ...c, t }); }
+  const w = words.filter(x => !(x.start >= t0 - 0.01 && x.end <= t1 + 0.01) && !(x.start >= t0 && x.start < t1)).map(x => ({ ...x, start: mv(x.start), end: Math.max(mv(x.start), mv(x.end)) }));
+  return { chapters: ch.sort((a, b) => a.t - b.t), words: w };
+}
+/** chapters and words after putting `len` seconds in at `at` */
+export function insertTimes(chapters: Chap[], words: Word[], at: number, len: number) {
+  const ch = chapters.map(c => ({ ...c, t: c.t > at || (c.t === at && at > 0) ? c.t + len : c.t }));
+  const w = words.map(x => x.start >= at ? { ...x, start: x.start + len, end: x.end + len } : x.end > at ? { ...x, end: at } : x);
+  return { chapters: ch, words: w };
+}
+/** long pauses in a loudness envelope (one value per `step` seconds): [start, end] in seconds */
+export function findPauses(env: Float32Array, step: number, minPause = 0.9) {
+  const s = Array.from(env).sort((a, b) => a - b), q = (f: number) => s[Math.min(s.length - 1, Math.floor(f * s.length))] || 0;
+  const floor = q(0.1), loud = q(0.9), thr = Math.max(0.004, floor + (loud - floor) * 0.1);
+  const out: [number, number][] = []; let run = -1;
+  for (let i = 0; i <= env.length; i++) {
+    const quiet = i < env.length && env[i] < thr;
+    if (quiet && run < 0) run = i;
+    if (!quiet && run >= 0) { if ((i - run) * step >= minPause) out.push([run * step, i * step]); run = -1; }
+  }
+  return out;
+}
+
+export function initEditMemo(o: Opts) {
+  document.body.insertAdjacentHTML('beforeend', `<div class="cv" id="edDlg"><div class="box eddlg" role="dialog" aria-labelledby="edH">
+    <div class="edtop"><h3 id="edH">Edit memo</h3><span class="edttl" id="edTtl"></span></div>
+    <p class="lead edlead" id="edLead">Drag across the wave to select. Drag a coloured bar to move a chapter.</p>
+    <div class="edwrap" id="edWrap"><canvas id="edCv"></canvas></div>
+    <canvas id="edOv" class="edov" aria-hidden="true"></canvas>
+    <div class="edrow edtime"><button type="button" class="edplay" id="edPlay" aria-label="Play">▶</button><span id="edClock">0:00 / 0:00</span><span class="edsel" id="edSel"></span>
+      <span class="edzoom"><button type="button" id="edZo" aria-label="Zoom out">−</button><button type="button" id="edZi" aria-label="Zoom in">＋</button></span></div>
+    <div class="edrow edtools">
+      <button type="button" id="edDel" disabled>✂ Delete selection</button>
+      <button type="button" id="edSil">Remove silence</button>
+      <button type="button" id="edRec">● Record here</button>
+      <button type="button" id="edAddCh">＋ Chapter here</button>
+      <button type="button" id="edUndo" disabled>↶ Undo</button>
+    </div>
+    <div class="edrecbar" id="edRecBar" hidden><i></i><span id="edRecT">0:00</span><span id="edRecMsg">Recording… it goes in at the playhead</span><button type="button" id="edRecStop">■ Stop</button></div>
+    <h5>Chapters</h5>
+    <div class="edch" id="edCh"></div>
+    <div class="msg" id="edMsg"></div>
+    <div class="acts"><button type="button" id="edClose">CANCEL</button><button type="button" class="go" id="edSave" disabled>SAVE CHANGES</button></div>
+  </div></div>`);
+  const $ = (id: string) => document.getElementById(id) as any;
+  const dlg = $('edDlg'), wrap = $('edWrap') as HTMLDivElement, cv = $('edCv') as HTMLCanvasElement, cx = cv.getContext('2d')!, ov = $('edOv') as HTMLCanvasElement, ox = ov.getContext('2d')!;
+  let track: any = null, sr = 44100, sources: Float32Array[] = [], srcPeaks: Float32Array[] = [];
+  let st: State = { segs: [], chapters: [], words: [], added: false }, undo: State[] = [], dirty = false;
+  let peaks = new Float32Array(0), total = 0; // display peaks and length in seconds of the edited audio
+  let head = 0, sel: [number, number] | null = null, zoom = 1, busy = false;
+  let ac: AudioContext | null = null, playing: { nodes: AudioBufferSourceNode[]; t0: number; from: number; to: number } | null = null, raf = 0;
+  const bufs = new Map<number, AudioBuffer>();
+  const msg = (t: string) => ($('edMsg').textContent = t);
+
+  // ---------- state ----------
+  function rebuild() {
+    total = segLen(st.segs) / sr;
+    const n = Math.max(1, Math.ceil(total * PPS)); peaks = new Float32Array(n); let k = 0;
+    for (const s of st.segs) { const P = srcPeaks[s.src], i0 = Math.floor(s.a / sr * PPS), i1 = Math.ceil(s.b / sr * PPS); for (let i = i0; i < i1 && k < n; i++) peaks[k++] = P[i] || 0; }
+    head = Math.min(head, total); if (sel) { sel = [Math.min(sel[0], total), Math.min(sel[1], total)]; if (sel[1] - sel[0] < 0.05) sel = null; }
+    $('edUndo').disabled = !undo.length; $('edSave').disabled = !dirty || busy; paintSel(); renderCh(); draw();
+  }
+  function push() { undo.push({ segs: st.segs.map(s => ({ ...s })), chapters: st.chapters.map(c => ({ ...c })), words: st.words, added: st.added }); if (undo.length > 40) undo.shift(); dirty = true; }
+  function del(t0: number, t1: number) {
+    t0 = Math.max(0, t0); t1 = Math.min(total, t1); if (t1 - t0 < 0.01) return;
+    st.segs = cutSegs(st.segs, Math.round(t0 * sr), Math.round(t1 * sr));
+    const r = cutTimes(st.chapters, st.words, t0, t1); st.chapters = r.chapters; st.words = r.words;
+    if (!st.chapters.length || st.chapters[0].t > 0.01) st.chapters.unshift({ t: 0, title: st.chapters[0]?.title || 'Start' }), st.chapters.length > 1 && Math.abs(st.chapters[1].t) < 0.05 && st.chapters.splice(1, 1);
+    total = segLen(st.segs) / sr;
+  }
+
+  // ---------- drawing ----------
+  const dpr = () => window.devicePixelRatio || 1;
+  const W = () => wrap.clientWidth * zoom;
+  const xOf = (t: number) => (total ? t / total : 0) * W();
+  const tOf = (x: number) => Math.max(0, Math.min(total, (x / W()) * total));
+  function draw() {
+    const d = dpr(), w = W(), h = wrap.clientHeight || 150;
+    cv.style.width = w + 'px'; cv.style.height = h + 'px';
+    if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
+    cx.setTransform(d, 0, 0, d, 0, 0); cx.clearRect(0, 0, w, h);
+    const view0 = wrap.scrollLeft - 20, view1 = wrap.scrollLeft + wrap.clientWidth + 20, mid = h / 2 + 8;
+    // chapters: tinted bands, bar and a handle at the top
+    st.chapters.forEach((c, k) => { const x0 = xOf(c.t), x1 = xOf(st.chapters[k + 1]?.t ?? total); cx.fillStyle = COLS[k % COLS.length]; cx.globalAlpha = 0.08; cx.fillRect(x0, 0, x1 - x0, h); cx.globalAlpha = 1; });
+    if (sel) { const a = xOf(sel[0]), b = xOf(sel[1]); cx.fillStyle = 'rgba(90,169,255,.22)'; cx.fillRect(a, 0, b - a, h); cx.fillStyle = '#5AA9FF'; cx.fillRect(a - 1, 0, 2, h); cx.fillRect(b - 1, 0, 2, h); }
+    const step = Math.max(1, Math.round(2)), n = peaks.length;
+    for (let x = Math.max(0, Math.floor(view0)); x < Math.min(w, view1); x += step) {
+      const i0 = Math.floor(x / w * n), i1 = Math.max(i0 + 1, Math.floor((x + step) / w * n)); let m = 0; for (let i = i0; i < i1 && i < n; i++) m = Math.max(m, peaks[i]);
+      const t = x / w * total, inSel = sel && t >= sel[0] && t <= sel[1], ph = Math.max(1, m * (h - 30) * 0.95);
+      cx.fillStyle = inSel ? '#9fcbff' : t <= head ? '#25DD5F' : '#6b6b75'; cx.fillRect(x, mid - ph / 2, Math.max(1, step - 0.6), ph);
+    }
+    st.chapters.forEach((c, k) => {
+      const x = xOf(c.t), col = COLS[k % COLS.length]; cx.fillStyle = col; cx.fillRect(x - 1, 0, 2, h);
+      if (k > 0) { cx.beginPath(); cx.roundRect ? cx.roundRect(x - 9, 0, 18, 18, 5) : cx.rect(x - 9, 0, 18, 18); cx.fill(); cx.fillStyle = '#111'; cx.font = '700 11px Poppins, system-ui'; cx.textAlign = 'center'; cx.fillText(String(k + 1), x, 13); cx.textAlign = 'start'; }
+    });
+    const hx = xOf(head); cx.fillStyle = '#fff'; cx.fillRect(hx - 1, 0, 2, h);
+    $('edClock').textContent = `${fmt(head, true)} / ${fmt(total, true)}`;
+    drawOv();
+  }
+  function drawOv() {
+    const d = dpr(), w = ov.clientWidth || 300, h = 26; if (ov.width !== Math.round(w * d)) { ov.width = Math.round(w * d); ov.height = Math.round(h * d); }
+    ox.setTransform(d, 0, 0, d, 0, 0); ox.clearRect(0, 0, w, h); const n = peaks.length;
+    for (let x = 0; x < w; x += 2) { const i0 = Math.floor(x / w * n), i1 = Math.max(i0 + 1, Math.floor((x + 2) / w * n)); let m = 0; for (let i = i0; i < i1 && i < n; i++) m = Math.max(m, peaks[i]); const ph = Math.max(1, m * h * 0.9); ox.fillStyle = '#55555e'; ox.fillRect(x, (h - ph) / 2, 1.4, ph); }
+    if (zoom > 1) { const a = wrap.scrollLeft / W() * w, b = (wrap.scrollLeft + wrap.clientWidth) / W() * w; ox.strokeStyle = '#fff'; ox.lineWidth = 1.5; ox.strokeRect(a + 1, 1, b - a - 2, h - 2); }
+    ox.fillStyle = '#fff'; ox.fillRect((total ? head / total : 0) * w - 1, 0, 2, h);
+  }
+  function paintSel() {
+    $('edDel').disabled = !sel || busy;
+    $('edSel').textContent = sel ? `Selected ${fmt(sel[0], true)}–${fmt(sel[1], true)} (${(sel[1] - sel[0]).toFixed(1)}s)` : '';
+    $('edRec').textContent = sel ? '● Record over selection' : total - head < 0.3 ? '● Continue recording' : '● Record here';
+  }
+  function renderCh() {
+    const L = $('edCh'); L.innerHTML = '';
+    st.chapters.forEach((c, k) => {
+      const end = st.chapters[k + 1]?.t ?? total, r = document.createElement('div'); r.className = 'edc'; r.style.setProperty('--c', COLS[k % COLS.length]);
+      r.innerHTML = `<b>${k + 1}</b><input value="${esc(c.title)}" aria-label="Chapter name" maxlength="80"><span>${fmt(c.t)}</span><button type="button" data-a="sel" title="Select this chapter's audio">Select</button>${k ? '<button type="button" data-a="x" title="Remove this chapter marker (keeps the audio)" aria-label="Remove chapter marker">×</button>' : '<i></i>'}`;
+      const inp = r.querySelector('input')!; inp.onchange = () => { const v = inp.value.trim(); if (v && v !== c.title) { push(); c.title = v; $('edSave').disabled = busy; } };
+      (r.querySelector('[data-a=sel]') as HTMLElement).onclick = () => { sel = [c.t, end]; head = c.t; paintSel(); draw(); scrollTo(c.t); msg(`Chapter ${k + 1} selected. Delete it, record over it, or press play to hear it.`); };
+      const x = r.querySelector('[data-a=x]') as HTMLElement | null; if (x) x.onclick = () => { push(); st.chapters.splice(k, 1); rebuild(); };
+      L.appendChild(r);
+    });
+  }
+  function scrollTo(t: number) { if (zoom <= 1) return; const x = xOf(t); if (x < wrap.scrollLeft + 30 || x > wrap.scrollLeft + wrap.clientWidth - 30) wrap.scrollLeft = x - wrap.clientWidth / 3; }
+
+  // ---------- pointer: select, move chapter bars, set the playhead ----------
+  let drag: null | { kind: 'sel' | 'ch' | 'edge'; k?: number; x0: number; t0: number; moved: boolean; edge?: 0 | 1 } = null;
+  cv.addEventListener('pointerdown', e => {
+    if (busy || rec) return; stopPlay();
+    const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    let k = -1, best = 12; st.chapters.forEach((c, i) => { if (!i) return; const dx = Math.abs(xOf(c.t) - x); if (dx < best && (y < 28 || dx < 6)) { best = dx; k = i; } });
+    if (k > 0) drag = { kind: 'ch', k, x0: x, t0: st.chapters[k].t, moved: false };
+    else if (sel && Math.abs(xOf(sel[0]) - x) < 10) drag = { kind: 'edge', edge: 0, x0: x, t0: tOf(x), moved: false };
+    else if (sel && Math.abs(xOf(sel[1]) - x) < 10) drag = { kind: 'edge', edge: 1, x0: x, t0: tOf(x), moved: false };
+    else drag = { kind: 'sel', x0: x, t0: tOf(x), moved: false };
+    cv.setPointerCapture(e.pointerId); e.preventDefault();
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!drag) return; const r = cv.getBoundingClientRect(), x = e.clientX - r.left, t = tOf(x);
+    if (Math.abs(x - drag.x0) > 4) drag.moved = true; if (!drag.moved) return;
+    if (drag.kind === 'ch') { const k = drag.k!, lo = st.chapters[k - 1].t + 0.3, hi = (st.chapters[k + 1]?.t ?? total) - 0.3; if (!(drag as any).pushed) { push(); (drag as any).pushed = true; } st.chapters[k].t = Math.max(lo, Math.min(hi, t)); head = st.chapters[k].t; }
+    else if (drag.kind === 'edge' && sel) { sel[drag.edge!] = t; if (sel[0] > sel[1]) { sel = [sel[1], sel[0]]; drag.edge = drag.edge ? 0 : 1; } head = sel[0]; }
+    else { sel = [Math.min(drag.t0, t), Math.max(drag.t0, t)]; head = sel[0]; }
+    paintSel(); draw();
+  });
+  const up = (e: PointerEvent) => {
+    if (!drag) return; const r = cv.getBoundingClientRect(), x = e.clientX - r.left;
+    if (drag.kind === 'ch' && drag.moved) { snapChapter(drag.k!); renderCh(); $('edSave').disabled = busy; }
+    else if (!drag.moved) { head = tOf(x); sel = null; paintSel(); }
+    else if (sel && sel[1] - sel[0] < 0.05) { sel = null; paintSel(); }
+    drag = null; draw();
+  };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  // a chapter dropped in a pause moves to just before the voice starts again
+  function snapChapter(k: number) {
+    const c = st.chapters[k], i = Math.floor(c.t * PPS); const thr = quietThr();
+    if ((peaks[i] ?? 1) >= thr) return;
+    let j = i; while (j < peaks.length && peaks[j] < thr) j++;
+    const t = Math.max(st.chapters[k - 1].t + 0.3, j / PPS - 0.15); if (j < peaks.length && t < (st.chapters[k + 1]?.t ?? total) - 0.3) { c.t = t; head = t; msg(`Chapter ${k + 1} moved to where the voice starts (${fmt(t, true)}).`); }
+  }
+  function quietThr() { const s = Array.from(peaks).sort((a, b) => a - b), q = (f: number) => s[Math.floor(f * (s.length - 1))] || 0; return q(0.1) + (q(0.9) - q(0.1)) * 0.12; }
+  wrap.addEventListener('scroll', drawOvOnly);
+  function drawOvOnly() { draw(); }
+  ov.addEventListener('pointerdown', e => { const r = ov.getBoundingClientRect(), f = (e.clientX - r.left) / r.width; if (zoom > 1) wrap.scrollLeft = f * W() - wrap.clientWidth / 2; else { head = f * total; sel = null; paintSel(); draw(); } });
+  function setZoom(z: number) { const t = head; zoom = Math.max(1, Math.min(64, z)); draw(); wrap.scrollLeft = xOf(t) - wrap.clientWidth / 2; draw(); }
+  $('edZi').onclick = () => setZoom(zoom * 2); $('edZo').onclick = () => setZoom(zoom / 2);
+
+  // ---------- playback (Web Audio, straight from the pieces) ----------
+  function bufOf(i: number) {
+    let b = bufs.get(i); if (b) return b;
+    b = ac!.createBuffer(1, sources[i].length, sr); b.copyToChannel(sources[i] as Float32Array<ArrayBuffer>, 0); bufs.set(i, b); return b;
+  }
+  function play() {
+    if (!total) return; stopPlay();
+    ac = ac || new (window.AudioContext || (window as any).webkitAudioContext)(); ac.resume?.();
+    const from = sel ? sel[0] : head >= total - 0.05 ? 0 : head, to = sel ? sel[1] : total, when = ac.currentTime + 0.05, nodes: AudioBufferSourceNode[] = [];
+    let pos = 0;
+    for (const s of st.segs) {
+      const S = pos / sr, L = (s.b - s.a) / sr; pos += s.b - s.a;
+      if (S + L <= from || S >= to) continue;
+      const off = Math.max(0, from - S), dur = Math.min(S + L, to) - (S + off);
+      const n = ac.createBufferSource(); n.buffer = bufOf(s.src); n.connect(ac.destination); n.start(when + (S + off - from), s.a / sr + off, dur); nodes.push(n);
+    }
+    playing = { nodes, t0: when, from, to }; $('edPlay').textContent = '❚❚'; $('edPlay').setAttribute('aria-label', 'Pause');
+    const loop = () => { if (!playing || !ac) return; const t = playing.from + Math.max(0, ac.currentTime - playing.t0); head = Math.min(t, playing.to); scrollTo(head); draw(); if (t >= playing.to) { stopPlay(); if (sel) head = sel[0]; draw(); return; } raf = requestAnimationFrame(loop); };
+    raf = requestAnimationFrame(loop);
+  }
+  function stopPlay() { cancelAnimationFrame(raf); if (playing) { playing.nodes.forEach(n => { try { n.stop(); } catch {} }); playing = null; } $('edPlay').textContent = '▶'; $('edPlay').setAttribute('aria-label', 'Play'); }
+  $('edPlay').onclick = () => (playing ? stopPlay() : play());
+
+  // ---------- tools ----------
+  $('edDel').onclick = () => {
+    if (!sel || busy) return; stopPlay(); push(); const [a, b] = sel; del(a, b); sel = null; head = a; rebuild();
+    msg(`Deleted ${(b - a).toFixed(1)} seconds.`);
+  };
+  $('edSil').onclick = () => {
+    if (busy || !total) return; stopPlay();
+    const step = 0.02, n = Math.ceil(total / step), env = new Float32Array(n), win = Math.round(step * sr);
+    let pos = 0, i = 0, acc = 0, cnt = 0;
+    for (const s of st.segs) { const A = sources[s.src]; for (let j = s.a; j < s.b; j += 2) { acc += A[j] * A[j]; cnt++; if (++pos * 2 >= win) { if (i < n) env[i++] = Math.sqrt(acc / cnt); acc = 0; cnt = 0; pos = 0; } } }
+    const keep = 0.4, pauses = findPauses(env.subarray(0, i), step, 0.9);
+    const cuts: [number, number][] = [];
+    for (const [a, b] of pauses) {
+      if (a <= 0.05) { if (b - 0.2 > 0.05) cuts.push([0, b - 0.2]); continue; } // silence before the voice starts
+      if (b >= total - 0.05) { cuts.push([a + 0.3, total]); continue; } // silence after the last word
+      cuts.push([a + keep / 2, b - keep / 2]);
+    }
+    const valid = cuts.filter(([a, b]) => b - a > 0.05);
+    if (!valid.length) { msg('No long pauses found. Select a part and delete it to cut by hand.'); return; }
+    push(); let saved = 0; for (const [a, b] of valid.reverse()) { del(a, b); saved += b - a; } sel = null; rebuild();
+    msg(`Shortened ${valid.length} pause${valid.length > 1 ? 's' : ''}, ${saved.toFixed(1)} seconds of silence removed. Undo if it feels rushed.`);
+  };
+  $('edAddCh').onclick = () => {
+    if (busy) return; if (st.chapters.some(c => Math.abs(c.t - head) < 0.5)) { msg('There is already a chapter here.'); return; }
+    push(); st.chapters.push({ t: head, title: 'Chapter at ' + fmt(head) }); st.chapters.sort((a, b) => a.t - b.t); rebuild();
+    const k = st.chapters.findIndex(c => c.t === head); ($('edCh').children[k]?.querySelector('input') as HTMLInputElement)?.focus();
+  };
+  $('edUndo').onclick = () => { const s = undo.pop(); if (!s) return; stopPlay(); st = s; dirty = true; rebuild(); msg('Undone.'); };
+
+  // ---------- record more (at the playhead, over a selection, or at the end) ----------
+  let rec: MediaRecorder | null = null, recStream: MediaStream | null = null, recTick = 0;
+  $('edRec').onclick = async () => {
+    if (busy || rec) return; stopPlay();
+    if (!window.MediaRecorder || !navigator.mediaDevices?.getUserMedia) { msg('This browser can\'t record. Try Chrome or Safari.'); return; }
+    try { recStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+    catch { msg('Microphone not allowed. Allow it in your browser settings, then try again.'); return; }
+    const type = pickType(), chunks: Blob[] = [], at = sel ? sel[0] : head, over = sel ? [...sel] as [number, number] : null;
+    rec = type ? new MediaRecorder(recStream, { mimeType: type }) : new MediaRecorder(recStream);
+    rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    rec.onstop = async () => {
+      recStream?.getTracks().forEach(t => t.stop()); recStream = null; clearInterval(recTick); $('edRecBar').hidden = true; dlg.classList.remove('recording');
+      const blob = new Blob(chunks, { type: rec?.mimeType || type || 'audio/webm' }); rec = null;
+      try {
+        const pcm = await toMono(blob); if (pcm.length < sr * 0.3) { msg('That was too short to add.'); return; }
+        push(); if (over) del(over[0], over[1]);
+        const i = sources.push(pcm) - 1; srcPeaks.push(peaksOf(pcm));
+        st.segs = insertSegs(st.segs, Math.round(at * sr), { src: i, a: 0, b: pcm.length });
+        const len = pcm.length / sr, r = insertTimes(st.chapters, st.words, at, len); st.chapters = r.chapters; st.words = r.words; st.added = true;
+        sel = [at, at + len]; head = at; rebuild(); scrollTo(at);
+        msg(`Added ${len.toFixed(1)} seconds${over ? ' in place of the selection' : ''}. It's selected: press play to hear it. Captions are remade when you save.`);
+      } catch { msg('Could not read that recording. Try again.'); }
+    };
+    rec.start(500); dlg.classList.add('recording'); $('edRecBar').hidden = false; $('edRecT').textContent = '0:00';
+    $('edRecMsg').textContent = over ? 'Recording… it replaces the selection' : total - at < 0.3 ? 'Recording… carrying on from the end' : 'Recording… it goes in at the playhead';
+    const t0 = performance.now(); recTick = window.setInterval(() => ($('edRecT').textContent = fmt((performance.now() - t0) / 1000)), 250);
+  };
+  $('edRecStop').onclick = () => { if (rec && rec.state !== 'inactive') rec.stop(); };
+
+  async function toMono(blob: Blob) {
+    const O = window.OfflineAudioContext || (window as any).webkitOfflineAudioContext;
+    const ab: AudioBuffer = await new O(1, 1, sr).decodeAudioData(await blob.arrayBuffer());
+    if (ab.numberOfChannels === 1) return new Float32Array(ab.getChannelData(0));
+    const a = ab.getChannelData(0), b = ab.getChannelData(1), out = new Float32Array(a.length); for (let i = 0; i < a.length; i++) out[i] = (a[i] + b[i]) / 2; return out;
+  }
+  function peaksOf(pcm: Float32Array) {
+    const n = Math.ceil(pcm.length / sr * PPS), step = sr / PPS, out = new Float32Array(n);
+    for (let i = 0; i < n; i++) { let m = 0; const a = Math.floor(i * step), b = Math.min(pcm.length, Math.floor((i + 1) * step)); for (let j = a; j < b; j += 4) { const v = Math.abs(pcm[j]); if (v > m) m = v; } out[i] = m; }
+    let mx = 0; for (const v of out) mx = Math.max(mx, v); if (mx > 0) for (let i = 0; i < n; i++) out[i] = Math.pow(out[i] / mx, 0.6);
+    return out;
+  }
+  // new recordings are scaled to the same display height as the memo
+  function render() {
+    const out = new Float32Array(segLen(st.segs)); let k = 0;
+    for (const s of st.segs) { out.set(sources[s.src].subarray(s.a, s.b), k); k += s.b - s.a; }
+    return out;
+  }
+
+  // ---------- open, save, close ----------
+  $('edSave').onclick = async () => {
+    if (!track || !dirty || busy) return; stopPlay(); busy = true; $('edSave').disabled = true; paintSel(); dlg.classList.add('busy');
+    try {
+      await o.apply(track, { pcm: render(), sr, chapters: st.chapters, words: st.words, added: st.added }, m => msg(m));
+      dirty = false; close(true);
+    } catch (err: any) { msg('Could not save: ' + (err?.message || err) + '. Your edits are still here; try again.'); }
+    finally { busy = false; dlg.classList.remove('busy'); $('edSave').disabled = !dirty; paintSel(); }
+  };
+  let armed = 0;
+  $('edClose').onclick = () => {
+    if (busy) return;
+    if (dirty && Date.now() - armed > 4000) { armed = Date.now(); $('edClose').textContent = 'TAP AGAIN TO DISCARD'; setTimeout(() => ($('edClose').textContent = 'CANCEL'), 4000); return; }
+    close(false);
+  };
+  function close(saved: boolean) {
+    stopPlay(); if (rec) { rec.onstop = null; try { rec.stop(); } catch {} rec = null; recStream?.getTracks().forEach(t => t.stop()); clearInterval(recTick); }
+    dlg.classList.remove('open', 'recording'); $('edRecBar').hidden = true; sources = []; srcPeaks = []; bufs.clear(); track = null;
+    try { ac?.close(); } catch {} ac = null;
+    if (saved) o.toast('Memo saved ✓');
+  }
+  addEventListener('resize', () => { if (dlg.classList.contains('open')) draw(); });
+  addEventListener('keydown', e => {
+    if (!dlg.classList.contains('open') || (e.target as HTMLElement).closest('input')) return;
+    if (e.key === ' ') { e.preventDefault(); e.stopPropagation(); $('edPlay').click(); }
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); e.stopPropagation(); $('edDel').click(); }
+    else if (e.key === 'z' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); $('edUndo').click(); }
+  }, true);
+
+  return async function open(t: any) {
+    if (!t) return; o.pauseMain();
+    track = t; undo = []; dirty = false; sel = null; head = 0; zoom = 1; busy = true; sources = []; srcPeaks = []; bufs.clear();
+    $('edTtl').textContent = t.title || ''; $('edClose').textContent = 'CANCEL'; dlg.classList.add('open', 'busy');
+    st = { segs: [], chapters: [], words: [], added: false }; rebuild(); msg('Loading the memo…');
+    try {
+      const blob = await o.blobOf(t); if (track !== t) return;
+      // long memos are edited at a lower sample rate to spare phone memory (the saved file is resampled anyway)
+      sr = (t.duration || 0) > 1500 ? 22050 : 44100;
+      const pcm = await toMono(blob); if (track !== t) return;
+      sources = [pcm]; srcPeaks = [peaksOf(pcm)];
+      const len = pcm.length / sr;
+      const chapters = (t.chapters?.length ? t.chapters : [{ t: 0, title: 'Start' }]).map((c: Chap) => ({ t: Math.min(c.t, len), title: c.title }));
+      st = { segs: [{ src: 0, a: 0, b: pcm.length }], chapters, words: (t.words || []).map((w: Word) => ({ ...w })), added: false };
+      busy = false; dlg.classList.remove('busy'); rebuild();
+      msg(t.chapters?.length > 1 ? 'Tip: drop a chapter bar in a pause and it moves to where the voice starts.' : '');
+    } catch (err: any) { busy = false; dlg.classList.remove('busy'); msg('Could not open this memo for editing (' + (err?.message || err) + ').'); }
+  };
+}
