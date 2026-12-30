@@ -1724,7 +1724,9 @@ const voiceFx = initVoiceFx({
   host: $('waveWrap'), current: () => cur, canUse: canVoiceFx, mainAudio: audio, toast: (s, w) => toast(s, w),
   hasOriginal: async t => !!(await voiceOriginal(t)),
   source: async t => {
-    const o = await voiceOriginal(t); if (!o) return getBlob(t);
+    // start from the original only when the file playing now is an earlier Voice clean-up; after an Edit memo cut
+    // (also a -v file) start from that edit, so the cuts are kept
+    const o = localStorage.getItem('mp.vfx.path.' + t.id) === t.audio_path ? await voiceOriginal(t) : null; if (!o) return getBlob(t);
     const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(o, 600); if (error) throw error;
     const r = await fetch(data.signedUrl); if (!r.ok) throw new Error('download ' + r.status); return r.blob();
   },
@@ -1744,6 +1746,7 @@ const voiceFx = initVoiceFx({
     const up = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: 'audio/mpeg', upsert: false }); if (up.error) throw new Error('upload failed: ' + up.error.message);
     const ab8 = await decodeAt(blob, 8000);
     try { await pointAt(t, path, blob, ab8); } catch (e) { supabase.storage.from(BUCKET).remove([path]).catch(() => {}); throw e; }
+    localStorage.setItem('mp.vfx.path.' + t.id, path);
     onP(1, 'Saved');
     track('Memo Pad: Voice Cleaned', { memo_id: t.id, duration_s: Math.round(t.duration || 0) });
   },
