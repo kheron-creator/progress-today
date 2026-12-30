@@ -3069,7 +3069,24 @@ html.ffno-beat_mute .ordg .blove{right:38px}
 .vfxpre button{border:1px solid #33333b;background:#18181c;color:#ddd;border-radius:999px;padding:7px 13px;font-size:13px;font-weight:700;cursor:pointer}
 .vfxpre button.big{background:#25DD5F;color:#0b0b0d;border-color:#25DD5F;font-size:14px;font-weight:800;padding:8px 16px}
 .vfxpre button.on{outline:2px solid #fff;outline-offset:1px}
-.vfxgraph{background:#121216;border:1px solid #2c2c33;border-radius:16px;overflow:hidden}
+.vfxgraph{position:relative;flex:1;min-width:0;background:#121216;border:1px solid #2c2c33;border-radius:16px;overflow:hidden}
+.vfxbig{display:flex;align-items:center;gap:12px;background:#1b1b20;border:1px solid #2c2c33;border-radius:12px;padding:11px 14px;font-weight:700;font-size:15px;cursor:pointer}
+.vfxbig span:nth-child(2){flex:1}
+.vfxbig input{width:20px;height:20px;accent-color:#25DD5F}
+.vfxic{width:22px;text-align:center;color:#ddd;font-size:17px}
+.vfxeq{display:flex;gap:8px;align-items:stretch}
+.vfxan{position:absolute;left:8px;bottom:6px;border:1px solid #3a3a42;background:#1b1b20;color:#999;border-radius:8px;padding:3px 8px;font-size:11px;font-weight:700;cursor:pointer}
+.vfxan.on{background:#2b3f5c;color:#cfe3ff;border-color:#3d5a85}
+.vfxgain{width:54px;display:flex;flex-direction:column;align-items:center;gap:6px;background:#121216;border:1px solid #2c2c33;border-radius:16px;padding:8px 0;font-size:11px;color:#999;font-weight:700}
+.vfxgain input{writing-mode:vertical-lr;direction:rtl;flex:1;width:24px;accent-color:#25DD5F;cursor:pointer}
+.vfxgain b{color:#ddd;font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.vfxread{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+.vfxread button{display:flex;flex-direction:column;align-items:center;gap:2px;background:#121216;border:1px solid #2c2c33;border-radius:10px;padding:6px 2px;color:var(--c);font-variant-numeric:tabular-nums;cursor:pointer;min-width:0}
+.vfxread button.on{border-color:var(--c);background:#1b1b22}
+.vfxread b{font-size:12px;font-weight:800;white-space:nowrap}
+.vfxread span{font-size:11px;font-weight:700;opacity:.9;white-space:nowrap}
+.vfxread i{font-style:normal;font-size:10px;color:#888;white-space:nowrap}
+@media (max-width:520px){.vfxread{grid-template-columns:repeat(3,1fr)}}
 .vfxgraph canvas{display:block;width:100%;height:auto;touch-action:none;cursor:pointer}
 .vfxband{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-height:32px;font-size:14px}
 .vfxbn{font-weight:800}

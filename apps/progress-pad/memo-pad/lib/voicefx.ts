@@ -14,7 +14,7 @@
 // Feature switch: voice_fx (on for staging and previews, off on the live site).
 
 export type Band = { f: number; g: number; q: number };
-export type Fx = { hp: number; lp: number; b: Band[]; level: boolean; gate: boolean; rev?: boolean; echo?: boolean };
+export type Fx = { hp: number; lp: number; b: Band[]; level: boolean; gate: boolean; rev?: boolean; echo?: boolean; out?: number }; // out = overall gain in dB
 const BDEF = [
   { name: 'Low', type: 'lowshelf', f: 120, q: 0.7 },
   { name: 'Low mid', type: 'peaking', f: 400, q: 1 },
@@ -32,9 +32,10 @@ export const PRESETS: { k: string; name: string; fx: Fx; tip: string }[] = [
   { k: 'broadcast', name: 'Broadcast', fx: mk(80, 16000, [2, -4, 3, 3], true, true, [110, 300, 4000, 12000]), tip: 'Close, rich radio sound with even volume.' },
 ];
 export const OPTIMISE = PRESETS[0].fx;
+const isClear = (x: Fx) => x.hp === OPTIMISE.hp && x.lp === OPTIMISE.lp && JSON.stringify(x.b) === JSON.stringify(OPTIMISE.b);
 const F0 = 20, F1 = 20000, DB = 15, HP_MAX = 500, LP_MIN = 3000;
 const clone = (x: Fx): Fx => ({ ...norm(x), b: x.b.map(b => ({ ...b })) });
-const norm = (x: Fx) => ({ ...x, rev: !!x.rev, echo: !!x.echo });
+const norm = (x: Fx) => ({ ...x, rev: !!x.rev, echo: !!x.echo, out: x.out || 0 });
 const same = (a: Fx, b: Fx) => JSON.stringify(norm(a)) === JSON.stringify(norm(b));
 export const TAIL = 1.6; // seconds added at the end when reverb or echo is on, so they ring out
 const isFlat = (x: Fx) => same(x, FLAT);
@@ -63,7 +64,7 @@ function chain(ctx: BaseAudioContext, fx: Fx) {
     lp.frequency.value = lp2.frequency.value = x.lp || Math.min(22000, ctx.sampleRate / 2 - 100);
     x.b.forEach((b, i) => { bands[i].frequency.value = b.f; bands[i].gain.value = b.g; bands[i].Q.value = b.q; });
     comp.threshold.value = x.level ? -24 : 0; comp.ratio.value = x.level ? 2.5 : 1; comp.knee.value = 12;
-    comp.attack.value = 0.008; comp.release.value = 0.25; make.gain.value = x.level ? 1.6 : 1;
+    comp.attack.value = 0.008; comp.release.value = 0.25; make.gain.value = (x.level ? 1.6 : 1) * Math.pow(10, (x.out || 0) / 20);
     revG.gain.value = x.rev ? 0.22 : 0; echoG.gain.value = x.echo ? 0.14 : 0;
   };
   set(fx);
@@ -124,19 +125,25 @@ export function initVoiceFx(o: Opts) {
   o.host.insertAdjacentHTML('beforeend', `<div class="vfx" id="vfx" hidden role="dialog" aria-labelledby="vfxH">
     <div class="vfxin">
       <div class="vfxtop"><h3 id="vfxH">Voice</h3><button type="button" class="vfxx" id="vfxX" aria-label="Close">✕</button></div>
-      <div class="vfxpre" id="vfxPre" role="group" aria-label="Presets">${PRESETS.map(p => `<button type="button" data-p="${p.k}"${p.k === 'opt' ? ' class="big"' : ''}>${p.name}</button>`).join('')}<button type="button" data-p="flat">Flat</button></div>
-      <div class="vfxgraph"><canvas id="vfxG" width="760" height="300" aria-label="EQ graph: drag the dots"></canvas></div>
+      <label class="vfxbig"><span class="vfxic">〰︎</span><span>Make voice clearer</span><input type="checkbox" id="vfxClear"></label>
+      <label class="vfxbig"><span class="vfxic">▤</span><span>Make volume consistent</span><input type="checkbox" id="vfxLevel"></label>
+      <div class="vfxeq">
+        <div class="vfxgraph"><canvas id="vfxG" width="760" height="300" aria-label="EQ graph: drag the dots"></canvas>
+          <button type="button" class="vfxan on" id="vfxAn" title="Show the sound behind the line">Analyser</button></div>
+        <div class="vfxgain"><span>Gain</span><input type="range" id="vfxOut" min="-12" max="12" step="0.5" value="0" aria-label="Overall gain" orient="vertical"><b id="vfxOutV">0.0 dB</b></div>
+      </div>
+      <div class="vfxread" id="vfxRead"></div>
       <div class="vfxband" id="vfxBand">
         <span class="vfxbn" id="vfxBn"></span>
         <span class="vfxbv" id="vfxBv"></span>
         <span class="vfxq" id="vfxQ" hidden><button type="button" id="vfxQm">Wider</button><button type="button" id="vfxQp">Narrower</button></span>
       </div>
       <div class="vfxrow">
-        <label class="vfxsw"><input type="checkbox" id="vfxLevel"><span>Even out volume</span></label>
         <label class="vfxsw"><input type="checkbox" id="vfxGate"><span>Quieten pauses</span></label>
         <label class="vfxsw"><input type="checkbox" id="vfxRev"><span>Light reverb</span></label>
         <label class="vfxsw"><input type="checkbox" id="vfxEcho"><span>Light echo</span></label>
       </div>
+      <div class="vfxpre" id="vfxPre" role="group" aria-label="Presets">${PRESETS.map(p => `<button type="button" data-p="${p.k}">${p.name}</button>`).join('')}<button type="button" data-p="flat">Flat</button></div>
       <div class="vfxrow vfxplay">
         <button type="button" class="vfxpp" id="vfxPlay" aria-label="Play">▶</button>
         <div class="vfxab" role="group" aria-label="Compare"><button type="button" data-ab="0">Before</button><button type="button" data-ab="1" class="on">After</button></div>
@@ -151,7 +158,7 @@ export function initVoiceFx(o: Opts) {
   let t: any = null, fx: Fx = clone(FLAT), saved: Fx = clone(FLAT), ab: AudioBuffer | null = null, gated: AudioBuffer | null = null;
   let ctx: AudioContext | null = null, c: ReturnType<typeof chain> | null = null, wet: GainNode | null = null, dry: GainNode | null = null, an: AnalyserNode | null = null;
   let src: AudioBufferSourceNode | null = null, src2: AudioBufferSourceNode | null = null, startedAt = 0, offset = 0, after = true, busy = false, raf = 0;
-  let sel = '', drag = '';
+  let sel = '', drag = '', showAn = localStorage.getItem('mp.vfxAn') !== '0';
   const key = (id: string) => 'mp.vfx2.' + id;
   const loadFx = (id: string): Fx => { try { const v = JSON.parse(localStorage.getItem(key(id)) || 'null'); return v && Array.isArray(v.b) && v.b.length === 4 ? v : clone(FLAT); } catch { return clone(FLAT); } };
 
@@ -208,7 +215,7 @@ export function initVoiceFx(o: Opts) {
     g.fillStyle = 'rgba(255,255,255,.3)'; g.fillText('0 dB', 6, mid() - 5);
     const x0 = ensureCtx();
     // live spectrum while it plays
-    if (playing() && an) {
+    if (playing() && an && showAn) {
       const d = new Float32Array(an.frequencyBinCount); an.getFloatFrequencyData(d);
       g.beginPath(); g.moveTo(0, H - bot);
       for (let px = 0; px <= W; px += 3) { const f = fOf(px), i = Math.min(d.length - 1, Math.round(f / (x0.sampleRate / 2) * d.length)); const v = Math.max(0, Math.min(1, (d[i] + 100) / 80)); g.lineTo(px, H - bot - v * (H - top - bot)); }
@@ -263,7 +270,18 @@ export function initVoiceFx(o: Opts) {
   function resetDot(k: string) { if (k === 'hp') fx.hp = 0; else if (k === 'lp') fx.lp = 0; else { const i = +k[1]; fx.b[i] = { f: BDEF[i].f, g: 0, q: BDEF[i].q }; } sel = k; changed(); }
   $('vfxQm').onclick = () => setQ(1 / 1.3); $('vfxQp').onclick = () => setQ(1.3);
 
+  function readouts() {
+    const col = (k: string, c: string, a: string, b: string, q: string) => `<button type="button" data-k="${k}" class="${k === sel ? 'on' : ''}" style="--c:${c}"><b>${a}</b><span>${b}</span><i>${q}</i></button>`;
+    const off = 'rgba(255,255,255,.45)';
+    $('vfxRead').innerHTML =
+      col('hp', fx.hp ? '#fff' : off, fx.hp ? fmtF(fx.hp) : 'Off', '24 dB/oct', 'Low cut') +
+      fx.b.map((b, i) => col('b' + i, COL[i], fmtF(b.f), (b.g > 0 ? '+' : '') + b.g.toFixed(1) + ' dB', 'Q ' + b.q.toFixed(2))).join('') +
+      col('lp', fx.lp ? '#fff' : off, fx.lp ? fmtF(fx.lp) : 'Off', '24 dB/oct', 'High cut');
+    $('vfxRead').querySelectorAll('button').forEach((x: any) => (x.onclick = () => { sel = x.dataset.k; changed(); }));
+  }
   function changed() {
+    readouts(); $('vfxOut').value = String(fx.out || 0); $('vfxOutV').textContent = ((fx.out || 0) > 0 ? '+' : '') + (fx.out || 0).toFixed(1) + ' dB';
+    $('vfxClear').checked = isClear(fx);
     c?.set(fx); if (!playing()) draw(); showSel();
     $('vfxLevel').checked = fx.level; $('vfxGate').checked = fx.gate; $('vfxRev').checked = !!fx.rev; $('vfxEcho').checked = !!fx.echo;
     document.querySelectorAll('#vfxPre button').forEach(b => { const k = (b as HTMLElement).dataset.p; const p = k === 'flat' ? FLAT : PRESETS.find(x => x.k === k)?.fx; b.classList.toggle('on', !!p && same(fx, p)); });
@@ -280,6 +298,15 @@ export function initVoiceFx(o: Opts) {
     msg(p ? p.tip : 'Flat: no changes.'); if (p && !playing() && ab) startPreview();
   }));
   $('vfxLevel').onchange = () => { fx.level = $('vfxLevel').checked; changed(); };
+  // Make voice clearer: on = the clarity EQ (low cut, less boom and boxiness, more presence and air); off = flat EQ
+  $('vfxClear').onchange = () => {
+    const src = $('vfxClear').checked ? OPTIMISE : FLAT; fx.hp = src.hp; fx.lp = src.lp; fx.b = src.b.map(b => ({ ...b })); sel = '';
+    changed(); if ($('vfxClear').checked) { msg('Clearer: low cut, less boom and boxiness, more presence and air.'); if (!playing() && ab) startPreview(); }
+  };
+  $('vfxOut').oninput = () => { fx.out = +$('vfxOut').value; changed(); };
+  $('vfxOut').ondblclick = () => { fx.out = 0; changed(); };
+  $('vfxAn').onclick = () => { showAn = !showAn; localStorage.setItem('mp.vfxAn', showAn ? '1' : '0'); $('vfxAn').classList.toggle('on', showAn); draw(); };
+  $('vfxAn').classList.toggle('on', showAn);
   $('vfxRev').onchange = () => { fx.rev = $('vfxRev').checked; changed(); };
   $('vfxEcho').onchange = () => { fx.echo = $('vfxEcho').checked; changed(); };
   $('vfxGate').onchange = () => { fx.gate = $('vfxGate').checked; needGate(); swapSource(); changed(); };
