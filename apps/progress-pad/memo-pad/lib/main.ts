@@ -2384,17 +2384,39 @@ let affKey = '', aff: AffMap | null = null;
 // Short / Medium / Long pause between affirmations happens by itself on recordings too.
 let lwKey = '', lwWords: any[] = [];
 function lineWords() {
-  if (!cur) return null; if (cur.words?.length) return cur.words;
-  if (!isOwn(cur) || !cur.peaks?.length) return null;
+  if (!cur) return null;
+  const own = isOwn(cur) && !hostedUrl(cur);
+  if (cur.words?.length) return own && cur.peaks?.length ? snapEnds(cur) : cur.words;
+  if (!own || !cur.peaks?.length) return null;
   const k = cur.id + ':' + cur.peaks.length + ':' + cur.duration; if (k === lwKey) return lwWords;
   const p = cur.peaks, n = p.length, s = Array.from(p as ArrayLike<number>).sort((a, b) => a - b), q = f => s[Math.min(n - 1, Math.floor(f * n))] || 0;
-  const thr = q(0.1) + (q(0.9) - q(0.1)) * 0.15, minGap = Math.round(0.35 * BPS), out = [];
+  // no captions yet: only clear stops (0.7 s or more) count as the end of a sentence, never a breath mid-sentence
+  const thr = q(0.1) + (q(0.9) - q(0.1)) * 0.15, minGap = Math.round(0.7 * BPS), out = [];
   let a = -1, quiet = 0;
   for (let i = 0; i <= n; i++) {
     const loud = i < n && p[i] >= thr;
     if (loud) { if (a < 0) a = i; quiet = 0; } else if (a >= 0) { quiet++; if (quiet >= minGap || i === n) { const e = i - quiet + 1; if ((e - a) / BPS >= 0.4) out.push({ text: '…', start: a / BPS, end: e / BPS, p: 1 }); a = -1; quiet = 0; } }
   }
   lwKey = k; lwWords = out; return out;
+}
+// Your own memos (Kheron 30 Dec: "the pause works after the sentence perfectly, just like production"): the launch tracks'
+// timings were matched to the voice by hand; for your own memos the end of each sentence is moved to where the voice
+// actually stops in the waveform, so the pause starts the moment the sentence ends, not a little before or after.
+let seKey = '', seWords: any[] = [];
+const sentEnd = w => !!w && (!!w.p || /[.!?…]["'”’)]*$/.test(w.text));
+function snapEnds(t) {
+  const k = t.id + ':' + t.words.length + ':' + t.words[0].start + ':' + t.words[t.words.length - 1].end + ':' + t.peaks.length; if (k === seKey) return seWords;
+  const p = t.peaks, n = p.length, s = Array.from(p as ArrayLike<number>).sort((a, b) => a - b), q = f => s[Math.min(n - 1, Math.floor(f * n))] || 0;
+  const thr = q(0.1) + (q(0.9) - q(0.1)) * 0.15, run = 3; // 3 bins = 0.15 s of quiet
+  const W = t.words.map(w => ({ ...w }));
+  for (let i = 0; i < W.length; i++) {
+    if (!sentEnd(W[i])) continue;
+    const nx = W[i + 1], lim = Math.min(n, Math.round(((nx ? nx.start : t.duration) - 0.05) * BPS));
+    let j = Math.max(0, Math.round((W[i].end - 0.25) * BPS)), q0 = 0, stop = -1;
+    for (; j < Math.min(lim, Math.round((W[i].end + 0.8) * BPS)); j++) { if (p[j] < thr) { if (++q0 >= run) { stop = j - run + 1; break; } } else q0 = 0; }
+    if (stop >= 0) { const e = Math.max(W[i].start + 0.1, stop / BPS + 0.04); if (Math.abs(e - W[i].end) < 0.8) W[i].end = e; }
+  }
+  seKey = k; seWords = W; return W;
 }
 const affOf = () => { const W = lineWords(); if (!W?.length) return null; const own = isOwn(cur) && !hostedUrl(cur), k = cur.id + ':' + W.length + ':' + W[0].start + ':' + own; if (k !== affKey) { affKey = k; aff = affirmMap(W); if (own) aff = { ...aff, isAff: true, startWord: 0, startT: 0, ok: new Uint8Array(W.length).fill(1) }; } return aff; };
 const each = lineRepeater(audio, () => lineWords(), () => !!rep || (!!pl && !!cur && !wholeItem(pl.p.items[pl.i], cur)), j => !!affOf()?.ok[j]);
@@ -2420,7 +2442,7 @@ document.addEventListener('click', e => { if ((e.target as El).closest?.('.besth
 const segClick = (id, f) => $(id).addEventListener('change', e => { f(+(e.target as El).value); showOpts(); });
 segClick('speed', setRate);
 segClick('eachSeg', v => { if (LIVE) return; each.set(v); localStorage.setItem('mp.each', v); });
-segClick('gapSeg', v => { each.gap(v); localStorage.setItem('mp.gap', v); });
+segClick('gapSeg', v => { each.gap(v); localStorage.setItem('mp.gap', v); if (+v > 0 && cur && !cur.words?.length && canTranscribe(cur) && txing !== cur && !txQueue.includes(cur)) { startTranscribe(cur); toast('Making captions so the pauses fall after each sentence. Until then they follow the clear stops in your voice.', false, 4000); } });
 // Kheron 26 Dec: Say each and Pause as tap buttons, so a change takes effect the moment you tap (no picker to close)
 ['eachSeg', 'gapSeg'].forEach(id => {
   const sel = $(id) as HTMLSelectElement; if (!sel || sel.dataset.tap) return; sel.dataset.tap = '1'; sel.classList.add('tapsel');
