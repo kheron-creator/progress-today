@@ -2927,6 +2927,8 @@ html.ffno-cap_looks .caphint{bottom:14px} /* the caption options are hidden, so 
 @media (hover:hover){.shrow:hover{background:#1f1f24}}
 .shpub{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 24px;border-top:1px solid #2a2a30;cursor:pointer}
 .shpub input{flex:none;width:22px;height:22px;accent-color:#f0506e}
+.shpub[hidden]{display:none}
+.shviz select{flex:none;max-width:52%;background:#1c1c20;color:#fff;border:1px solid #3a3a40;border-radius:12px;padding:8px 10px;font:600 14px var(--body)}
 .shlead{margin:0;padding:12px 24px 0;border-top:1px solid #2a2a30;font-size:14px;line-height:1.4;color:#b4b4bb}
 #shDlg .acts{border-top:0}
 #shCopy:not(.go){background:#fff;color:#111}

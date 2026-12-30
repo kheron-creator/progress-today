@@ -13,7 +13,7 @@ import {
 import { transcriptChapters } from './chapters';
 import { parseScript, alignToAsr, spreadOverVoice, scriptChapters } from './script';
 import { displayStarts } from './sync';
-import { LOFI_DRAW } from './lofi';
+import { LOFI_DRAW, LOFI_NAMES } from './lofi';
 import { pushDays, otherDays } from './listentime';
 import { loadBeatOrder } from './beatorder';
 import { loadPrefs, trackOrder, setTrackOrder } from './beatprefs';
@@ -855,13 +855,20 @@ function renderMeta() {
 $('ttl').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); (e.target as El).blur(); } });
 $('ttl').addEventListener('blur', () => { if (!cur || !isOwn(cur)) return; const v = $('ttl').textContent.trim(); if (!v) { $('ttl').textContent = cur.title; return; } if (v !== cur.title) { cur.title = v; save(); renderLib(); } });
 // share: a link that opens this memo, a chapter, or the current moment
-const linkFor = (t, sec) => `${location.origin}${HOME}${t.is_public ? '/listen?id' : '?m'}=${t.id}${sec > 0 ? '&t=' + (Math.round(sec * 10) / 10) : ''}`;
+const linkFor = (t, sec, v = '') => `${location.origin}${HOME}${t.is_public ? '/listen?id' : '?m'}=${t.id}${sec > 0 ? '&t=' + (Math.round(sec * 10) / 10) : ''}${t.is_public && v ? '&v=' + v : ''}`;
+// public links: the sharer picks the visualiser the link opens with (the public page has Captions, Waves, Bars, Circle and the Lofi scenes)
+const SH_VIZ = { captions: 'Captions', wave: 'Waves', bars: 'Bars', circle: 'Circle', ...Object.fromEntries(Object.entries(LOFI_NAMES).filter(([k]) => LOFI_DRAW[k]).map(([k, n]) => ['lofi-' + k, 'Lofi · ' + n])) };
+function shVizNow() { const v = vizStyle === 'cap' ? 'captions' : vizStyle === 'lofi' ? 'lofi-' + lofiScene : vizStyle; return SH_VIZ[v] ? v : 'captions'; }
+function shVizUi() {
+  const row = $('shVizRow'), sel = $('shViz') as any; if (!row || !sel) return; row.hidden = !cur?.is_public; if (row.hidden) return;
+  if (!sel.options.length) sel.innerHTML = Object.entries(SH_VIZ).map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('');
+}
 type ShareAt = 'memo' | 'chapter' | 'moment';
 let shFrom: { at: ShareAt; sec: number; title: string }[] = [];
 $('shareBtn').onclick = () => {
   if (!cur) return; const now = audio.currentTime, k = chapterAt(now), c = cur.chapters[k];
   $('shTitle').textContent = cur.title; $('shSub').textContent = launchSub(cur.id) || short(cur.duration);
-  $('pubRow').hidden = !isOwn(cur); $('pubTog').checked = !!cur.is_public; shareLeadText();
+  $('pubRow').hidden = !isOwn(cur); $('pubTog').checked = !!cur.is_public; shareLeadText(); shVizUi(); ($('shViz') as any).value = shVizNow(); // starts as the look you're using now
   shFrom = [{ at: 'memo', sec: 0, title: cur.title }];
   const rows = [['From the start', 'The whole track']];
   if (c && cur.chapters.length > 1) { shFrom.push({ at: 'chapter', sec: c.t, title: `${cur.title} · ${c.title}` }); rows.push(['This chapter', c.title]); }
@@ -877,15 +884,16 @@ $('pubTog').onchange = async () => {
   const t = cur, on = $('pubTog').checked; if (!t || !isOwn(t)) return;
   const { error } = await supabase.from(TABLE).update({ is_public: on }).eq('id', t.id);
   if (error) { $('pubTog').checked = !on; toast(/is_public/.test(error.message) ? 'Public links need the one-time Supabase setup first.' : 'Could not change it: ' + error.message, true, 6000); return; }
-  t.is_public = on; cachePut(t); shareLeadText(); renderLib(); toast(on ? 'Public link on. Anyone with the link can listen.' : 'Public link off. Old public links stop working.');
+  t.is_public = on; cachePut(t); shareLeadText(); shVizUi(); renderLib(); toast(on ? 'Public link on. Anyone with the link can listen.' : 'Public link off. Old public links stop working.');
 };
 async function shareLink(url, title) {
   if (navigator.share) { try { await navigator.share({ title, text: `${title} on MemoPad`, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   try { await navigator.clipboard.writeText(url); toast('Link copied. Paste it anywhere to share.'); } catch { prompt('Copy this link:', url); }
 }
 async function sendShare(send: boolean) {
-  const f = shFrom[+($('shDlg').querySelector('[name=shAt]:checked') as El).value], url = linkFor(cur, f.sec);
-  track('Memo Pad: Shared Memo', { memo_id: cur.id, public: !!cur.is_public, at: f.at });
+  const sv = cur.is_public ? ($('shViz') as any)?.value || '' : '';
+  const f = shFrom[+($('shDlg').querySelector('[name=shAt]:checked') as El).value], url = linkFor(cur, f.sec, sv === 'captions' ? '' : sv);
+  track('Memo Pad: Shared Memo', { memo_id: cur.id, public: !!cur.is_public, at: f.at, ...(sv ? { opens_with: sv } : {}) });
   if (send) { try { await navigator.share({ title: f.title, text: `${f.title} on MemoPad`, url }); $('shDlg').classList.remove('open'); return; } catch (e) { if (e.name === 'AbortError') return; } }
   $('shDlg').classList.remove('open');
   try { await navigator.clipboard.writeText(url); toast('Link copied. Paste it anywhere to share.'); } catch { prompt('Copy this link:', url); }
