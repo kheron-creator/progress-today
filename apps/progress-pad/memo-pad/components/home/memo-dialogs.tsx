@@ -110,6 +110,14 @@ export function MemoDialogs() {
             </span>
             <select id="shViz" aria-label="Opens with" />
           </label>
+          <label className="shpub" id="shSetRow" hidden>
+            <span>
+              <b>Same settings</b>
+              <small id="shSetTxt" />
+            </span>
+            <input type="checkbox" id="shSetTog" defaultChecked />
+          </label>
+          <p className="shlead" id="shSetLeft" hidden />
           <p className="shlead" id="shLead" />
           <div className="acts">
             <button id="shCopy" type="button">Copy link</button>

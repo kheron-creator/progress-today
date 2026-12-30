@@ -101,6 +101,12 @@ export function ListenScreen() {
           <img src="/memo-pad/favicon-64.png" alt="" />
           <span><b>MemoPad</b><br />Did you get the message?</span>
         </div>
+        <div className="lmix" id="lMix" role="group" aria-label="Shared settings" hidden>
+          <small>Shared the way they listen</small>
+          <button type="button" id="lBeatTog" aria-pressed="true" hidden />
+          <button type="button" id="lGapTog" aria-pressed="true" hidden />
+          <button type="button" id="lRateTog" aria-pressed="true" hidden />
+        </div>
         <h2 className="lchh" id="lChh" hidden>Chapters</h2>
         <section className="lchaps" id="lChaps" />
         <footer>

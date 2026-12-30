@@ -7,6 +7,9 @@ import { at } from './base';
 import { supabase, BUCKET, TABLE } from './cloud';
 import { displayStarts } from './sync';
 import { LOFI_DRAW, LOFI_NAMES } from './lofi';
+import { lineRepeater, snapSentenceEnds } from './linerep';
+import { affirmMap } from './affirm';
+import { MP_BEATS, MP_SOUNDS, SIMPLE_GENRES } from './beats';
 const $ = (id: string) => document.getElementById(id) as El;
 const pad = n => String(n).padStart(2, '0');
 const short = s => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`; };
@@ -39,6 +42,7 @@ async function load() {
   const h = hostedUrl(data); const s: any = h ? { data: { signedUrl: h }, error: null } : await supabase.storage.from(BUCKET).createSignedUrl(data.audio_path, 6 * 3600);
   if (s.error) return fail('The audio could not be loaded. Please try again later.');
   audio.src = s.data.signedUrl;
+  shared(data, !!h);
   const t0 = +q.get('t') || 0;
   if (t0) { const go = () => { if (audio.currentTime < t0 - 1) audio.currentTime = t0; }; audio.addEventListener('loadedmetadata', go, { once: true }); audio.addEventListener('canplay', go, { once: true }); audio.addEventListener('play', go, { once: true }); }
   renderChapters(); renderTicks(); if (!words.length) $('lSent').innerHTML = '<span class="lmsg">Press play to listen.</span>';
@@ -57,7 +61,7 @@ function renderChapters() {
 function loop() {
   const t = audio.currentTime || 0, d = audio.duration || memo.duration_s || 1;
   const pc = (t / d * 100).toFixed(2) + '%'; $('lFill').style.width = pc; $('lDot').style.left = pc; $('lNow').textContent = short(t);
-  const playing = !audio.paused; if (playing !== wasPlaying) { wasPlaying = playing; $('yt').classList.toggle('playing', playing); $('lPlay').setAttribute('aria-label', playing ? 'Pause' : 'Play'); $('ybig').setAttribute('aria-label', playing ? 'Pause' : 'Play'); if (playing) { yt.classList.add('started'); poke(); } else showCtl(); }
+  const playing = !audio.paused || !!(audio as any)._gap; if (playing !== wasPlaying) { wasPlaying = playing; $('yt').classList.toggle('playing', playing); $('lPlay').setAttribute('aria-label', playing ? 'Pause' : 'Play'); $('ybig').setAttribute('aria-label', playing ? 'Pause' : 'Play'); if (playing) { yt.classList.add('started'); poke(); } else showCtl(); }
   const k = chapterAt(t); if (k !== lastCh) { lastCh = k; const nm = chapters.length > 1 && k >= 0 ? chapters[k].title : ''; $('lCh').textContent = nm; $('lChn').textContent = nm ? '· ' + nm : ''; $('lChaps').querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i === k)); }
   if (words.length) {
     const a = Math.max(0, activeWord(t));
@@ -199,6 +203,7 @@ function anSync(gesture) {
   if (!on || audio.paused || document.hidden) { if (an && an.el && !an.el.paused && !an.pending) an.el.pause(); return; }
   const A = anEnsure(); if (A.dead) return;
   if (A.url !== audio.src) { A.url = audio.src; A.el.src = audio.src; }
+  A.el.playbackRate = audio.playbackRate || 1;
   if (A.el.readyState >= 1 && Math.abs(A.el.currentTime - audio.currentTime) > 0.3) A.el.currentTime = audio.currentTime;
   if (A.el.paused && A.started && !A.pending) { A.pending = true; A.el.play().then(() => { A.pending = false; }).catch(() => { A.pending = false; }); }
 }
@@ -217,7 +222,7 @@ function drawViz() {
   const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1, W = Math.round(r.width * d), H = Math.round(r.height * d);
   if (!W || !H) return; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
   anSync(false);
-  const x = cx2, t = audio.currentTime || 0, now = performance.now() / 1000, playing = !audio.paused, live: any = view === 'lofi' ? null : liveBands();
+  const x = cx2, t = audio.currentTime || 0, now = performance.now() / 1000, playing = !audio.paused || !!(audio as any)._gap, live: any = view === 'lofi' ? null : liveBands();
   const target = live ? Math.min(1, live.avg * 1.6) : playing ? Math.min(1, level(t) * 1.25) : 0.06 + 0.03 * Math.sin(now * 1.6);
   vizEnv += (target - vizEnv) * (target > vizEnv ? 0.45 : 0.12); const e = vizEnv, M = Math.min(W, H);
   const band = live ? (k => Math.max(0.03, Math.min(1, live[k % 32] * 1.15))) : k => Math.max(0.03, e * (0.5 + 0.5 * Math.sin(k * 0.9 + now * 4.2)) * (1 - k / 32 * 0.55));
@@ -246,3 +251,40 @@ function drawViz() {
   }
   x.globalAlpha = 1; x.fillStyle = '#5AA9FF'; x.fillRect(W / 2 - d, cy - hh * 0.62, 2 * d, hh * 1.24);
 }
+
+// ---------- the sharer's settings (Kheron 30 Dec): the pause after each line, the beat under the voice and the speed ----------
+// ?g=1|2|4 seconds of pause, ?r=speed, ?b=beat (a MemoPad beat or sound, or the sharer's own beat if it is public) and ?bv=its volume.
+// Each one shows as a pill under the title, so the listener can switch it off.
+let lw: any[] = [], lok: Uint8Array = new Uint8Array(0);
+const each = lineRepeater(audio, () => lw, () => false, j => !!lok[j]);
+const bEl: any = new Audio(); bEl.loop = true; bEl.preload = 'auto'; bEl.crossOrigin = 'anonymous'; bEl.playsInline = true; bEl.setAttribute('playsinline', '');
+let bVol = 0.35, bOn = false, bCtx = null, bGain = null, gapWant = 0, rateWant = 1;
+function bGraph() { // beat volume through Web Audio, because iPhones ignore audio.volume (the voice itself never goes through it)
+  if (bGain) return; try { bCtx = new (window.AudioContext || (window as any).webkitAudioContext)(); bGain = bCtx.createGain(); bGain.gain.value = bVol; bCtx.createMediaElementSource(bEl).connect(bGain); bGain.connect(bCtx.destination); } catch { bEl.volume = bVol; }
+}
+function bPlay() { if (!bOn || !bEl.src) return; bGraph(); if (bCtx && bCtx.state !== 'running') bCtx.resume().catch(() => {}); bEl.play().catch(() => {}); }
+audio.addEventListener('play', bPlay);
+audio.addEventListener('pause', () => { if (!(audio as any)._gap) bEl.pause(); }); // the beat keeps going through a pause between lines
+audio.addEventListener('ended', () => bEl.pause());
+function pill(id, on, text) { const b = $(id); b.hidden = false; b.textContent = text; b.setAttribute('aria-pressed', String(on)); $('lMix').hidden = false; }
+const GAPS = { 1: 'Short pauses', 2: 'Medium pauses', 4: 'Long pauses' };
+async function shared(data, hosted) {
+  // where each line ends: the captions, with the ends moved to where the voice stops (as in the app for your own memos)
+  lw = words.length && peaks ? snapSentenceEnds(words, peaks, data.duration_s || 0) : words;
+  const m = lw.length ? affirmMap(lw) : null; lok = hosted ? (m?.isAff ? m.ok : new Uint8Array(lw.length)) : new Uint8Array(lw.length).fill(1);
+  const g = +q.get('g'); if ([1, 2, 4].includes(g) && lw.length) { gapWant = g; each.gap(g); pill('lGapTog', true, GAPS[g]); }
+  const r = +q.get('r'); if (r >= 0.5 && r <= 2 && Math.abs(r - 1) > 0.01) { rateWant = r; audio.defaultPlaybackRate = r; audio.playbackRate = r; pill('lRateTog', true, `${+r.toFixed(2)}× speed`); }
+  const b = q.get('b') || '', bv = +q.get('bv'); if (bv >= 0 && bv <= 1 && q.get('bv') !== null) bVol = bv;
+  let url = '', title = '';
+  if (b.startsWith('mp:')) { // MemoPad's own beats and sounds: files on this site
+    const u = b.slice(3), x = [...MP_BEATS, ...MP_SOUNDS].find(y => y.url === u)?.name || SIMPLE_GENRES.flatMap(g => g.beats.map((y, i) => ({ n: y.name, u: g.urls[i] }))).find(y => y.u === u)?.n;
+    if (x) { url = u; title = x; }
+  } else if (/^[0-9a-f-]{36}$/i.test(b)) { // the sharer's own beat, only if they made it public too
+    const { data: t } = await supabase.from(TABLE).select('id,title,audio_path').eq('id', b).eq('is_public', true).maybeSingle();
+    if (t) { const h = hostedUrl(t); const s: any = h ? { data: { signedUrl: h } } : await supabase.storage.from(BUCKET).createSignedUrl(t.audio_path, 6 * 3600); if (s?.data?.signedUrl) { url = s.data.signedUrl; title = t.title; } }
+  }
+  if (url) { bEl.src = url; bOn = true; pill('lBeatTog', true, '♪ ' + title); if (!audio.paused) bPlay(); }
+}
+$('lBeatTog').addEventListener('click', () => { bOn = !bOn; $('lBeatTog').setAttribute('aria-pressed', String(bOn)); if (bOn && !audio.paused) bPlay(); else bEl.pause(); });
+$('lGapTog').addEventListener('click', () => { const on = $('lGapTog').getAttribute('aria-pressed') !== 'true'; $('lGapTog').setAttribute('aria-pressed', String(on)); each.gap(on ? gapWant : 0); });
+$('lRateTog').addEventListener('click', () => { const on = $('lRateTog').getAttribute('aria-pressed') !== 'true'; $('lRateTog').setAttribute('aria-pressed', String(on)); audio.defaultPlaybackRate = audio.playbackRate = on ? rateWant : 1; });

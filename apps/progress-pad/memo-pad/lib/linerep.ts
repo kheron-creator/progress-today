@@ -63,3 +63,20 @@ export function lineRepeater(audio, getWords, skip = () => false, lineOk: (j: nu
     inGap: () => !!gt, cancel, reset() { cancel(); st = null; },
   };
 }
+
+// The end of each sentence moved to where the voice actually stops in the waveform (peaks: 20 per second), so a pause
+// starts the moment the sentence ends. Used for your own memos in the app and on the public listen page.
+export function snapSentenceEnds(words: any[], peaks: ArrayLike<number>, duration: number, BPS = 20) {
+  const sentEnd = w => !!w && (!!w.p || /[.!?…]["'”’)]*$/.test(w.text));
+  const p = peaks, n = p.length, s = Array.from(p).sort((a, b) => a - b), q = f => s[Math.min(n - 1, Math.floor(f * n))] || 0;
+  const thr = q(0.1) + (q(0.9) - q(0.1)) * 0.15, run = 3; // 3 bins = 0.15 s of quiet
+  const W = words.map(w => ({ ...w }));
+  for (let i = 0; i < W.length; i++) {
+    if (!sentEnd(W[i])) continue;
+    const nx = W[i + 1], lim = Math.min(n, Math.round(((nx ? nx.start : duration) - 0.05) * BPS));
+    let j = Math.max(0, Math.round(W[i].start * BPS)), q0 = 0, stop = -1, heard = false;
+    for (; j < Math.min(lim, Math.round((W[i].end + 0.8) * BPS)); j++) { if (p[j] < thr) { if (heard && ++q0 >= run) { stop = j - run + 1; break; } } else { heard = true; q0 = 0; } }
+    if (stop >= 0) { const e = Math.max(W[i].start + 0.1, stop / BPS + 0.04); if (Math.abs(e - W[i].end) < 1.5) W[i].end = e; }
+  }
+  return W;
+}
