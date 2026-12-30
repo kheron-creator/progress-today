@@ -290,6 +290,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   // a beat tapped in a genre or one of your playlists: the next one follows from there
   document.getElementById('beatDlg')?.addEventListener('click', e => { const b = (e.target as any).closest?.('[data-beat]'); if (b && b.dataset.beat && simple() && !building && !(e.target as any).closest('[data-love]')) fromGroup(simpleGenre); }, true);
   function renderSimple() {
+    { const m = document.getElementById('beatModes'); if (m) m.innerHTML = ''; }
     if (editSet && own()) { $('beatTitle').textContent = 'Beats'; $('beatLead').textContent = ''; renderEdit(); return; }
     if (building && own() && myBpl(building)) { renderBuild(); return; }
     building = null; $('beatList').classList.remove('bbuild');
@@ -309,13 +310,15 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
     const hearts = (html: string) => !own() ? html : html.replace(/<button type="button" class="([^"]*)" data-beat="([^"]+)"([^>]*)>/g, (m, c, id, rest) => { const on = isLovedBeat(id);
       return `<button type="button" class="${c} hasl" data-beat="${id}"${rest}><span class="blove${on ? ' on' : ''}" role="button" tabindex="0" aria-pressed="${on}" aria-label="${on ? 'Remove from Loved' : 'Love this beat'}" title="${on ? 'Loved' : 'Love this beat'}" data-love="${id}">${on ? '♥' : '♡'}</span>`; });
     const newPl = own() ? `<button type="button" data-bpnew="1" data-art="plnew" class="bpnew"><i class="bart"></i><b>＋ New playlist</b><small>beats from any genre</small></button>` : '';
-    $('beatList').innerHTML = vr + (vr ? '<p class="lead">Pick a genre, then a beat. It plays straight away, and the next beat in the genre follows on.</p>' : '') + grid(`1. Pick a genre${own() ? ' or playlist <button type="button" class="lnkbtn setedit" data-setedit="1">Edit</button>' : ''}`, [none, genres, newPl]) + (SIMPLE.length ? hearts(list).replace('</h6>', '</h6>' + mineHead) : '<p class="lead">You have no genres left. Tap Edit to bring back archived ones, or use Factory reset in Settings.</p>') + `<h6>When a beat ends</h6><div class="bmodes">${modes}</div>`;
+    $('beatList').innerHTML = vr + (vr ? '<p class="lead">Pick a genre, then a beat. It plays straight away, and the next beat in the genre follows on.</p>' : '') + grid(`1. Pick a genre${own() ? ' or playlist <button type="button" class="lnkbtn setedit" data-setedit="1">Edit</button>' : ''}`, [none, genres, newPl]) + (SIMPLE.length ? hearts(list).replace('</h6>', '</h6>' + mineHead) : '<p class="lead">You have no genres left. Tap Edit to bring back archived ones, or use Factory reset in Settings.</p>');
+    $('beatModes').innerHTML = `<h6>When a beat ends</h6><div class="bmodes">${modes}</div>`; // Kheron 30 Dec: Mix reads voice/beat/speed, then when a beat ends, then the beats
     waitPaint();
     $('beatVolLbl').textContent = 'Beat';
     ($('beatVol') as El).value = String(Math.round(st.vol * 100)); $('beatVolTxt').textContent = Math.round(st.vol * 100) + '%';
   }
   function render() {
     if (simple()) return renderSimple();
+    { const m = document.getElementById('beatModes'); if (m) m.innerHTML = ''; }
     const overBeat = isBeat(getCur()), B = beats(), V = voices();
     $('beatTitle').textContent = overBeat ? 'Voice over the beat' : 'Beat';
     $('beatLead').textContent = overBeat ? 'Pick a voice track to play over this beat. They start and stop together.' : 'Pick a beat or a playlist. It starts and stops with the voice, and keeps playing when you leave the app.';
