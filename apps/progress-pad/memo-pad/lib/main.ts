@@ -196,9 +196,11 @@ const LIGHT = 'id,user_id,title,category,audio_path,duration_s,chapters,is_share
 const GUEST_LIGHT = 'id,title,category,audio_path,duration_s,chapters,is_public,created_at'; // what signed-out visitors may read
 // ---------- launch mode: only the launch playlist's tracks, in its order (see lib/flags.ts) ----------
 const inLaunch = t => !!t && launchTracks().includes(t.id);
-const listed = t => shown('old_tracks') || adminTools() || inLaunch(t);
+const listed = t => shown('old_tracks') || adminTools() || inLaunch(t) || (shown('record_memo') && isOwn(t) && t.category === REC_CAT); // memos you record stay in your list
+const REC_CAT = 'Recordings';
 const launchOnly = () => !shown('old_tracks') && !adminTools();
-const launchOrder = (a, b) => launchTracks().indexOf(a.id) - launchTracks().indexOf(b.id);
+const launchIdx = t => { const i = launchTracks().indexOf(t.id); return i < 0 ? 1e6 : i; }; // the six first, then your own recordings
+const launchOrder = (a, b) => launchIdx(a) - launchIdx(b);
 const firstListed = () => launchOnly() ? [...tracks].sort(launchOrder)[0] : tracks[0];
 function launchPl() { const items = tracks.filter(inLaunch).sort(launchOrder).map(t => ({ m: t.id, label: t.title })); return items.length ? { id: 'launch', name: LAUNCH_PLAYLIST_NAME, items, builtin: true } : null; }
 // what the switches change outside the page's own markup
@@ -398,7 +400,7 @@ function queueFiles(files, intoPl?) {
 }
 
 // Every upload is compressed on this device first (Standard preset), then stored in Supabase.
-async function addFile(f, preCompressed?) {
+async function addFile(f, preCompressed?, cat?) {
   if (!navigator.onLine) { toast('You are offline. Connect to the internet to add audio.', true); return; }
   const before = f.size, base = f.name.replace(/\.[^.]+$/, '');
   uploading(true);
@@ -421,7 +423,7 @@ async function addFile(f, preCompressed?) {
     if (out.size > MAX_FILE) throw new Error(`it is still ${mb(out.size)} after compressing. The free plan allows up to 50 MB per file. Try the Voice memo preset or "Fit under a size" in Convert or compress`);
     if (storageUsed && storageUsed + out.size > FREE_STORAGE) throw new Error('MemoPad storage is full (100 GB). Delete some memos first');
     const t: any = {
-      id: crypto.randomUUID(), user_id: user.id, title: base.replace(/[_]+/g, ' ').trim() || 'Untitled', category: catFilter && catFilter[0] !== '\u0001' ? catFilter : null, description: null,
+      id: crypto.randomUUID(), user_id: user.id, title: base.replace(/[_]+/g, ' ').trim() || 'Untitled', category: cat || (catFilter && catFilter[0] !== '\u0001' ? catFilter : null), description: null,
       duration: ab.duration, peaks: computePeaks(ab), words: [], chapters: [], is_shared: false, added: Date.now(), blob: out,
     };
     t.chapters = silenceChapters(t.peaks, ab.duration);
@@ -448,7 +450,7 @@ async function addFile(f, preCompressed?) {
 }
 let upBusy = false;
 // Record a memo (switch record_memo): the recording goes through addFile like an upload
-const openRec = initRecMemo({ save: f => (queue = queue.then(() => addFile(f)).then(() => {})), signedIn: () => !!user && !user.guest, signUp: () => openSignup('Sign up free to record your own memos and keep them in My Affirmations.') });
+const openRec = initRecMemo({ save: f => (queue = queue.then(() => addFile(f, false, REC_CAT)).then(() => {})), signedIn: () => !!user && !user.guest, signUp: () => openSignup('Recording your own memos') });
 $('recMemoBtn').onclick = $('recEmpty').onclick = () => { closeLib(); openRec(); };
 function uploading(on) { upBusy = on; updateMain(); }
 
