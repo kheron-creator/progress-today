@@ -49,6 +49,7 @@ if (EMBED) {
 if (/[?&]look=[36]\b/.test(location.search)) { localStorage.setItem('mp.viz', 'pad'); localStorage.setItem('mp.padsec', 'pt'); }
 import { popOutSweep } from './sweep';
 import { initRecMemo } from './recmemo';
+import { initEditMemo } from './editmemo';
 import { speakBlob } from './tts';
 import { noteFull, notePreview, notePaths, photoUrls } from './notetext';
 
@@ -452,6 +453,40 @@ let upBusy = false;
 const openRec = initRecMemo({ save: f => (queue = queue.then(() => addFile(f)).then(() => {})), signedIn: () => !!user && !user.guest, signUp: () => openSignup('Sign up free to record your own memos and keep them in My Affirmations.') });
 $('recMemoBtn').onclick = $('recEmpty').onclick = () => { closeLib(); openRec(); };
 function uploading(on) { upBusy = on; updateMain(); }
+// Edit a memo (switch edit_memo): cut parts, shorten pauses, move chapters, record more. lib/editmemo.ts does the editing;
+// this saves the result as a new file "<user>/<id>-v<time>.mp3" (same naming as the Voice clean-up), keeps the original file,
+// and moves chapters and captions with the cuts. If new speech was recorded in, the captions are made again.
+const openEdit = initEditMemo({
+  blobOf: async t => { const b = hostedUrl(t) ? null : t.blob || await audioGet(t.id); if (b) return b; const s = await signAudio(t, 600); if (s.error || !s.data?.signedUrl) throw new Error('could not reach the audio'); const r = await fetch(s.data.signedUrl); if (!r.ok) throw new Error('download failed ' + r.status); return r.blob(); },
+  pauseMain: () => { audio.pause(); },
+  toast: (m, w) => toast(m, w),
+  apply: async (t, r, say) => {
+    if (!navigator.onLine) throw new Error('you are offline');
+    const ab = new AudioBuffer({ length: Math.max(1, r.pcm.length), numberOfChannels: 1, sampleRate: r.sr }); ab.copyToChannel(r.pcm as any, 0);
+    const p = settingsFor('standard', ab.duration, 49);
+    say('Compressing…');
+    const blob = await compress(ab, p, { trim: false, norm: false, fmt: 'mp3' }, x => say(`Compressing… ${Math.round(x * 100)}%`));
+    if (blob.size > MAX_FILE) throw new Error(`it is ${mb(blob.size)}, over the 50 MB limit`);
+    const old = t.audio_path, path = `${user.id}/${t.id}-v${Date.now()}.mp3`;
+    say(`Uploading ${mb(blob.size)}…`);
+    const up = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: 'audio/mpeg', upsert: false });
+    if (up.error) throw new Error('upload failed: ' + up.error.message);
+    const next = { ...t, duration: ab.duration, peaks: computePeaks(ab), chapters: r.chapters.map(c => ({ ...c })), words: r.added ? [] : r.words };
+    if (!next.chapters.length) next.chapters = [{ t: 0, title: 'Start' }];
+    const { data, error } = await supabase.from(TABLE).update({ audio_path: path, ...trackToRow(next, true) }).eq('id', t.id).select('updated_at').single();
+    if (error) { await supabase.storage.from(BUCKET).remove([path]); throw new Error('could not save: ' + error.message); }
+    // an earlier edit's file is no longer needed; the original upload or recording is kept
+    if (old && old !== path && /-v\d+\.mp3$/.test(old)) supabase.storage.from(BUCKET).remove([old]).catch(() => {});
+    Object.assign(t, { audio_path: path, duration: next.duration, peaks: next.peaks, chapters: next.chapters, words: next.words, blob, updated_at: data?.updated_at || t.updated_at, _text: null });
+    cachePut(t); audioPut(t.id, blob); setPos(t.id, null, true);
+    if (cur === t) { cur = null; await select(t); } renderLib();
+    track('Memo Pad: Edited Memo', { memo_id: t.id, duration_s: Math.round(t.duration), recorded_more: !!r.added });
+    if (r.added && canTranscribe(t)) setTimeout(() => startTranscribe(t, true), 300); // new speech: make the captions again
+  },
+});
+const editOk = t => !!t && isOwn(t) && !(user && user.guest) && !hostedUrl(t) && flag('edit_memo') !== 'off';
+$('editMemoBtn').onclick = () => { if (editOk(cur)) openEdit(cur); else if (cur && hostedUrl(cur)) toast('The launch tracks can\u2019t be edited here.', true); };
+$('editMenu').onclick = () => { $('pop').classList.remove('open'); if (editOk(cur)) openEdit(cur); else if (cur && hostedUrl(cur)) toast('The launch tracks can\u2019t be edited here.', true); };
 
 function computePeaks(ab) {
   const ch = ab.getChannelData(0), ch2 = ab.numberOfChannels > 1 ? ab.getChannelData(1) : null, n = Math.max(1, Math.ceil(ab.duration * BPS)), step = Math.max(1, Math.floor(ch.length / n)), out = new Float32Array(n);
