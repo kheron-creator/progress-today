@@ -80,6 +80,9 @@ The main path: `Page Viewed` (Home) → `Track Started` → `Track Progress` (25
 | `Beat Removed` | "No beat" is chosen | none |
 | `Track Order Changed` | Affirmations are dragged into a new order in the list, or reset | `change`: Moved, Reset |
 | `Beat Order Changed` | Beats are dragged into a new order, or reset | `genre`, `change`: Moved, Reset |
+| `Beat Loved` / `Beat Unloved` | The ♡ on a beat in Mix is tapped | `beat`, `genre` |
+| `Beat Playlist Created` | "＋ New playlist" is tapped in Mix | none |
+| `Beat Playlist Edited` | A beat playlist gets a beat added or taken out, is renamed or deleted | `change`, `beat_count` |
 | `Beat Ending Changed` | "When a beat ends" is changed | `then`: Repeat beat, Play on, Shuffle |
 | `Deck Switched` | A record is tapped in or out | `deck`: Voice, Beat; `on` |
 | `Deck Muted` | A volume knob is tapped | `deck`, `muted` |
