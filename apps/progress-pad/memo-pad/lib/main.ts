@@ -492,7 +492,7 @@ const openEdit = initEditMemo({
   },
 });
 const editOk = t => !!t && isOwn(t) && !(user && user.guest) && !hostedUrl(t) && flag('edit_memo') !== 'off';
-$('editMemoBtn').onclick = () => { if (editOk(cur)) openEdit(cur); else if (cur && hostedUrl(cur)) toast('The launch tracks can\u2019t be edited here.', true); };
+$('editMemoBtn').onclick = () => { $('beatDlg').classList.remove('open'); if (editOk(cur)) openEdit(cur); else if (cur && hostedUrl(cur)) toast('The launch tracks can\u2019t be edited here.', true); };
 $('editMenu').onclick = () => { $('pop').classList.remove('open'); if (editOk(cur)) openEdit(cur); else if (cur && hostedUrl(cur)) toast('The launch tracks can\u2019t be edited here.', true); };
 
 function computePeaks(ab) {
@@ -754,6 +754,7 @@ async function select(t) {
   const own = isOwn(t);
   try { if (voiceFx.isOpen()) voiceFx.close(); } catch {}
   document.body.classList.toggle('readonly', !own);
+  $('editMemoBtn').hidden = !editOk(t);
   $('ttl').contentEditable = own ? 'true' : 'false';
   $('emptycard').style.display = 'none'; $('ttl').textContent = t.title; $('nowT').textContent = t.title; $('nowSub').textContent = launchSub(t.id);
   // the screen updates must never stop the audio from loading

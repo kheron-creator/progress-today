@@ -3127,3 +3127,12 @@ html.ffno-beat_mute .ordg .blove{right:38px}
 .edmvmode button{height:28px;padding:0 10px;border-radius:14px;border:1px solid #3a3a42;background:#1d1d22;color:var(--mute);font:inherit;font-size:12px;cursor:pointer}
 .edmvmode button.on{background:#fff;color:#111;border-color:#fff}
 .edwrap[data-tool=move] canvas{cursor:ew-resize}
+/* Edit this memo strip in Mix (own memos only) */
+.mixedit{display:flex;align-items:center;gap:12px;width:100%;margin:14px 0 4px;padding:12px 14px;border-radius:16px;border:1px solid #2f5f3d;background:linear-gradient(180deg,#18261d,#131a16);color:#fff;font:inherit;text-align:left;cursor:pointer}
+.mixedit[hidden]{display:none}
+.mixedit:hover{border-color:#25DD5F}
+.mixedit .mxi{flex:0 0 36px;height:36px;border-radius:50%;display:grid;place-items:center;background:#25DD5F;color:#111;font-size:17px;font-weight:700}
+.mixedit .mxt{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.mixedit .mxt b{font-family:var(--head);font-size:15px}
+.mixedit .mxt small{color:var(--mute);font-size:12px}
+.mixedit .mxa{font-size:24px;color:#25DD5F}

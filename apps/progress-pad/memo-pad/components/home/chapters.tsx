@@ -15,7 +15,6 @@ export function Chapters() {
         <div className="overview" id="ovWrap"><canvas id="ov" /></div>
         <div className="clist" id="clist" />
         <button className="addch" id="addch" data-ff="create">＋ Add chapter here (C)</button>
-        <button className="addch editch own" id="editMemoBtn" type="button" data-ff="edit_memo">✂ Edit memo: cut, silence, chapters, record more</button>
       </div>
       <div className="sidenotes" id="sideNotes" data-ff="side_notes" hidden>
         <div className="pntop">
