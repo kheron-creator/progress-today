@@ -163,18 +163,19 @@ function rrect(x, px, py, w, h, r) { x.beginPath(); if (x.roundRect) x.roundRect
 const LOFI = Object.keys(LOFI_NAMES).filter(k => LOFI_DRAW[k]);
 const VIEWS = ['captions', 'wave', 'bars', 'circle', 'lofi'];
 const store = (k, v?) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch {} };
-// the person who shared can pick the look the link opens with (?v=wave, ?v=lofi-neon); the listener can still switch
+// every public link opens in the look the sharer picked (?v=wave, ?v=lofi-neon); a link with no v (all older links,
+// and links shared in Captions) opens in Captions. The listener can still switch, but that doesn't change how the next link opens.
 const linkV = (q.get('v') || '').toLowerCase(), [lv, ls] = linkV.split('-');
-let view = VIEWS.includes(lv) ? lv : VIEWS.includes(store('mpl.view')) ? store('mpl.view') : 'captions',
+let view = VIEWS.includes(lv) ? lv : 'captions',
   lofiScene = lv === 'lofi' && LOFI.includes(ls) ? ls : LOFI.includes(store('mpl.lofi')) ? store('mpl.lofi') : 'glass', vizEnv = 0;
 const cv = $('lViz'), cx2 = cv.getContext('2d');
 function scnUi() {
   const r = $('lScn'); r.hidden = view !== 'lofi'; if (r.hidden) return;
-  if (!r.childElementCount) { r.innerHTML = LOFI.map(k => `<button type="button" data-k="${k}">${LOFI_NAMES[k]}</button>`).join(''); r.querySelectorAll('button').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); poke(); lofiScene = (b as El).dataset.k; store('mpl.lofi', lofiScene); setView('lofi', true); })); }
+  if (!r.childElementCount) { r.innerHTML = LOFI.map(k => `<button type="button" data-k="${k}">${LOFI_NAMES[k]}</button>`).join(''); r.querySelectorAll('button').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); poke(); lofiScene = (b as El).dataset.k; store('mpl.lofi', lofiScene); setView('lofi'); })); }
   r.querySelectorAll('button').forEach(b => b.classList.toggle('on', (b as El).dataset.k === lofiScene));
 }
-function setView(v, mine = false) {
-  view = v; if (mine) store('mpl.view', v); yt.classList.toggle('cap', v === 'captions');
+function setView(v) {
+  view = v; yt.classList.toggle('cap', v === 'captions');
   LOFI.forEach(k => yt.classList.toggle('lofi-' + k, v === 'lofi' && lofiScene === k));
   $('lSw').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   scnUi(); try { cstUi(); } catch {} // the caption code further down isn't ready on the very first call; it runs cstUi itself
@@ -183,7 +184,7 @@ function setView(v, mine = false) {
 $('lSw').querySelectorAll('button').forEach(b => b.addEventListener('click', e => {
   e.stopPropagation(); poke();
   if (b.dataset.v === 'lofi' && view === 'lofi') { lofiScene = LOFI[(LOFI.indexOf(lofiScene) + 1) % LOFI.length]; store('mpl.lofi', lofiScene); }
-  setView(b.dataset.v, true);
+  setView(b.dataset.v);
 }));
 // live sound: a silent twin of the player feeds an analyser, so the audio you hear never goes through Web Audio
 let an = null;
