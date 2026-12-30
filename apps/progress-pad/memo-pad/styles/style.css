@@ -2912,3 +2912,8 @@ html.ffno-beat_mute .ordg .blove{right:38px}
 .bbin{font-size:13px;line-height:1.5}
 .plnow .bmlove{color:#8d8d94;font-size:18px}
 .plnow .bmlove.on{color:#E10195}
+
+/* Kheron 30 Dec: voice, beat, speed and pauses sit at the top of Mix, then When a beat ends, then the beats */
+#beatDlg .dsetm{border-top:0;margin-top:2px;padding-top:4px}
+#beatDlg #beatModes:not(:empty){border-bottom:1px solid #2a2a30;margin-bottom:10px;padding-bottom:6px}
+#beatDlg #beatModes h6{margin-top:4px}
