@@ -921,6 +921,7 @@ async function shareLink(url, title) {
 async function sendShare(send: boolean) {
   const sv = cur.is_public ? ($('shViz') as any)?.value || '' : '';
   const set = ($('shSetTog') as any)?.checked ? shSettings().out : {};
+  if (cur.is_public && (!sv || sv === 'captions') && capSt !== 'drift' && ['card', 'glow'].includes(capSt)) (set as any).cs = capSt; // the caption look you use goes with it
   const f = shFrom[+($('shDlg').querySelector('[name=shAt]:checked') as El).value], url = linkFor(cur, f.sec, sv === 'captions' ? '' : sv, set);
   track('Memo Pad: Shared Memo', { memo_id: cur.id, public: !!cur.is_public, at: f.at, ...(sv ? { opens_with: sv } : {}), with_settings: Object.keys(set).join(',') });
   if (send) { try { await navigator.share({ title: f.title, text: `${f.title} on MemoPad`, url }); $('shDlg').classList.remove('open'); return; } catch (e) { if (e.name === 'AbortError') return; } }

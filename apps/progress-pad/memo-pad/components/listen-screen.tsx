@@ -14,7 +14,22 @@ export function ListenScreen() {
             <button type="button" data-v="lofi">Lofi</button>
           </div>
           <div className="lsw lscn" id="lScn" role="group" aria-label="Lofi scene" hidden />
+          <div className="lsw lscn lcst" id="lCst" role="group" aria-label="Caption style" hidden />
           <div className="ych" id="lCh" />
+          <div className="lcap cs-drift cc-green" id="lCap">
+            <div className="lclt" id="lListen" title="Time spent listening to this link on this device">
+              <i aria-hidden="true" />
+              <span id="lListenT">0 min</span>
+              <small>listened</small>
+            </div>
+            <div className="lcring" aria-hidden="true" />
+            <div className="lcpv" id="lCapPv" />
+            <div className="lccard" id="lCapCard">
+              <div className="lccnt" id="lCapCnt" />
+              <div className="lcline" id="lCapLine" />
+            </div>
+            <div className="lcnx" id="lCapNx" />
+          </div>
           <div className="lsent" id="lSent" />
           <div className="ytap" id="ytap">
             <span className="yl" id="yl">-15</span>

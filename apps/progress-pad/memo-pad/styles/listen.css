@@ -136,3 +136,61 @@ body.light .ybig{background:rgba(0,0,0,.35)}
 .blackout[hidden]{display:none}
 .bhint{position:absolute;left:0;right:0;bottom:calc(40px + env(safe-area-inset-bottom));text-align:center;color:#555;font-size:15px;font-weight:600;opacity:0;transition:opacity .4s}
 .bhint.show{opacity:1}
+
+/* Captions: the same view as the main MemoPad (Lyric drift, Card, Glow) in colourful variations, with this link's listening time */
+.lcap{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:84px 7% 70px;z-index:1;--cc:#25DD5F;--cc2:#E10195}
+.yt.cap .lcap{display:flex}
+.yt.cap .lsent{display:none}
+.yt.cap:has(.lcst:not([hidden])) .ych{top:86px}
+.yt.cap:has(.lcst:not([hidden])) .lcap{padding-top:108px}
+.lcap.cc-green{--cc:#25DD5F;--cc2:#5AA9FF}
+.lcap.cc-pink{--cc:#ff4fb8;--cc2:#E10195}
+.lcap.cc-orange{--cc:#ff8a1f;--cc2:#FFB000}
+.lcap.cc-gold{--cc:#FFB000;--cc2:#EB7100}
+.lcap.cc-blue{--cc:#5AA9FF;--cc2:#7c4dff}
+.lcap.cc-rainbow{--cc:#25DD5F;--cc2:#E10195}
+.lcap{background:radial-gradient(ellipse at 50% 110%,color-mix(in srgb,var(--cc) 22%,transparent),transparent 62%)}
+.lclt{display:inline-flex;align-items:center;gap:7px;margin-bottom:14px;padding:5px 12px 5px 8px;border-radius:16px;background:#ffffff0d;border:1px solid color-mix(in srgb,var(--cc) 45%,transparent);box-shadow:0 0 18px color-mix(in srgb,var(--cc) 25%,transparent);font-family:var(--head);font-size:12px;font-weight:700;flex:none}
+.lclt i{width:9px;height:9px;border-radius:50%;background:var(--cc);box-shadow:0 0 10px var(--cc)}
+.yt.playing .lclt i{animation:lcbeat 1.6s ease-in-out infinite}
+.lclt small{color:#9a9aa0;font-weight:600;font-size:11px}
+@keyframes lcbeat{50%{transform:scale(.6);opacity:.6}}
+.lcline{font-size:clamp(20px,4.6vw,40px);line-height:1.25;font-weight:700;color:#fff}
+.lcline span{opacity:.5;transition:opacity .2s,color .2s,text-shadow .2s}
+.lcline span.sd{opacity:1}
+.lcline span.on{opacity:1;color:var(--cc);text-shadow:0 0 16px color-mix(in srgb,var(--cc) 55%,transparent)}
+.lcap.cc-rainbow .lcline span.on{background:linear-gradient(90deg,#25DD5F,#FFB000,#EB7100,#E10195);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none}
+.lcline.in{animation:capdrift .55s ease}
+@keyframes capdrift{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+.lcpv,.lcnx{font-size:clamp(12px,2.8vw,17px);font-weight:600;color:#fff;opacity:.4;filter:blur(1.2px);max-width:90%}
+.lcpv{margin-bottom:10px}.lcnx{margin-top:10px}
+.lcpv:empty,.lcnx:empty{display:none}
+.lccnt{display:none}
+.lcring{display:none}
+.lccard{display:contents}
+/* Card */
+.lcap.cs-card .lccard{display:block;width:min(560px,100%);background:#17171bcc;border:1px solid color-mix(in srgb,var(--cc) 35%,#ffffff1a);border-radius:20px;padding:14px 16px 16px;box-shadow:0 10px 40px #0007,0 0 30px color-mix(in srgb,var(--cc2) 25%,transparent)}
+.lcap.cs-card .lccard.in{animation:capdrift .45s ease}
+.lcap.cs-card .lcline.in{animation:none}
+.lcap.cs-card .lccnt{display:block;font-size:11.5px;font-weight:700;letter-spacing:.3px;color:var(--cc);margin-bottom:8px}
+.lcap.cs-card .lccnt:empty{display:none}
+.lcap.cs-card .lcpv{display:none}
+.lcap.cs-card .lcnx{filter:none;opacity:.55}
+/* Glow */
+.lcap.cs-glow .lcring{display:block;flex:none;width:clamp(28px,7vw,56px);aspect-ratio:1;border-radius:50%;border:2px solid var(--cc);margin-bottom:12px;box-shadow:0 0 26px color-mix(in srgb,var(--cc2) 50%,transparent);animation:lcglow 1.6s ease-in-out infinite;animation-play-state:paused}
+.yt.playing .lcap.cs-glow .lcring{animation-play-state:running}
+.lcap.cs-glow .lcline span{opacity:.18}
+.lcap.cs-glow .lcline span.sd,.lcap.cs-glow .lcline span.on{opacity:1}
+.lcap.cs-glow .lcpv{display:none}
+@keyframes lcglow{50%{box-shadow:0 0 0 10px transparent,0 0 42px var(--cc2)}}
+/* the caption style row: three looks, then the colours */
+.lcst button.dot{width:22px;height:22px;padding:0;margin:0 2px;border-radius:50%;border:2px solid transparent;align-self:center;flex:none}
+.lcst button.dot.on{border-color:#fff;background-clip:padding-box}
+.lcst .sep{width:1px;background:#2c2c31;margin:3px 4px;flex:none}
+body.full .lcline{font-size:clamp(28px,5vw,64px)}
+body.full .lcap{padding-bottom:calc(110px + env(safe-area-inset-bottom))}
+body.light .lcap .lcpv,body.light .lcap .lcnx{color:#111}
+body.light .lcline{color:#111}
+@media (prefers-reduced-motion:reduce){.lcap *{animation:none!important}}
+/* phones: the captions view gets a taller player, so the style row, the listening time and the line all fit */
+@media (max-width:620px){.yt.cap{aspect-ratio:4/5;max-height:72vh}.lcap{padding:96px 6% 84px}.yt.cap:has(.lcst:not([hidden])) .lcap{padding-top:112px}}

@@ -71,7 +71,7 @@ function loop() {
       $('lSent').querySelectorAll('.rw').forEach(s => { const i = +(s as El).dataset.i; s.classList.toggle('past', i < a); s.classList.toggle('now', i === a); });
     }
   }
-  drawViz();
+  drawViz(); drawCap(t); listenTick(playing);
   requestAnimationFrame(loop);
 }
 function prevCh() { const t = audio.currentTime, k = chapterAt(t); if (k < 0) return; audio.currentTime = (t - chapters[k].t > 3 || k === 0) ? chapters[k].t : chapters[k - 1].t; }
@@ -177,7 +177,7 @@ function setView(v, mine = false) {
   view = v; if (mine) store('mpl.view', v); yt.classList.toggle('cap', v === 'captions');
   LOFI.forEach(k => yt.classList.toggle('lofi-' + k, v === 'lofi' && lofiScene === k));
   $('lSw').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
-  scnUi();
+  scnUi(); try { cstUi(); } catch {} // the caption code further down isn't ready on the very first call; it runs cstUi itself
   if (v !== 'captions') anSync(true);
 }
 $('lSw').querySelectorAll('button').forEach(b => b.addEventListener('click', e => {
@@ -288,3 +288,62 @@ async function shared(data, hosted) {
 $('lBeatTog').addEventListener('click', () => { bOn = !bOn; $('lBeatTog').setAttribute('aria-pressed', String(bOn)); if (bOn && !audio.paused) bPlay(); else bEl.pause(); });
 $('lGapTog').addEventListener('click', () => { const on = $('lGapTog').getAttribute('aria-pressed') !== 'true'; $('lGapTog').setAttribute('aria-pressed', String(on)); each.gap(on ? gapWant : 0); });
 $('lRateTog').addEventListener('click', () => { const on = $('lRateTog').getAttribute('aria-pressed') !== 'true'; $('lRateTog').setAttribute('aria-pressed', String(on)); audio.defaultPlaybackRate = audio.playbackRate = on ? rateWant : 1; });
+
+// ---------- Captions view, the same as the main MemoPad (Kheron 30 Dec): Lyric drift, Card and Glow, in colourful variations ----------
+const CSTYLES = { drift: 'Lyric drift', card: 'Card', glow: 'Glow' };
+const CCOLS = { green: '#25DD5F', pink: '#ff4fb8', orange: '#ff8a1f', gold: '#FFB000', blue: '#5AA9FF', rainbow: 'linear-gradient(135deg,#25DD5F,#FFB000,#E10195)' };
+let cst = CSTYLES[q.get('cs')] ? q.get('cs') : CSTYLES[store('mpl.cst')] ? store('mpl.cst') : 'drift', ccol = CCOLS[store('mpl.ccol')] ? store('mpl.ccol') : 'green', capKey = '', capA = -1;
+function cstUi() {
+  const r = $('lCst'); r.hidden = view !== 'captions';
+  const C = $('lCap'); Object.keys(CSTYLES).forEach(k => C.classList.toggle('cs-' + k, k === cst)); Object.keys(CCOLS).forEach(k => C.classList.toggle('cc-' + k, k === ccol)); capKey = '';
+  if (r.hidden) return;
+  if (!r.childElementCount) {
+    r.innerHTML = Object.entries(CSTYLES).map(([k, n]) => `<button type="button" data-cs="${k}">${n}</button>`).join('') + '<span class="sep"></span>' +
+      Object.entries(CCOLS).map(([k, c]) => `<button type="button" class="dot" data-cc="${k}" style="background:${c}" aria-label="${k} captions" title="${k[0].toUpperCase() + k.slice(1)}"></button>`).join('');
+    r.querySelectorAll('button').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); poke(); const x = b as El; if (x.dataset.cs) { cst = x.dataset.cs; store('mpl.cst', cst); } else { ccol = x.dataset.cc; store('mpl.ccol', ccol); } track('Memo Pad: Changed Caption Look', { look: cst + '-' + ccol }); cstUi(); }));
+    ['pointerdown', 'pointerup', 'dblclick'].forEach(t => r.addEventListener(t, e => e.stopPropagation()));
+  }
+  r.querySelectorAll('button').forEach(b => b.classList.toggle('on', (b as El).dataset.cs === cst || (b as El).dataset.cc === ccol));
+}
+const lineText = (j, e) => words.slice(j, e + 1).map(w => w.text).join(' ');
+function capCount(j) { // "Affirmation 5 of 50" in this chapter (Card)
+  const t = st[j] ?? words[j].start, k = chapterAt(t), t0 = k >= 0 ? chapters[k].t : 0, t1 = chapters[k + 1] ? chapters[k + 1].t : Infinity;
+  let i = 0, n = 0, tot = 0; while (i < words.length && (st[i] ?? words[i].start) < t0 - 0.05) i++;
+  while (i < words.length && (st[i] ?? words[i].start) < t1 - 0.05) { const [, e] = sentenceAt(i); tot++; if (i <= j) n = tot; i = e + 1; }
+  return tot > 1 ? `Affirmation ${Math.max(1, n)} of ${tot}` : '';
+}
+function capFit() { // long lines shrink to fit, so they never run under the buttons
+  const C = $('lCap'), L = $('lCapLine'), P = $('lCapPv'), N = $('lCapNx'); L.style.fontSize = ''; P.style.display = ''; N.style.display = '';
+  const over = () => C.scrollHeight > C.clientHeight + 1;
+  if (over()) P.style.display = 'none'; if (over()) N.style.display = 'none';
+  let fs = parseFloat(getComputedStyle(L).fontSize), n = 0; while (over() && fs > 14 && n++ < 24) { fs -= 1.5; L.style.fontSize = fs + 'px'; }
+}
+addEventListener('resize', () => { capKey = ''; });
+function drawCap(t) {
+  if (view !== 'captions' || !memo) return;
+  const L = $('lCapLine');
+  if (!words.length) { if (capKey !== 'none') { capKey = 'none'; L.textContent = memo.title; $('lCapPv').textContent = ''; $('lCapNx').textContent = 'Press play to listen.'; $('lCapCnt').textContent = ''; } return; }
+  const a = Math.max(0, activeWord(t)), [j, e] = sentenceAt(a), key = cst + ':' + j;
+  if (capKey !== key) {
+    capKey = key; capA = -1;
+    L.innerHTML = ''; for (let i = j; i <= e; i++) { const s = document.createElement('span'); s.dataset.i = String(i); s.textContent = words[i].text; L.append(s, ' '); }
+    const A = cst === 'card' ? $('lCapCard') : L; L.classList.remove('in'); $('lCapCard').classList.remove('in'); void A.offsetWidth; A.classList.add('in');
+    const [nj, ne] = e + 1 < words.length ? sentenceAt(e + 1) : [0, -1], [pj, pe] = j > 0 ? sentenceAt(j - 1) : [0, -1];
+    $('lCapNx').textContent = ne >= nj ? lineText(nj, ne) : ''; $('lCapPv').textContent = pe >= pj ? lineText(pj, pe) : '';
+    $('lCapCnt').textContent = cst === 'card' ? capCount(j) : '';
+    capFit();
+  }
+  if (a !== capA) { capA = a; L.querySelectorAll('span[data-i]').forEach(s => { const i = +(s as El).dataset.i; s.className = i < a ? 'sd' : i === a ? 'on' : ''; }); }
+}
+// this link's listening time, counted on this device while the memo plays (pauses between lines count too)
+const LT_KEY = () => 'mpl.lt.' + (q.get('id') || ''), today = () => new Date().toDateString();
+let ltAt = 0, ltSaved = 0, ltShown = '', lt = (() => { try { return JSON.parse(store(LT_KEY()) || 'null') || { all: 0, day: 0, d: today() }; } catch { return { all: 0, day: 0, d: today() }; } })();
+const ltFmt = s => s < 60 ? `${Math.floor(s)} s` : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.floor(s / 60) % 60} min`;
+function listenTick(playing) {
+  const now = performance.now();
+  if (playing && ltAt) { const dt = Math.min(1, (now - ltAt) / 1000); if (lt.d !== today()) { lt.d = today(); lt.day = 0; } lt.all += dt; lt.day += dt; if (now - ltSaved > 5000) { ltSaved = now; store(LT_KEY(), JSON.stringify(lt)); } }
+  ltAt = playing ? now : 0;
+  const txt = ltFmt(lt.all); if (txt !== ltShown) { ltShown = txt; $('lListenT').textContent = txt; $('lListen').title = `Listened to this link on this device: ${txt} in all, ${ltFmt(lt.day)} today`; }
+}
+addEventListener('pagehide', () => store(LT_KEY(), JSON.stringify(lt)));
+cstUi();
