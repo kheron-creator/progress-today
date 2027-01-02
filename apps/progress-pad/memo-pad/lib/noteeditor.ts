@@ -300,11 +300,12 @@ async function teleprompt(c, text?: string, title?: string) {
 }
 async function makeContent(c) {
   const text = htmlToPlain(c.ed.getHTML()).replace(/^\[photo\]$/gm, '').trim();
-  if (text.length < 8) return c.ctx.toast('Write a little more in the note first.', true);
+  const short = text.length < 8; // a nearly empty note: start from an idea or the journal instead
   try {
     const M = await import('./notecontent');
     c.ed.commands.blur(); (document.activeElement as El)?.blur?.();
-    M.openContent({ title: noteTitleNow(c), text }, {
+    M.openContent({ note: short ? null : { title: noteTitleNow(c), text }, source: short ? 'idea' : 'note' }, {
+      entries: c.ctx.entries,
       toast: c.ctx.toast,
       token: async () => { const { data } = await c.ctx.supabase.auth.getSession(); return data?.session?.access_token || ''; },
       prompter: (t, title) => teleprompt(c, t, title),

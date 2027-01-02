@@ -175,7 +175,7 @@ export type EventCatalog = {
   "Memo Pad: Created Note": { via: PadVia };
   /** Once per opening of a note: notes autosave while you type. */
   "Memo Pad: Edited Note": None;
-  "Memo Pad: Made Content": { kind: string };
+  "Memo Pad: Made Content": { kind: string; source: string };
   "Memo Pad: Started Teleprompter": { mode: string };
   "Memo Pad: Deleted Note": None;
   "Memo Pad: Added Memory Box Note": None;

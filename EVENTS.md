@@ -179,7 +179,7 @@ The full list is in [`apps/progress-pad/memo-pad/lib/analytics.ts`](apps/progres
 | `Added Journal Practice` | Your own practice added to Journal | `every_day` |
 | `Got Month Insights From PT` | PT reads your month in the calendar | — |
 | `Created Note` / `Edited Note` / `Deleted Note` | Notes. Edited counts once each time a note is opened, because notes autosave while you type | `via` (created only; `content` = saved from Make content) |
-| `Made Content` | ✦ Make content turned a note into a script, reel, caption or LinkedIn post | `kind` |
+| `Made Content` | ✦ Content turned an idea, Pad entries or a note into a script, reel, caption or LinkedIn post | `kind`, `source` (`idea` / `journal` / `note`) |
 | `Started Teleprompter` | ▶ pressed in the Teleprompter | `mode` (`voice` / `auto`) |
 | `Added Memory Box Note` / `Deleted Memory Box Note` | You add or remove something PT remembers | — |
 | `Got Sprint Ideas From PT` / `Deleted Sprint Idea` | PT turns the Mind Sweep into sprint ideas; you remove one | `count` (ideas only) |

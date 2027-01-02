@@ -32,10 +32,12 @@ export function openPrompter(text: string, opts: Opts = {}) {
   const savePrefs = () => { try { localStorage.setItem(PREF_KEY, JSON.stringify(P)); } catch {} };
 
   // words: every shown word gets a span; the ones with letters or digits are the ones the voice follows
-  let html = '', n = 0; const keyOf: string[] = [], spanOfKey: number[] = [];
-  String(text || '').trim().split(/\n{2,}/).forEach(par => {
-    html += '<p>' + par.split('\n').map(line => line.split(/\s+/).filter(Boolean).map(w => {
+  let html = '', n = 0; const keyOf: string[] = [], spanOfKey: number[] = [], parOfSpan: number[] = [], parKey: number[] = [], outline: string[] = [];
+  String(text || '').trim().split(/\n{2,}/).forEach((par, pi) => {
+    parKey.push(keyOf.length); outline.push(par.replace(/\s+/g, ' ').trim().split(' ').slice(0, 7).join(' '));
+    html += `<p data-p="${pi}">` + par.split('\n').map(line => line.split(/\s+/).filter(Boolean).map(w => {
       const k = norm(w); if (k) { keyOf.push(k); spanOfKey.push(n); }
+      parOfSpan.push(pi);
       return `<span class="w" data-i="${n++}">${escH(w)}</span>`;
     }).join(' ')).join('<br>') + '</p>';
   });
@@ -45,14 +47,16 @@ export function openPrompter(text: string, opts: Opts = {}) {
   el.className = 'tp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Teleprompter');
   el.innerHTML = `<div class="tpview" tabindex="-1"><div class="tptext">${html || '<p class="tpempty">Nothing to read yet.</p>'}</div></div>
     <div class="tpline" aria-hidden="true"><i></i></div>
+    <div class="tpcam" aria-hidden="true"><span>camera</span></div>
     <div class="tpcount" hidden></div>
     <header class="tptop"><button type="button" class="tpx" data-a="close" aria-label="Close teleprompter">✕</button><span class="tptitle">${escH(opts.title || 'Teleprompter')}</span><span class="tptime" aria-live="off">~${mmss(est)}</span></header>
     <div class="tpnote" role="status"></div>
     <div class="tpbar">
-      <div class="tpseg" role="group" aria-label="Scrolling"><button type="button" data-a="voice" aria-label="Voice scrolling">🎤 Voice</button><button type="button" data-a="auto" aria-label="Steady scrolling">Auto</button></div>
+      <div class="tpseg" role="group" aria-label="Scrolling"><button type="button" data-a="voice" aria-label="Voice scrolling">🎙 Voice</button><button type="button" data-a="auto" aria-label="Steady scrolling">⏵ Steady</button></div>
       <label class="tpspd"><span>Speed</span><input type="range" min="10" max="160" step="1" aria-label="Scroll speed"></label>
       <button type="button" class="tpplay" data-a="play" aria-label="Play">▶</button>
       <div class="tpsm"><button type="button" data-a="smaller" aria-label="Smaller text">A−</button><button type="button" data-a="bigger" aria-label="Bigger text">A+</button><button type="button" data-a="mirror" aria-label="Mirror text">⇋</button><button type="button" data-a="restart" aria-label="Back to the start">⟲</button></div>
+      <nav class="tpout" aria-label="Script outline"><div class="tpouth">Outline</div>${outline.map((t, i) => `<button type="button" data-p="${i}">${escH(t)}${t.split(' ').length >= 7 ? '…' : ''}</button>`).join('')}</nav>
     </div>`;
   document.body.appendChild(el);
   document.documentElement.classList.add('tpon');
@@ -61,12 +65,12 @@ export function openPrompter(text: string, opts: Opts = {}) {
   const spd = el.querySelector('.tpspd input') as HTMLInputElement;
 
   let playing = false, startAt = 0, spent = 0, timer = 0, raf = 0, last = 0, cur = 0, shownCur = -1, target = -1, closed = false;
-  let lastMove = 0, hinted = false;
-  let rec: any = null, recOn = false, restarts: number[] = [], wake: any = null, countT = 0;
+  let lastMove = 0, hinted = false, shownPar = -1, fails = 0, gotAny = false, sessAt = 0;
+  let rec: any = null, recOn = false, wake: any = null, countT = 0;
   const fol = makeFollower(keyOf);
 
   const note = (t: string, ms = 6000) => { const N = $('.tpnote'); N.textContent = t; N.classList.toggle('on', !!t); clearTimeout((N as any)._t); if (t && ms) (N as any)._t = setTimeout(() => N.classList.remove('on'), ms); };
-  const lineY = () => view.clientHeight * 0.33;
+  const lineY = () => view.clientHeight * (innerWidth >= 900 ? 0.24 : 0.33); // desk: a little higher, nearer the camera
   // word positions, measured once per layout (text size, mirror, window size)
   let tops: number[] = [];
   const measure = () => { tops = spans.map(s => s.offsetTop); };
@@ -79,6 +83,8 @@ export function openPrompter(text: string, opts: Opts = {}) {
     const lo = Math.max(0, Math.min(si, shownCur < 0 ? 0 : shownCur) - 6), hi = Math.min(spans.length, Math.max(si, shownCur < 0 ? spans.length : shownCur) + 8);
     for (let i = lo; i < hi; i++) { const s = spans[i]; s.classList.toggle('p', i < si); s.classList.toggle('n', i >= si && i < si + 5); }
     shownCur = si;
+    const pi = parOfSpan[Math.min(si, spans.length - 1)] ?? 0;
+    if (pi !== shownPar) { shownPar = pi; el.querySelectorAll('.tpout [data-p]').forEach(b => b.classList.toggle('on', +(b as HTMLElement).dataset.p === pi)); el.querySelector('.tpout .on')?.scrollIntoView?.({ block: 'nearest' }); }
   };
   const setCur = (k: number) => { cur = Math.max(0, Math.min(keyOf.length, k)); paint(cur); };
 
@@ -101,34 +107,40 @@ export function openPrompter(text: string, opts: Opts = {}) {
   };
 
   // ---------- listening ----------
+  // iPhone (Safari and the home-screen app) has webkitSpeechRecognition but long sessions are unreliable there,
+  // so it listens in short sessions (one phrase each) and starts again straight away, keeping your place.
+  // Everywhere, a session that ends is simply restarted; only repeated failures (errors, or sessions that end at
+  // once without hearing anything) switch to steady scrolling.
+  const live = () => (playing || !!countT) && P.mode === 'voice' && !closed;
   const startRec = () => {
     if (!SR || recOn) return;
     try {
-      rec = new SR(); rec.lang = 'en-GB'; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1;
-      fol.reset();
+      rec = new SR(); rec.lang = 'en-GB'; rec.continuous = !IOS; rec.interimResults = true; rec.maxAlternatives = 1;
+      fol.reset(); gotAny = false; sessAt = Date.now();
       rec.onresult = (e: any) => {
+        gotAny = true; fails = 0;
+        if (!playing) return; // heard during the 3-2-1: the mic is warming up, the script waits
         for (let i = e.resultIndex; i < e.results.length; i++) fol.hear(i, e.results[i][0].transcript);
         if (fol.pos !== cur) { setCur(fol.pos); target = scrollForKey(cur); lastMove = Date.now(); hinted = false; }
         if (cur >= keyOf.length) { pause(); note('That’s the end ✓', 3000); }
       };
       rec.onerror = (e: any) => {
         if (e.error === 'no-speech' || e.error === 'aborted') return;
-        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') fallback(IOS ? 'Voice scrolling needs the microphone and speech recognition allowed for this site (Settings › Safari). For now it’ll scroll steadily.' : 'The microphone isn’t allowed here, so it’ll scroll steadily instead. Allow the mic in your browser and tap 🎤 Voice to try again.');
-        else if (e.error === 'network') fallback('Voice scrolling needs an internet connection. Switched to steady scrolling for now.');
-        else if (e.error === 'audio-capture') fallback('No microphone found, so it’ll scroll steadily instead.');
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') return fallback(IOS ? 'Voice needs the microphone and Speech Recognition allowed for this site (Settings › Apps › Safari, or tap aA › Website Settings). For now it scrolls steadily.' : 'The microphone isn’t allowed here, so it scrolls steadily instead. Allow the mic in your browser and tap 🎙 Voice to try again.');
+        if (e.error === 'audio-capture') return fallback('No microphone found, so it scrolls steadily instead.');
+        fails++; // network and other hiccups: try again, a few times
       };
       rec.onend = () => {
-        recOn = false;
-        if (!playing || P.mode !== 'voice' || closed) return;
-        // browsers stop listening every so often; pick up again, unless it keeps failing
-        const now = Date.now(); restarts = restarts.filter(x => now - x < 10000); restarts.push(now);
-        if (restarts.length > 6) return fallback('Listening kept stopping on this device, so it’ll scroll steadily instead. You can tap 🎤 Voice to try again.');
-        setTimeout(() => { if (playing && P.mode === 'voice' && !closed) startRec(); }, 200);
+        recOn = false; rec = null;
+        if (!live()) return;
+        if (!gotAny && Date.now() - sessAt < 700) fails++; // ended at once without hearing anything
+        if (fails >= 5) return fallback('Voice listening kept stopping on this device, so it scrolls steadily now. Tap 🎙 Voice to try again any time.');
+        setTimeout(() => { if (live()) startRec(); }, IOS ? 60 : 150);
       };
       rec.start(); recOn = true;
-    } catch { fallback('Voice scrolling couldn’t start here, so it’ll scroll steadily instead.'); }
+    } catch { fails++; if (fails >= 5) fallback('Voice scrolling couldn’t start here, so it scrolls steadily instead.'); else setTimeout(() => { if (live()) startRec(); }, 400); }
   };
-  const stopRec = () => { if (rec) { rec.onend = null; try { rec.abort(); } catch {} } rec = null; recOn = false; };
+  const stopRec = () => { if (rec) { rec.onend = null; rec.onresult = null; rec.onerror = null; try { rec.abort(); } catch {} } rec = null; recOn = false; };
   function fallback(why: string) {
     stopRec(); P.mode = 'auto'; ui(); note(why, 9000);
     if (playing) { last = 0; }
@@ -140,6 +152,8 @@ export function openPrompter(text: string, opts: Opts = {}) {
   function play() {
     if (playing || countT) return;
     if (cur >= keyOf.length) { setCur(0); fol.pos = 0; view.scrollTop = 0; }
+    // start listening now, while the tap still counts as a tap (iPhone only lets the mic start from one)
+    if (P.mode === 'voice' && SR) { fails = 0; fol.pos = cur; startRec(); }
     const C = $('.tpcount'); let k = 3; C.hidden = false; C.textContent = '3'; el.classList.add('counting');
     const step = () => { k--; if (k > 0) { C.textContent = String(k); C.classList.remove('pop'); void C.offsetWidth; C.classList.add('pop'); countT = window.setTimeout(step, 800); return; }
       C.hidden = true; el.classList.remove('counting'); countT = 0; go(); };
@@ -153,12 +167,12 @@ export function openPrompter(text: string, opts: Opts = {}) {
       // voice: no progress for a while, so offer a way back in
       if (P.mode === 'voice' && !hinted && Date.now() - lastMove > 8000 && cur < keyOf.length) { hinted = true; note('Lost your place? Tap a line to carry on from there.', 6000); }
     }, 250);
-    if (P.mode === 'voice') { fol.pos = cur; startRec(); note(IOS ? 'Listening… On iPhone voice scrolling can pause now and then. If it stalls, tap Auto.' : 'Listening… start reading whenever you’re ready.', 4000); }
+    if (P.mode === 'voice') { fol.pos = cur; if (!recOn) startRec(); note(IOS ? 'Listening… read at your own pace. If it ever stalls, tap a line or switch to ⏵ Steady.' : 'Listening… start reading whenever you’re ready.', 4000); }
     track('Memo Pad: Started Teleprompter', { mode: P.mode });
   }
   function pause() {
     if (countT) { clearTimeout(countT); countT = 0; $('.tpcount').hidden = true; el.classList.remove('counting'); }
-    if (!playing) return;
+    if (!playing) { stopRec(); return; }
     playing = false; spent += (Date.now() - startAt) / 1000; clearInterval(timer); $('.tptime').textContent = mmss(spent);
     el.classList.remove('playing'); stopRec(); letSleep(); ui();
   }
@@ -182,7 +196,7 @@ export function openPrompter(text: string, opts: Opts = {}) {
     if (P.mode === m) return;
     P.mode = m; savePrefs(); ui();
     if (!playing) return;
-    if (m === 'voice') { stopRec(); restarts = []; fol.pos = cur; startRec(); } else { stopRec(); last = 0; }
+    if (m === 'voice') { stopRec(); fails = 0; fol.pos = cur; startRec(); note('🎙 Listening again from here.', 2500); } else { stopRec(); last = 0; }
   };
 
   // ---------- input ----------
@@ -194,6 +208,8 @@ export function openPrompter(text: string, opts: Opts = {}) {
     if (a === 'smaller' || a === 'bigger') { P.size = Math.max(24, Math.min(96, P.size + (a === 'bigger' ? 4 : -4))); savePrefs(); layout(); return; }
     if (a === 'mirror') { P.mirror = !P.mirror; savePrefs(); layout(); ui(); return; }
     if (a === 'restart') { pause(); spent = 0; $('.tptime').textContent = '~' + mmss(est); setCur(0); fol.pos = 0; view.scrollTop = 0; return; }
+    const op = (t.closest('.tpout [data-p]') as HTMLElement)?.dataset.p;
+    if (op != null) { const k = parKey[+op] ?? 0; setCur(k); fol.pos = k; target = scrollForKey(k); lastMove = Date.now(); hinted = false; return; }
     if (t.closest('.tpbar,.tptop,.tpnote')) return;
     // tap the words: paused, a word starts reading from there; playing, it pauses
     const w = t.closest('.w') as HTMLElement;

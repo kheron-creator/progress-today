@@ -2,6 +2,7 @@
 // video script, a 60-second reel script, a caption post or a LinkedIn post.
 // Kheron (the owner, or a MemoPad admin) gets their own Progress Today voice and frameworks; everyone else gets
 // a neutral, warm voice of their own with no Progress Today branding.
+// It can start from a note, an idea (typed or dictated) or entries picked from their Pad journal (sent as text, capped).
 // Scripts come back as plain spoken words, ready for the Teleprompter.
 // Signed-in users only. Needs ANTHROPIC_API_KEY (already set for Write for me and PT).
 import Anthropic from '@anthropic-ai/sdk';
@@ -69,6 +70,7 @@ No emojis at the start of lines, at most 3 hashtags on the last line.`,
   },
 };
 
+const MAX_ALL = 12000, MAX_ENTRY = 1500, MAX_ENTRIES = 30; // what the page sends is capped the same way
 const OUT = { type: 'object', additionalProperties: false, required: ['title', 'text'], properties: { title: { type: 'string' }, text: { type: 'string' } } };
 
 export async function POST(req: Request) {
@@ -80,7 +82,16 @@ export async function POST(req: Request) {
 
   const b = await readBody(req);
   const kind = KIND[b?.kind] ? b.kind : 'script';
-  const note = s(b?.text, 12000);
+  // where it comes from: a note, an idea typed or said aloud, or entries picked from their Pad (each capped, and the lot)
+  const source = b?.source === 'idea' || b?.source === 'journal' ? b.source : 'note';
+  const KINDS = ['journal', 'reflections', 'gratitude', 'done', 'quotes'];
+  let left = MAX_ALL;
+  const entries = source !== 'journal' ? [] : (Array.isArray(b?.entries) ? b.entries : []).slice(0, MAX_ENTRIES).map(x => {
+    const t = s(x?.text, Math.min(MAX_ENTRY, Math.max(0, left))); left -= t.length;
+    const k = KINDS.includes(x?.kind) ? x.kind : 'journal', d = /^\d{4}-\d{2}-\d{2}$/.test(x?.date) ? x.date : '';
+    return t ? `[${d ? d + ' · ' : ''}${k}]\n${t}` : '';
+  }).filter(Boolean);
+  const note = source === 'journal' ? entries.join('\n\n') : s(b?.text, MAX_ALL);
   if (note.length < 8) return json(400, { error: 'empty' });
   const title = s(b?.title, 120).replace(/\n/g, ' ');
   const extra = s(b?.extra, 400).replace(/\n/g, ' ');
@@ -88,7 +99,11 @@ export async function POST(req: Request) {
     KIND[kind].ask,
     extra && `Their extra instruction for this one: ${extra}`,
     `Also give a short title for it (2 to 7 words, no quotation marks).`,
-    `The note${title ? ` ("${title}")` : ''}:\n<note>\n${note}\n</note>`,
+    source === 'journal'
+      ? `Their own journal entries (private writing: find the one thread worth sharing, keep what's personal private, and write from that):\n<entries>\n${note}\n</entries>`
+      : source === 'idea'
+        ? `Their idea or topic (build it out in their voice; keep to what they said, don't invent personal stories):\n<idea>\n${note}\n</idea>`
+        : `The note${title ? ` ("${title}")` : ''}:\n<note>\n${note}\n</note>`,
   ].filter(Boolean).join('\n\n');
 
   try {
