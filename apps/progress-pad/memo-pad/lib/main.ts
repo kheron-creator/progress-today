@@ -3875,6 +3875,7 @@ function sideNotesPaint() {
 $('sideTabs').addEventListener('click', e => { const b = (e.target as El).closest('[data-st]') as El; if (b) sideTab(b.dataset.st); });
 $('sideNoteQ').addEventListener('input', e => { sideQ = (e.target as El).value; sideNotesPaint(); });
 $('sideNotes').addEventListener('click', e => {
+  if ((e.target as El).closest('[data-sncx]')) { e.preventDefault(); contentOpen(); return; }
   const b = (e.target as El).closest('[data-open],[data-sopen]') as El; if (!b || b.closest('#sideDock')) return;
   e.preventDefault(); noteOpenEd(b.dataset.open || b.dataset.sopen, true);
 });
@@ -4273,6 +4274,7 @@ function padRender(msg?) {
   if (!$('padView') || $('padView').hidden || padDragging) return;
   // any route to Journal, Reflect, Gratitude or Quotes opens the one Reflect tab on that list
   if (WK.includes(padSec)) { padWK = padSec; padSec = 'write'; localStorage.setItem('mp.padsec', 'write'); jFold.delete(padWK); if (jView === 'on') jOn.add(padWK); }
+  if (padSec === 'notes' && notesSide()) { padSec = 'today'; localStorage.setItem('mp.padsec', 'today'); } // Notes is in the right panel on a computer
   padTabs();
   document.body.classList.toggle('ptfull', padSec === 'pt'); ptFit();
   const S0 = padScroller(), stickPt = padSec === 'pt' && (ptBottom || (S0 && atBottom(S0)));
@@ -4300,6 +4302,7 @@ $('padList').addEventListener('click', e => { const b = (e.target as El).closest
 const GO_SEC = { notes: 'notes', sprint: 'sprints', sweep: 'sweep', journal: 'journal', reflections: 'reflections', gratitude: 'gratitude', done: 'done', quotes: 'quotes', trigger: 'today', tick: 'today', pillar: 'pillars' };
 function padGo(kind, text?) {
   const sec = GO_SEC[kind]; if (!sec) return;
+  if (sec === 'notes' && notesSide()) { sideTab('notes'); return; } // PT filed a note: show it where Notes lives
   padEdit = null; padSec = sec; localStorage.setItem('mp.padsec', sec); padRender();
   const L = $('padList'); if (!L) return; L.scrollTop = 0;
   const want = String(text || '').toLowerCase().replace(/\s+/g, ' ').replace(/ · .*$/, '').replace(/ ×\d+$/, '').trim().slice(0, 40);
@@ -4315,6 +4318,11 @@ async function padTickSweepByTitle(title) {
   await padTick('sweep', x.id, true); return true;
 }
 ptInit({ dayThread: () => (padData ? dayThread() : []), toast, getPad: () => padData, rerender: () => padRender(), save: (kind, text, quiet) => padSaveText(kind, text, quiet, 'pt'), go: padGo, tickSweep: padTickSweepByTitle, reload: () => { padAt = 0; if (spr) spr.list = null; padLoad(); }, back: () => { padEdit = null; padSec = 'today'; localStorage.setItem('mp.padsec', 'today'); $('padList').scrollTop = 0; padRender(); }, openPt: () => { padEdit = null; padSec = 'pt'; localStorage.setItem('mp.padsec', 'pt'); ptBottom = true; padRender(); } });
+// Kheron (Jan 2027, staging): on a computer, Notes lives in the right panel beside Chapters, not in the centre Pad's tabs.
+// Phones (no right panel) and the Pad window inside that panel (EMBED) keep the Notes tab.
+function notesSide() { return !EMBED && !shown('pad_centre_notes') && innerWidth > 820; } // a function, so it's ready whenever the Pad first draws
+let notesSideWas = notesSide();
+addEventListener('resize', () => { const now = notesSide(); if (now !== notesSideWas) { notesSideWas = now; padRender(); } });
 function padTabs() {
   const box = $('padSec'), name = Object.fromEntries(PAD_SECS);
   if (!box.firstElementChild) {
@@ -4327,6 +4335,7 @@ function padTabs() {
     requestAnimationFrame(() => padPage(PAD_PAGES.findIndex(pg => pg.includes(padSec)), false));
   }
   box.querySelectorAll('button[data-s]').forEach(b => b.classList.toggle('on', (b as El).dataset.s === padSec));
+  const nb = box.querySelector('button[data-s="notes"]') as El; if (nb) nb.hidden = notesSide();
   if (padTabsSec && padTabsSec !== padSec && $('waveWrap').classList.contains('pad')) padPage(0, true);
   else if (padTabsSec && padTabsSec !== padSec) { const i = PAD_PAGES.findIndex(pg => pg.includes(padSec)), cur = Math.round(box.scrollLeft / Math.max(1, box.clientWidth)); if (i !== cur) padPage(i, true); }
   padTabsSec = padSec;

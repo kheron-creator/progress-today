@@ -3277,3 +3277,4 @@ html.tpon,html.tpon body{overflow:hidden}
 .ncpick{color:var(--mute);font-size:14px;margin:6px 2px 0}
 .nclbl{color:var(--mute);font:600 13px var(--head);letter-spacing:.04em;text-transform:uppercase;margin:0 2px 8px}
 .ncmake[hidden]{display:none}
+.sidenotes .pncx{padding:0 11px}
