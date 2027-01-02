@@ -1,0 +1,97 @@
+// MemoPad Notes: "✦ Make content". Turns a note (a journal entry, an idea, a voice note) into a
+// video script, a 60-second reel script, a caption post or a LinkedIn post, in Kheron's Progress Today voice.
+// Scripts come back as plain spoken words, ready for the Teleprompter.
+// Signed-in users only. Needs ANTHROPIC_API_KEY (already set for Write for me and PT).
+import Anthropic from '@anthropic-ai/sdk';
+import { anthropicKey, fromOurSite, json, readBody, signedIn } from '@/memo-pad/lib/server/request';
+export const maxDuration = 90;
+
+const s = (v, n) => String(v ?? '').replace(/\r/g, '').replace(/[ \t]+/g, ' ').trim().slice(0, n);
+
+const SYSTEM = `You turn someone's own notes into content for Progress Today, the personal-progress brand behind MemoPad and Progress Pad.
+Write in their voice:
+- Warm, direct and encouraging, like a friend who believes in you and tells you the truth.
+- UK English spelling and phrasing (realise, colour, programme, mum).
+- Short, punchy sentences. Plenty of one-line paragraphs. Plain everyday words. No jargon, no hype, no guru talk.
+- Practical: always land on one small, doable step the viewer can take today.
+- Faith-friendly: comfortable with gratitude, purpose and faith where the note points that way, never preachy, never forced.
+- Honest: no made-up statistics, studies, quotes or stories. Use what is in the note; keep their real details, phrases and moments.
+- Keep private details private: no full names of other people, no addresses, no health or money specifics unless the note is clearly meant to share them. Soften anything raw into something kind and shareable.
+Their frameworks, to weave in only where they fit the note naturally (never list them all, never explain more than the note does):
+- The Six Life Pillars: mentally, emotionally, professionally, physically, socially, romantically.
+- POWERFUL (their framework; mention it by name only if the note does, and never invent what its letters stand for).
+- The "T" (their way of laying out the day's plan and progress).
+- The Done List: writing down your wins, however small.
+- Their sign-off question: "Did you get the message?"
+Never use: hashtags inside scripts, emojis inside scripts, stage directions in brackets, "In today's video", "smash that like button", "let's dive in", "game-changer", "unlock", "journey", "level up".`;
+
+const KIND = {
+  script: {
+    label: 'video script',
+    ask: `Write a talking-head video script of about 300 to 450 words (2 to 3 minutes spoken).
+Shape: a hook in the first line that names the feeling or problem; the story or insight from the note; what it means for the viewer; one small step to take today; close with a short call to action, and end with "Did you get the message?" if it fits.
+It goes straight onto a teleprompter: only the words to say aloud, in short paragraphs (a blank line between them). No headings, no labels like "Hook:", no bullet points, no brackets.`,
+  },
+  reel: {
+    label: '60-second reel script',
+    ask: `Write a 60-second vertical-video (reel) script: 130 to 160 words.
+First line is a scroll-stopping hook of under 12 words. Then quick, one-breath lines. One clear idea, one small step, a short call to action at the end.
+It goes straight onto a teleprompter: only the words to say aloud, one line per breath, a blank line between beats. No headings, labels, emojis or brackets.`,
+  },
+  caption: {
+    label: 'caption post',
+    ask: `Write an Instagram caption post: 80 to 180 words.
+First line is a hook that works on its own before "more". Then short lines with white space, the heart of the note, one small step, and a question or call to action that invites a comment.
+A few emojis are fine where they add warmth (at most 3). Finish with 3 to 6 relevant hashtags on their own last line.`,
+  },
+  linkedin: {
+    label: 'LinkedIn post',
+    ask: `Write a LinkedIn post: 150 to 260 words.
+Open with a one-line hook. Short paragraphs of one or two sentences. Share the lesson from the note in a grounded, professional but human way, link it to work and growth, give one practical takeaway, and end with a question for the comments.
+No emojis at the start of lines, at most 3 hashtags on the last line.`,
+  },
+};
+
+const OUT = { type: 'object', additionalProperties: false, required: ['title', 'text'], properties: { title: { type: 'string' }, text: { type: 'string' } } };
+
+export async function POST(req: Request) {
+  if (!process.env.ANTHROPIC_API_KEY) return json(503, { error: 'not_configured' });
+  if (!fromOurSite(req)) return json(403, { error: 'origin' });
+  if (!(await signedIn(req))) return json(401, { error: 'sign_in' });
+
+  const b = await readBody(req);
+  const kind = KIND[b?.kind] ? b.kind : 'script';
+  const note = s(b?.text, 12000);
+  if (note.length < 8) return json(400, { error: 'empty' });
+  const title = s(b?.title, 120).replace(/\n/g, ' ');
+  const extra = s(b?.extra, 400).replace(/\n/g, ' ');
+  const ask = [
+    KIND[kind].ask,
+    extra && `Their extra instruction for this one: ${extra}`,
+    `Also give a short title for it (2 to 7 words, no quotation marks).`,
+    `The note${title ? ` ("${title}")` : ''}:\n<note>\n${note}\n</note>`,
+  ].filter(Boolean).join('\n\n');
+
+  try {
+    const client = new Anthropic({ apiKey: anthropicKey() });
+    const msg = await client.beta.messages.create({
+      model: 'claude-opus-5-5',
+      max_tokens: 4000,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      output_config: { effort: 'medium', format: { type: 'json_schema', schema: OUT } },
+      system: SYSTEM,
+      messages: [{ role: 'user', content: ask }],
+    });
+    if (msg.stop_reason === 'refusal') return json(422, { error: 'refused' });
+    const out = JSON.parse(msg.content.filter(x => x.type === 'text').map(x => x.text).join(''));
+    const text = String(out.text || '').replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, 8000);
+    if (!text) return json(502, { error: 'empty_reply' });
+    return json(200, { kind, label: KIND[kind].label, title: s(out.title, 80).replace(/^["'“”]+|["'“”]+$/g, ''), text });
+  } catch (e) {
+    if (e instanceof Anthropic.RateLimitError) return json(429, { error: 'busy' });
+    if (e instanceof Anthropic.AuthenticationError) return json(503, { error: 'bad_key' });
+    if (e instanceof Anthropic.APIError) return json(502, { error: 'claude', status: e.status });
+    return json(500, { error: 'failed' });
+  }
+}

@@ -8,7 +8,7 @@ import StarterKit from '@tiptap/starter-kit';
 import { TaskList, TaskItem } from '@tiptap/extension-list';
 import { Placeholder } from '@tiptap/extensions';
 import Image from '@tiptap/extension-image';
-import { noteHtml, htmlToPlain, notePaths, PHOTO_BUCKET, photoUrls, photoUrlSet, photoSrc } from './notetext';
+import { noteHtml, htmlToPlain, plainToHtml, notePaths, PHOTO_BUCKET, photoUrls, photoUrlSet, photoSrc } from './notetext';
 
 const I = {
   back: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
@@ -42,7 +42,7 @@ export async function openNote(note, ctx) {
   const el = document.createElement('div');
   el.className = 'ned'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Note');
   el.innerHTML = `<header class="nedtop"><button type="button" class="nedback" aria-label="Back to notes">${I.back}<span>Notes</span></button><span class="nedstat"></span>${ctx.dock ? `<button type="button" class="nedic nedside" aria-label="Open beside your list" title="Open beside your list">${I.side}</button>` : ''}
-      <button type="button" class="nedic nedpin${note?.pinned ? ' on' : ''}" aria-label="Pin">${I.pin}</button><button type="button" class="nedic nedmore" aria-label="More">${I.more}</button></header>
+      <button type="button" class="nedic nedmake" data-ff="note_content" aria-label="Make content from this note" title="Make content (script, caption, post)">✦</button><button type="button" class="nedic nedpin${note?.pinned ? ' on' : ''}" aria-label="Pin">${I.pin}</button><button type="button" class="nedic nedmore" aria-label="More">${I.more}</button></header>
     <div class="nedmenu" hidden></div>
     <div class="nedscroll"><div class="nedwhen"></div><div class="nedbody"></div>${ctx.meta ? '<div class="nedtags"></div>' : ''}<div class="nedrel"></div></div>
     <div class="nedpick" hidden><div class="nedpickbox"><input type="search" placeholder="Link to which note?" autocomplete="off" aria-label="Find a note to link"><div class="nedpicklist"></div></div></div>
@@ -84,7 +84,7 @@ export async function openNote(note, ctx) {
   c.menu = (page = 'main') => { const M = $('.nedmenu');
     M.innerHTML = page === 'folders'
       ? `<div class="nedmh">Move to folder</div>` + ['', ...ctx.folders()].map(f => `<button type="button" data-mf="${escT(f)}"${(c.note.folder || '') === f ? ' class="on"' : ''}>${f ? escT(f) : 'No folder'}</button>`).join('') + '<button type="button" data-mf="+">＋ New folder…</button>'
-      : `<button type="button" data-m="copy">Copy text</button>${ctx.meta ? '<button type="button" data-m="folder">Move to folder…</button>' : ''}<button type="button" data-m="del" class="neddel">Delete note</button>`; };
+      : `<button type="button" data-m="make" data-ff="note_content">✦ Make content…</button><button type="button" data-m="tp" data-ff="note_content">▶ Teleprompter</button><button type="button" data-m="copy">Copy text</button>${ctx.meta ? '<button type="button" data-m="folder">Move to folder…</button>' : ''}<button type="button" data-m="del" class="neddel">Delete note</button>`; };
   // Notion-style connections at the end of the note: notes that link here, notes this one links to, and related notes that share tags
   c.relPaint = () => { const R = $('.nedrel'); if (!R || !ctx.notes) return;
     const all = ctx.notes().filter(n => n.id && n.id !== c.note.id), html = ed.getHTML();
@@ -158,7 +158,10 @@ export async function openNote(note, ctx) {
     if (mf != null) { let f = mf; if (f === '+') { f = (prompt('New folder name') || '').trim().slice(0, 40); if (!f) return; ctx.addFolder(f); }
       $('.nedmenu').hidden = true; meta(c, { folder: f || null }).then(ok => { if (ok) ctx.toast(f ? `Moved to ${f} ✓` : 'Taken out of its folder', false, 1500); }); return; }
     if ((e.target as El).closest('.nedpin')) return void pin(c);
+    if ((e.target as El).closest('.nedmake')) return void makeContent(c);
     const m = ((e.target as El).closest('[data-m]') as El)?.dataset.m;
+    if (m === 'make') { $('.nedmenu').hidden = true; return void makeContent(c); }
+    if (m === 'tp') { $('.nedmenu').hidden = true; return void teleprompt(c); }
     if (m === 'copy') { navigator.clipboard.writeText(htmlToPlain(ed.getHTML())).then(() => ctx.toast('Note copied ✓', false, 1500), () => ctx.toast('Could not copy that note.', true)); $('.nedmenu').hidden = true; return; }
     if (m === 'del') { if (!c.delArm) { c.delArm = 1; (e.target as El).textContent = 'Tap again to delete'; return; } return void del(c); }
     if (!(e.target as El).closest('.nedmenu')) $('.nedmenu').hidden = true;
@@ -282,6 +285,41 @@ function teardown(c) {
   c.ed.destroy(); c.el.remove();
   document.documentElement.classList.remove('nedon');
   c.ctx.onClosed?.(c.note);
+}
+
+// ---------- ✦ Make content and ▶ Teleprompter (Kheron: notes → script or caption → read it on camera) ----------
+const noteTitleNow = c => docTitle(c.ed) || c.note?.title || '';
+async function teleprompt(c, text?: string, title?: string) {
+  try {
+    const P = await import('./prompter');
+    const t = text ?? P.promptText(htmlToPlain(c.ed.getHTML()), noteTitleNow(c));
+    if (!t.trim()) return c.ctx.toast('Write something in the note first.', true);
+    c.ed.commands.blur(); (document.activeElement as El)?.blur?.();
+    P.openPrompter(t, { title: title || noteTitleNow(c) || 'Teleprompter' });
+  } catch (err) { c.ctx.toast('Could not open the teleprompter: ' + (err.message || err), true); }
+}
+async function makeContent(c) {
+  const text = htmlToPlain(c.ed.getHTML()).replace(/^\[photo\]$/gm, '').trim();
+  if (text.length < 8) return c.ctx.toast('Write a little more in the note first.', true);
+  try {
+    const M = await import('./notecontent');
+    c.ed.commands.blur(); (document.activeElement as El)?.blur?.();
+    M.openContent({ title: noteTitleNow(c), text }, {
+      toast: c.ctx.toast,
+      token: async () => { const { data } = await c.ctx.supabase.auth.getSession(); return data?.session?.access_token || ''; },
+      prompter: (t, title) => teleprompt(c, t, title),
+      saveAsNote: (title, t) => saveNew(c, title, t),
+    });
+  } catch (err) { c.ctx.toast('Could not open Make content: ' + (err.message || err), true); }
+}
+// the made content as a new note, in the same folder as the note it came from
+async function saveNew(c, title, text) {
+  const { ctx } = c; if (!text) return false;
+  const row = { user_id: ctx.user.id, title: title.slice(0, TITLE_MAX), body: plainToHtml(title + '\n' + text), pinned: false, ...(ctx.meta ? { folder: c.note?.folder || null, tags: [] } : {}) };
+  const r = await ctx.supabase.from('memopad_notes').insert(row).select(ctx.cols).single();
+  if (r.error) { ctx.toast('Could not save that as a note: ' + r.error.message, true); return false; }
+  ctx.onSaved(r.data, true); c.relPaint?.(); track('Memo Pad: Created Note', { via: 'content' });
+  ctx.toast(`Saved to Notes${c.note?.folder ? ' · ' + c.note.folder : ''} ✓`, false, 2200); return true;
 }
 
 // ---------- photos ----------

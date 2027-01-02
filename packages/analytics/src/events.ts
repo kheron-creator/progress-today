@@ -57,7 +57,7 @@ export const WRITING_ADDED = {
 } as const satisfies Record<WritingKind, string>;
 
 /** How something got into the Pad: typed by hand, filed by PT, added in the Mind Sweep pop-out, or a favourited line. */
-export type PadVia = "typed" | "pt" | "pop_out" | "favourite";
+export type PadVia = "typed" | "pt" | "pop_out" | "favourite" | "content";
 
 type PP<Name extends string> = `Progress Pad: ${Name}`;
 type MP<Name extends string> = `Memo Pad: ${Name}`;
@@ -175,6 +175,8 @@ export type EventCatalog = {
   "Memo Pad: Created Note": { via: PadVia };
   /** Once per opening of a note: notes autosave while you type. */
   "Memo Pad: Edited Note": None;
+  "Memo Pad: Made Content": { kind: string };
+  "Memo Pad: Started Teleprompter": { mode: string };
   "Memo Pad: Deleted Note": None;
   "Memo Pad: Added Memory Box Note": None;
   "Memo Pad: Deleted Memory Box Note": None;

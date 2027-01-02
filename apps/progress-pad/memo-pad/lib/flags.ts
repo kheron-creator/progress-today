@@ -22,6 +22,7 @@ export type FlagDef = { key: string; name: string; where: string; launch: FlagSt
 // launch = the default on the live site; staging = the default everywhere else (on, unless given)
 export const FLAGS: FlagDef[] = [
   { key: 'side_notes', name: 'Notes tab', where: 'Right side', launch: 'off' },
+  { key: 'note_content', name: 'Notes: "✦ Make content" (Claude turns a note into a script, reel, caption or LinkedIn post in your voice) and ▶ Teleprompter with voice scrolling', where: 'Note editor', launch: 'off' },
   { key: 'notes_soon', name: 'Notes tab with its "Coming soon" screen (only while the Notes tab is off)', where: 'Right side', launch: 'off', staging: 'off' },
   { key: 'side_pad', name: 'Pad tab', where: 'Right side', launch: 'off' },
   { key: 'create', name: 'Make your own affirmations (Reader, Play, add audio)', where: 'Left side', launch: 'off' },
