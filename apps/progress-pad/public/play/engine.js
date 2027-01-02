@@ -9,6 +9,7 @@
   function txc(c) { var m = /^var\(--a(\d)\)$/.exec(c || ''); return m ? 'var(--a' + m[1] + 'x)' : (c || 'var(--tx)'); }
   /* ---------- looks ---------- */
   var LOOKS = [
+    { id: 'gamenight', name: 'Game night', d: 'Violet glow, floating shapes', f: 'Chakra+Petch:wght@600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800', bg: '#1a0b4d' },
     { id: 'glow', name: 'Glow', d: 'Glossy MemoPad dark', f: 'Dosis:wght@500;600;700&family=Poppins:wght@600;700;800', bg: '#0c0c0f' },
     { id: 'neon', name: 'Neon silk', d: 'Blue and pink ribbons', f: 'Outfit:wght@500;600;700;800', bg: '#070a1a' },
     { id: 'pearl', name: 'Pearl day', d: 'Light glass for bright rooms', f: 'Plus+Jakarta+Sans:wght@500;600;700;800', bg: '#F3F4F7' },
@@ -18,12 +19,12 @@
   var lookFonts = {};
   function lookById(k) { for (var i = 0; i < LOOKS.length; i++) if (LOOKS[i].id === k) return LOOKS[i]; return null; }
   function loadLookFont(k) {
-    var l = lookById(k); if (!l || lookFonts[k] || k === 'glow') return;
+    var l = lookById(k); if (!l || lookFonts[k] || k === 'gamenight') return;
     lookFonts[k] = 1; var el = document.createElement('link'); el.rel = 'stylesheet';
     el.href = 'https://fonts.googleapis.com/css2?family=' + l.f + '&display=swap'; document.head.appendChild(el);
   }
   var lsLook = { get: function () { try { return localStorage.getItem('ptplay_look'); } catch (e) { return null; } }, set: function (v) { try { localStorage.setItem('ptplay_look', v); } catch (e) { } } };
-  function curLook() { return document.documentElement.getAttribute('data-look') || 'glow'; }
+  function curLook() { return document.documentElement.getAttribute('data-look') || 'gamenight'; }
   function applyLook(k, save) {
     var l = lookById(k); if (!l) return false;
     loadLookFont(k);
@@ -32,19 +33,29 @@
     if (save) lsLook.set(k);
     return true;
   }
-  (function initLook() { var u = null; try { u = new URLSearchParams(location.search).get('look'); } catch (e) { } if (!applyLook(u)) applyLook(lsLook.get()) || applyLook('glow'); })();
+  (function initLook() { var u = null; try { u = new URLSearchParams(location.search).get('look'); } catch (e) { } if (!applyLook(u)) applyLook(lsLook.get()) || applyLook('gamenight'); })();
   function cssVar(n) { try { return getComputedStyle(document.documentElement).getPropertyValue(n).trim() || '#fff'; } catch (e) { return '#fff'; } }
   var REACT = ['👏', '🔥', '😂', '❤️', '😮'];
   var GLY = ['<circle cx="12" cy="12" r="7"/>', '<rect x="3" y="8.5" width="18" height="7" rx="3.5"/>',
     '<circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="3.5"/>',
     '<path d="M12 2l2.6 7.4L22 12l-7.4 2.6L12 22l-2.6-7.4L2 12l7.4-2.6z"/>'];
   var MODES = [
-    { id: 'solo', name: 'Everyone vs everyone', d: 'Classic live leaderboard.' },
-    { id: 'team', name: 'Team battle', d: '2 to 4 teams. Fair average scoring for uneven sizes.' },
-    { id: 'room', name: 'Room vs room', d: 'Halls, classrooms or online groups go head to head.' },
-    { id: 'duel', name: 'Head to head', d: 'Random 1v1 duels every question, plus spotlight duels.' },
-    { id: 'last', name: 'Last one standing', d: 'Miss one and you become a spectator.' }];
-  var TL = { mc: 'Multiple choice', tf: 'True or false', poll: 'Poll', slider: 'Slider', cloud: 'Word cloud', order: 'Put in order', tug: 'Tug of war', buzz: 'Buzzer round' };
+    { id: 'solo', name: 'Everyone', d: 'One big leaderboard' },
+    { id: 'team', name: 'Teams', d: 'Fair even when uneven' },
+    { id: 'room', name: 'Room vs room', d: 'Halls, classes, online' },
+    { id: 'duel', name: 'Head to head', d: '1 v 1 every round' },
+    { id: 'last', name: 'Last one standing', d: 'Miss and you\'re out' }];
+  var TL = { mc: 'Multiple choice', tf: 'True or false', poll: 'Poll', slider: 'Slider', cloud: 'Word cloud', order: 'Put in order', tug: 'Tug of war', buzz: 'Buzzer round',
+    clock: 'Stop the clock', hold: 'Hold it', react: 'Reaction', catch: 'Colour catch', rps: 'Rock paper scissors', count: 'Count it' };
+  /* phone-as-remote party games: timing is measured ON the phone (performance.now) and sent as a result */
+  var PARTY = { clock: 1, hold: 1, react: 1, catch: 1, rps: 1, count: 1 };
+  function isParty(q) { return !!(q && PARTY[q.type || q.ty]); }
+  var STC = ['Red', 'Blue', 'Green', 'Yellow'], RPSE = ['✊', '✋', '✌️'], RPSN = ['Rock', 'Paper', 'Scissors'];
+  var CATCH_FL = 1700, CATCH_GAP = 700, RPS_PICK = 5000, RPS_SHOW = 2800;
+  function rpsOut(a, b) { if (a == null || a < 0) return 0; if (b == null || b < 0) return 1; return a === b ? .5 : (a - b + 3) % 3 === 1 ? 1 : 0; }
+  function secs(ms) { return (ms / 1000).toFixed(2); }
+  function vib(ms) { try { if (navigator.vibrate) navigator.vibrate(ms || 12); } catch (e) { } }
+  function halves(x) { var w = Math.floor(x); return (w || x % 1 === 0 ? w : '') + (x % 1 ? '½' : ''); }
   var TALK = ['Turn to a partner: why might someone pick a different answer?', 'What would you say to a friend who got this wrong?',
     'Where might this show up in real life this week?', 'Hands up if that surprised you. Why?', 'What is one thing you would add to the answer?'];
   var CHEER = ['Shake it off, the next one is yours.', 'Good thinking. Stay with it.', 'Every answer teaches you something.', 'Close call. Keep going.'];
@@ -72,7 +83,7 @@
   function animTo(r) { after2(function () { $$(r, '[data-w]').forEach(function (e) { e.style.width = e.dataset.w; }); $$(r, '[data-h]').forEach(function (e) { e.style.height = e.dataset.h; }); $$(r, '[data-top]').forEach(function (e) { e.style.top = e.dataset.top; }); }); }
   function tfOpts() { return ['True', 'False']; }
   function plural(n, w) { return fmt(n) + ' ' + w + (n === 1 ? '' : 's'); }
-  function isScored(q) { return q.type === 'mc' || q.type === 'tf' || q.type === 'order' || (q.type === 'slider' && q.answer != null); }
+  function isScored(q) { return q.type === 'mc' || q.type === 'tf' || q.type === 'order' || (q.type === 'slider' && q.answer != null) || isParty(q); }
   function copyText(text) {
     function fb() { try { var ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); var ok = document.execCommand('copy'); ta.remove(); return ok; } catch (e) { return false; } }
     try { if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text).then(function () { return true; }, fb); } catch (e) { }
@@ -101,6 +112,8 @@
       case 'tf': return typeof q.answer === 'boolean';
       case 'slider': return typeof q.min === 'number' && typeof q.max === 'number' && q.max > q.min;
       case 'order': return q.items && q.items.length >= 2 && q.items.length <= 5;
+      case 'clock': case 'hold': return typeof q.target === 'number' && q.target >= .5 && q.target <= 30;
+      case 'count': return typeof q.min === 'number' && typeof q.max === 'number' && q.max > q.min && q.max <= 120;
       default: return typeof q.q === 'string';
     }
   }
@@ -116,16 +129,16 @@
   var pendingCode = '';
   function Home(app) {
     app.innerHTML = '<div class="home"><div class="logo"><i></i>Progress Today Play</div>' +
-      '<h1>Learn it together,<br><span>live.</span></h1>' +
-      '<p class="q">Quizzes, polls, word clouds, tug of war and duels for classrooms, halls and small groups. Everyone plays on their own phone.</p>' +
-      '<div class="cards"><div class="card glass"><h2>Host a game</h2><p class="q">Put it on the big screen. Players join with a code.</p><button class="btn big" data-a="host">Host a game</button></div>' +
-      '<div class="card glass"><h2>Join a game</h2><input class="codein" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="Game code" aria-label="Game code"><button class="btn big ghost" data-a="join">Join</button></div></div>' +
+      '<h1>Game night,<br><span>live.</span></h1>' +
+      '<p class="q">Your phone is the remote.</p>' +
+      '<div class="cards"><div class="card glass"><h2>Host</h2><p class="q">Put it on the big screen.</p><button class="btn big" data-a="host">Host a game</button></div>' +
+      '<div class="card glass"><h2>Join</h2><input class="codein" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="Game code" aria-label="Game code"><button class="btn big ghost" data-a="join">Join</button></div></div>' +
       '<div class="hst"><span class="tag">Connecting…</span></div></div>';
     var inp = $(app, '.codein');
     function join() { var c = inp.value.replace(/\D/g, ''); if (c.length !== 6) { toast('Enter the 6-digit code from the big screen'); return; } pendingCode = c; location.hash = '#join'; }
     app.onclick = function (e) { var b = e.target.closest('[data-a]'); if (!b) return; if (b.dataset.a === 'host') location.hash = '#host'; else join(); };
     inp.onkeydown = function (e) { if (e.key === 'Enter') join(); };
-    T.ready.then(function (l) { var h = $(app, '.hst'); if (h) h.innerHTML = l ? '<span class="tag live">Live</span>' : '<span class="tag demo">Demo: plays on this device with practice players</span>'; });
+    T.ready.then(function (l) { var h = $(app, '.hst'); if (h) h.innerHTML = l ? '<span class="tag live">Live</span>' : '<span class="tag demo">Demo with practice players</span>'; });
     return { destroy: function () { app.onclick = null; } };
   }
 
@@ -149,9 +162,26 @@
       if (m.t === 'welcome' && byJn[m.jn]) { byJn[m.jn].slot = m.sl; return; }
       if (m.t !== 'state') return;
       var s = m.s, key = s.ph + ':' + s.qi + ':' + (s.rd ? 1 : 0);
+      if (s.ph === 'question' && s.fl && s.fl[1]) catchFlash(s);
+      if (s.ph === 'question' && s.rp && s.rp[1] === 0) rpsThrow(s);
       if (key === lastKey) return; lastKey = key;
       if (s.ph === 'question' && !s.rd) act(s);
       if (s.ph === 'reveal' || s.ph === 'podium') list.forEach(function (b) { if (Math.random() < .3) later(function () { send({ t: 'react', id: b.id, e: rnd(5) }); }, 300 + rnd(3500)); });
+    }
+    function players(s) { return list.filter(function (b) { return !(s.sp && !s.sp.some(function (x) { return x[0] === b.slot; })); }); }
+    var seenFl = '', seenRp = '';
+    function catchFlash(s) {
+      var k = s.qi + ':' + s.fl[0]; if (k === seenFl) return; seenFl = k;
+      players(s).forEach(function (b) {
+        if (b.catQ !== s.qi) { b.catQ = s.qi; b.cat = []; }
+        if (Math.random() < .12) return; // missed it
+        var c = Math.random() < b.skill + .05 ? s.fl[3] : (s.fl[3] + 1 + rnd(3)) % 4, ms = Math.round(430 + (1 - b.skill) * 700 + rnd(320)), fk = s.fl[0];
+        later(function () { b.cat[fk] = [c, ms]; send({ t: 'answer', id: b.id, q: s.qi, a: b.cat.slice() }); }, ms);
+      });
+    }
+    function rpsThrow(s) {
+      var k = s.qi + ':' + s.rp[0]; if (k === seenRp) return; seenRp = k;
+      players(s).forEach(function (b) { later(function () { send({ t: 'answer', id: b.id, q: s.qi, a: [s.rp[0], rnd(3)] }); }, 500 + rnd(2600)); });
     }
     function act(s) {
       var G = getG(); if (!G) return;
@@ -179,6 +209,19 @@
             break;
           }
           case 'buzz': if (Math.random() < .35) later(function () { send({ t: 'buzz', id: b.id }); }, 900 + rnd(4000)); break;
+          case 'clock': case 'hold': {
+            /* misses of roughly 0.05-0.6 s, better players closer */
+            var tg = G.pty.tg, err = (Math.random() * 2 - 1) * (50 + (1 - b.skill) * 1100), v = Math.max(300, Math.round(tg + err)), sd = 400 + rnd(3200);
+            later(function () { send({ t: 'answer', id: b.id, q: qi, a: v }); }, sd + v); break;
+          }
+          case 'react': {
+            var gd = G.pty.gd, fs = Math.random() < .07, rt = Math.round(220 + (1 - b.skill) * 380 * Math.random() + rnd(60));
+            later(function () { send({ t: 'answer', id: b.id, q: qi, a: fs ? -1 : rt }); }, fs ? 400 + rnd(Math.max(200, gd - 500)) : gd + rt); break;
+          }
+          case 'count': {
+            var n = G.pty.n, gz = (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
+            later(function () { send({ t: 'answer', id: b.id, q: qi, a: Math.max(1, Math.round(n + gz * n * .35 * (1.3 - b.skill))) }); }, 2600 + rnd(5000)); break;
+          }
         }
       });
     }
@@ -188,7 +231,7 @@
   /* ---------- host ---------- */
   function Host(app) {
     var PK = packs(), READMS = 4000, SAVEK = 'ptplay_host', saveT = 0;
-    var S = { step: 'pack', pack: 0, mode: 'solo', calm: null, tmul: 1, nt: 2, teams: TEAMN.slice(), rooms: ['Hall', 'Room 12', 'Online'], bots: 18, phone: true };
+    var S = { step: 'pack', pack: 0, mode: 'solo', more: false, calm: null, tmul: 1, nt: 2, teams: TEAMN.slice(), rooms: ['Hall', 'Room 12', 'Online'], bots: 18, phone: true };
     var G = null, conn = null, live = false, bots = null, phone = null, tickT = 0, hbT = 0, pushT = 0, dead = false, lastLobby = 0, armed = null, endArm = 0, peek = false;
     app.innerHTML = '<div class="host"><header class="hbar"><div class="logo"><i></i>Progress Today Play</div><span class="q htl"></span><span class="sp"></span>' +
       '<span class="hcode"></span><span class="cnt"></span><span class="tag hbadge">Connecting…</span></header>' +
@@ -212,39 +255,39 @@
         return;
       }
       if (S.step === 'pack') {
-        h += '<h2>Choose a game</h2><p class="q lead">Pick a pack. You choose how to play it next.</p><div class="packs">' +
+        h += '<h2>Pick a game</h2><div class="packs">' +
           PK.map(function (p, i) {
-            return '<button class="pack glass' + (i === S.pack ? ' on' : '') + '" data-a="pack" data-i="' + i + '"><span class="tag">' + esc(p.topic || 'Pack') + '</span><h3>' + esc(p.title) + '</h3><span class="q">' + esc(p.blurb || '') + '</span><span class="meta"><span class="tag">' + p.questions.length + ' rounds</span>' + (p.minutes ? '<span class="tag">' + esc(p.minutes) + ' min</span>' : '') + (p.audience ? '<span class="tag">' + esc(p.audience) + '</span>' : '') + (p.calm ? '<span class="tag live">Calm</span>' : '') + '</span></button>';
+            var party = p.questions.some(isParty);
+            return '<button class="pack glass' + (party ? ' party' : '') + (i === S.pack ? ' on' : '') + '" data-a="pack" data-i="' + i + '"><span class="tag">' + esc(p.topic || 'Pack') + '</span><h3>' + esc(p.title) + '</h3><span class="q">' + esc(p.blurb || '') + '</span><span class="meta"><span class="tag">' + p.questions.length + ' rounds</span>' + (p.minutes ? '<span class="tag">' + esc(p.minutes) + ' min</span>' : '') + (p.calm ? '<span class="tag live">Calm</span>' : '') + '</span></button>';
           }).join('') + '</div>';
         if (!PK.length) h += '<p class="q">No packs found.</p>';
       } else {
         var p = PK[S.pack], calm = S.calm == null ? !!p.calm : S.calm;
         h += '<h2>' + esc(p.title) + '</h2><p class="q lead">How do you want to play?</p><div class="modes">' +
-          MODES.map(function (m) { return '<button class="mode glass' + (m.id === S.mode ? ' on' : '') + '" data-a="mode" data-m="' + m.id + '"><b>' + m.name + '</b><span class="q">' + m.d + '</span></button>'; }).join('') + '</div><div class="opts">';
-        if (S.mode === 'team') {
-          h += '<div class="opt glass"><h4>Teams</h4><div class="seg">' + [2, 3, 4].map(function (n) { return '<button data-a="nt" data-n="' + n + '" class="' + (S.nt === n ? 'on' : '') + '">' + n + '</button>'; }).join('') + '</div>' +
-            S.teams.slice(0, S.nt).map(function (t, i) { return '<label class="grpin" style="color:' + txc(COL[i]) + '"><i></i><input data-team="' + i + '" maxlength="16" value="' + esc(t) + '" aria-label="Team ' + (i + 1) + ' name"></label>'; }).join('') + '</div>';
-        }
+          MODES.map(function (m) { return '<button class="mode glass' + (m.id === S.mode ? ' on' : '') + '" data-a="mode" data-m="' + m.id + '"><b>' + m.name + '</b><span class="q">' + m.d + '</span></button>'; }).join('') + '</div>';
+        if (S.mode === 'team') h += '<div class="inl"><span class="q">Teams</span><div class="seg">' + [2, 3, 4].map(function (n) { return '<button data-a="nt" data-n="' + n + '" class="' + (S.nt === n ? 'on' : '') + '">' + n + '</button>'; }).join('') + '</div></div>';
         if (S.mode === 'room') {
-          h += '<div class="opt glass"><h4>Rooms</h4>' + S.rooms.map(function (t, i) { return '<label class="grpin" style="color:' + txc(ROOMC[i]) + '"><i></i><input data-room="' + i + '" maxlength="16" value="' + esc(t) + '" aria-label="Room ' + (i + 1) + ' name">' + (S.rooms.length > 2 ? '<button class="btn ghost sm ico" data-a="rmroom" data-i="' + i + '" aria-label="Remove room">✕</button>' : '') + '</label>'; }).join('') +
+          h += '<div class="opt glass rooms"><h4>Rooms</h4>' + S.rooms.map(function (t, i) { return '<label class="grpin" style="color:' + txc(ROOMC[i]) + '"><i></i><input data-room="' + i + '" maxlength="16" value="' + esc(t) + '" aria-label="Room ' + (i + 1) + ' name">' + (S.rooms.length > 2 ? '<button class="btn ghost sm ico" data-a="rmroom" data-i="' + i + '" aria-label="Remove room">✕</button>' : '') + '</label>'; }).join('') +
             (S.rooms.length < 6 ? '<button class="btn ghost sm" data-a="addroom">Add a room</button>' : '') + '</div>';
         }
-        h += '<div class="opt glass"><h4>Pace</h4><div class="seg">' + [.5, 1, 1.5, 2].map(function (m) { return '<button data-a="tmul" data-m="' + m + '" class="' + (S.tmul === m ? 'on' : '') + '">×' + m + '</button>'; }).join('') + '</div><span class="q">Timer multiplier for every question.</span>' +
-          '<button class="switch' + (calm ? ' on' : '') + '" data-a="calm"><span class="k"></span><span><b>Calm mode</b><br><span class="q">No speed points and no public ranks. Good for sensitive topics.</span></span></button></div>';
-        if (!live && ready) h += '<div class="opt glass"><h4>Practice players</h4><input type="range" min="6" max="40" value="' + S.bots + '" data-bots aria-label="Number of practice players"><span class="q"><b class="nb">' + S.bots + '</b> demo players join with realistic answers' + (S.mode === 'team' || S.mode === 'room' ? ', in uneven groups to show fair scoring' : '') + '.</span></div>';
+        h += '<button class="morebtn" data-a="more" aria-expanded="' + S.more + '">More options <span aria-hidden="true">' + (S.more ? '▴' : '▾') + '</span></button><div class="more"' + (S.more ? '' : ' hidden') + '><div class="opts">';
+        if (S.mode === 'team') h += '<div class="opt glass"><h4>Team names</h4>' + S.teams.slice(0, S.nt).map(function (t, i) { return '<label class="grpin" style="color:' + txc(COL[i]) + '"><i></i><input data-team="' + i + '" maxlength="16" value="' + esc(t) + '" aria-label="Team ' + (i + 1) + ' name"></label>'; }).join('') + '</div>';
+        h += '<div class="opt glass"><h4>Pace</h4><div class="seg">' + [.5, 1, 1.5, 2].map(function (m) { return '<button data-a="tmul" data-m="' + m + '" class="' + (S.tmul === m ? 'on' : '') + '">×' + m + '</button>'; }).join('') + '</div>' +
+          '<button class="switch' + (calm ? ' on' : '') + '" data-a="calm"><span class="k"></span><span><b>Calm mode</b><br><span class="q">No speed points, no public ranks.</span></span></button></div>';
+        if (!live && ready) h += '<div class="opt glass"><h4>Practice players</h4><input type="range" min="6" max="40" value="' + S.bots + '" data-bots aria-label="Number of practice players"><span class="q"><b class="nb">' + S.bots + '</b> bots join the demo</span></div>';
         h += '</div><div class="opt glass lookbox"><h4>Look</h4><div class="looks" role="radiogroup" aria-label="Screen look">' + LOOKS.map(function (l) {
           var on = l.id === curLook();
-          return '<button class="look' + (on ? ' on' : '') + '" role="radio" aria-checked="' + on + '" data-a="look" data-k="' + l.id + '" data-look="' + l.id + '"><span class="mini"><s>Who could you talk to?</s><u>' +
-            [0, 1, 2, 3].map(function (i) { return '<i style="--c:var(--a' + i + ');--ct:var(--a' + i + 't)">' + 'ABCD'[i] + '</i>'; }).join('') + '</u><em>Start</em></span><b>' + esc(l.name) + '</b><span class="q">' + esc(l.d) + '</span></button>';
-        }).join('') + '</div><span class="q">Players\' phones switch to this look automatically.</span></div>';
-        LOOKS.forEach(function (l) { loadLookFont(l.id); });
+          return '<button class="look' + (on ? ' on' : '') + '" role="radio" aria-checked="' + on + '" data-a="look" data-k="' + l.id + '" data-look="' + l.id + '"><span class="mini"><s>Ready?</s><u>' +
+            [0, 1, 2, 3].map(function (i) { return '<i style="--c:var(--a' + i + ');--ct:var(--a' + i + 't)">' + 'ABCD'[i] + '</i>'; }).join('') + '</u><em>Start</em></span><b>' + esc(l.name) + '</b></button>';
+        }).join('') + '</div></div></div>';
+        if (S.more) LOOKS.forEach(function (l) { loadLookFont(l.id); });
         h += '<div class="foot"><button class="btn ghost" data-a="back">Back</button><button class="btn big" data-a="open">Open lobby</button></div>';
       }
       stage.innerHTML = h + '</div>';
       $$(stage, '[data-team]').forEach(function (e) { e.oninput = function () { S.teams[+e.dataset.team] = e.value; }; });
       $$(stage, '[data-room]').forEach(function (e) { e.oninput = function () { S.rooms[+e.dataset.room] = e.value; }; });
       var r = $(stage, '[data-bots]'); if (r) r.oninput = function () { S.bots = +r.value; $(stage, '.nb').textContent = r.value; };
-      ctrl.innerHTML = '<button class="btn ghost sm" data-a="exit">Home</button><span class="sp"></span><span class="hint">' + (!ready ? 'Checking connection…' : live ? 'Live: players join on their phones.' : 'Demo mode: practice players and a phone you can play on.') + '</span>';
+      ctrl.innerHTML = '<button class="btn ghost sm" data-a="exit">Home</button><span class="sp"></span><span class="hint">' + (!ready ? 'Checking connection…' : live ? 'Live: players join on their phones.' : 'Demo: bots and a phone you can play on.') + '</span>';
     }
 
     /* ---- game core ---- */
@@ -374,14 +417,16 @@
     function counts(p) { return inQ(p) && !absent(p); }
     function allIn() {
       if (G.ph !== 'question' || G.reading) return;
-      var t = cq().type; if (t === 'tug' || t === 'buzz') return;
+      var t = cq().type; if (t === 'tug' || t === 'buzz' || t === 'catch' || t === 'rps') return;
       var need = actives().filter(inQ);
       if (need.length && need.every(function (p) { return G.ans[p.id]; })) setTimeout(reveal, 400);
     }
     function answer(m) {
       if (G.ph !== 'question' || G.reading || m.q !== G.qi) return;
-      var p = G.P[m.id], q = cq(); if (!p || G.ans[m.id] || !inQ(p) || q.type === 'tug' || q.type === 'buzz') return;
+      var p = G.P[m.id], q = cq(); if (!p || !inQ(p) || q.type === 'tug' || q.type === 'buzz') return;
       var a = m.a, spot = G.spot && G.spot.indexOf(m.id) < 0;
+      if (!spot && (q.type === 'catch' || q.type === 'rps')) { partyMulti(p, q, a); return; }
+      if (G.ans[m.id]) return;
       if (spot) { if (a !== 0 && a !== 1) return; }
       else switch (q.type) {
         case 'mc': case 'poll': if (!(a >= 0 && a < q.options.length && a % 1 === 0)) return; break;
@@ -389,6 +434,9 @@
         case 'slider': a = Number(a); if (!isFinite(a)) return; a = Math.max(q.min, Math.min(q.max, a)); break;
         case 'cloud': a = String(a || '').toLowerCase().replace(/[^a-z0-9'\- \u00c0-\u024f]/g, '').trim().split(' ')[0].slice(0, 18); if (!a) return; if (isBad(a)) a = ''; break;
         case 'order': if (!Array.isArray(a) || a.length !== q.items.length) return; a = a.map(function (k) { return G.perm[k]; }); if (a.some(function (x) { return x == null; })) return; break;
+        case 'clock': case 'hold': a = Math.round(Number(a)); if (!(a >= 50 && a <= 90000)) return; break;
+        case 'react': a = Math.round(Number(a)); if (!isFinite(a)) return; if (a < 100) a = -1; if (a > 5000) return; break; /* < 100 ms is a guess, not a reaction */
+        case 'count': a = Math.round(Number(a)); if (!(a >= 0 && a <= 999)) return; break;
       }
       G.ans[m.id] = { a: a, t: G.limit - left(), s: spot };
       if (q.type === 'cloud' && a) G.words[a] = (G.words[a] || 0) + 1;
@@ -400,7 +448,9 @@
       G.limit = Math.round((q.type === 'tug' ? (q.seconds || q.time || 10) : (q.time || 20) * G.tmul) * 1000);
       G.endAt = Date.now() + G.limit; G.paused = false;
       /* read phase: the question alone for a few seconds before options and the timer (not for tap/buzz/word rounds) */
-      G.reading = !(q.type === 'tug' || q.type === 'buzz' || q.type === 'cloud'); G.rdEnd = Date.now() + READMS;
+      G.reading = !(q.type === 'tug' || q.type === 'buzz' || q.type === 'cloud' || isParty(q)); G.rdEnd = Date.now() + READMS;
+      G.pty = null; G.rpsPts = {};
+      if (isParty(q)) { G.pty = partyInit(q); G.limit = partyLimit(q); G.endAt = G.pty.t0 + G.limit; }
       G.perm = null;
       if (q.type === 'order') { var idx = q.items.map(function (_, k) { return k; }); do { G.perm = shuffle(idx); } while (q.items.length > 1 && G.perm.join() === idx.join()); }
       G.pairs = null; G.bye = null; G.spot = null;
@@ -415,6 +465,186 @@
       }
       G.ph = 'question'; render(); push();
     }
+    /* ================= party games (host side) ================= */
+    function partyInit(q) {
+      var o = { t0: Date.now() };
+      if (q.type === 'clock' || q.type === 'hold') o.tg = Math.round(q.target * 1000);
+      if (q.type === 'react') o.gd = 1500 + rnd(2500);
+      if (q.type === 'count') {
+        var mn = q.min, mx = q.max; o.n = mn + rnd(mx - mn + 1);
+        /* jittered grid so dots never pile up */
+        var cols = Math.ceil(Math.sqrt(o.n * 1.9)), rows = Math.ceil(o.n * 1.35 / cols) + 1, cells = [];
+        for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++) cells.push([r, c]);
+        o.dots = shuffle(cells).slice(0, o.n).map(function (rc) { return [+((rc[1] + .2 + Math.random() * .6) / cols * 100).toFixed(1), +((rc[0] + .2 + Math.random() * .6) / rows * 100).toFixed(1), +(.7 + Math.random() * .6).toFixed(2), rnd(4)]; });
+      }
+      if (q.type === 'catch') { o.n = q.flashes || 5; o.seq = []; for (var k = 0; k < o.n; k++) { var w = rnd(4); o.seq.push([w, (w + 1 + rnd(3)) % 4]); } }
+      if (q.type === 'rps') { o.j = 0; o.st = 0; o.until = o.t0 + RPS_PICK; o.hp = [rnd(3), rnd(3), rnd(3)]; o.res = []; }
+      return o;
+    }
+    function partyLimit(q) {
+      switch (q.type) {
+        case 'react': return G.pty.gd + 4500;
+        case 'catch': return G.pty.n * (CATCH_FL + CATCH_GAP) + CATCH_GAP + 900;
+        case 'rps': return 3 * (RPS_PICK + RPS_SHOW);
+        case 'count': return Math.round((q.time || 15) * G.tmul * 1000);
+        default: return Math.round((q.time || Math.round(q.target * 2 + 14)) * G.tmul * 1000);
+      }
+    }
+    function flashAt(now) {
+      var o = G.pty, per = CATCH_FL + CATCH_GAP, e = now - o.t0 - CATCH_GAP;
+      if (e < 0) return { k: 0, on: false };
+      var k = Math.floor(e / per), on = e - k * per < CATCH_FL;
+      if (k >= o.n) return { k: o.n, on: false, done: e > (o.n - 1) * per + CATCH_FL + 900 };
+      return { k: k, on: on, done: false };
+    }
+    function rpsPlayers() { return G.spot ? G.spot.map(function (id) { return G.P[id]; }).filter(Boolean) : actives().filter(inQ); }
+    function rpsPick(p, j) { var A = G.ans[p.id]; return A && A.a && A.a[j] != null ? A.a[j] : -1; }
+    function rpsAllPicked() { var j = G.pty.j, pl = rpsPlayers(); return pl.length > 0 && pl.every(function (p) { return rpsPick(p, j) >= 0; }); }
+    function partyMulti(p, q, a) {
+      /* catch: cumulative array of [colour, ms] per flash; rps: [throw, pick] */
+      var o = G.pty, A = G.ans[p.id] || (G.ans[p.id] = { a: [], t: G.limit - left(), s: false }), fresh = !A.a.length;
+      if (q.type === 'catch') {
+        if (!Array.isArray(a)) return;
+        var f = flashAt(Date.now());
+        for (var k = 0; k < Math.min(o.n, a.length); k++) {
+          var e = a[k]; if (!e || A.a[k] || k > f.k) continue;
+          var c = e[0] | 0, ms = Math.round(Number(e[1])); if (c < 0 || c > 3 || !(ms >= 80 && ms <= CATCH_FL + 800)) continue;
+          A.a[k] = [c, ms];
+        }
+      } else {
+        if (!Array.isArray(a)) return;
+        var j = a[0] | 0, c2 = a[1] | 0; if (j !== o.j || o.st !== 0 || c2 < 0 || c2 > 2 || A.a[j] != null) return;
+        A.a[j] = c2;
+      }
+      p.lastQ = G.qi; G.dirty = 1; saveSoon();
+      if (fresh || q.type === 'rps') push();
+    }
+    function rpsResolve() {
+      var o = G.pty, j = o.j, r = { j: j };
+      function add(p, v) { G.rpsPts[p.id] = (G.rpsPts[p.id] || 0) + v; }
+      if (G.grp.length) {
+        var maj = G.grp.map(function (g, gi) {
+          var c = [0, 0, 0]; P().forEach(function (p) { if (p.g === gi && inQ(p)) { var k = rpsPick(p, j); if (k >= 0) c[k]++; } });
+          var mx = Math.max.apply(null, c); if (!mx) return -1; var top = [0, 1, 2].filter(function (k) { return c[k] === mx; }); return top[rnd(top.length)];
+        });
+        var out = maj.map(function (m, gi) { var s = 0, n = 0; maj.forEach(function (m2, gj) { if (gj !== gi && (m >= 0 || m2 >= 0)) { s += rpsOut(m, m2); n++; } }); return n ? s / n : 0; });
+        P().forEach(function (p) { if (p.g >= 0 && inQ(p) && rpsPick(p, j) >= 0) add(p, out[p.g]); });
+        r.gp = maj.map(function (m, gi) { return [m, Math.round(out[gi] * 100) / 100]; });
+      } else if (G.pairs || G.spot) {
+        var prs = G.spot ? [G.spot] : G.pairs; r.opp = {};
+        prs.forEach(function (pr) {
+          var a = G.P[pr[0]], b = G.P[pr[1]]; if (!a || !b) return;
+          var pa = rpsPick(a, j), pb = rpsPick(b, j); add(a, rpsOut(pa, pb)); add(b, rpsOut(pb, pa)); r.opp[a.slot] = pb; r.opp[b.slot] = pa;
+        });
+        var by = G.bye && G.P[G.bye]; if (by) { add(by, rpsOut(rpsPick(by, j), o.hp[j])); r.opp[by.slot] = o.hp[j]; }
+        var best = prs[0] && G.P[prs[0][0]] && G.P[prs[0][1]] ? [G.P[prs[0][0]].name, rpsPick(G.P[prs[0][0]], j), G.P[prs[0][1]].name, rpsPick(G.P[prs[0][1]], j)] : null;
+        r.big = best;
+      } else {
+        var w = 0, d = 0, l = 0;
+        actives().filter(inQ).forEach(function (p) { var k = rpsPick(p, j); if (k < 0) return; var v = rpsOut(k, o.hp[j]); add(p, v); if (v === 1) w++; else if (v) d++; else l++; });
+        r.hp = o.hp[j]; r.wdl = [w, d, l];
+      }
+      o.res[j] = r;
+    }
+    function partyTick() {
+      var q = cq(), o = G.pty, now = Date.now();
+      if (q.type === 'catch') {
+        var f = flashAt(now), k2 = f.k + (f.on ? 'on' : 'off');
+        if (k2 !== o.fkey) { o.fkey = k2; o.cur = f; G.dirty = 1; partyDraw(); push(); }
+        if (f.done) reveal();
+        return true;
+      }
+      if (q.type === 'rps') {
+        if (o.st === 0 && (now >= o.until || rpsAllPicked())) { rpsResolve(); o.st = 1; o.until = now + RPS_SHOW; G.dirty = 1; partyDraw(); push(); }
+        else if (o.st === 1 && now >= o.until) { if (o.j >= 2) { reveal(); return true; } o.j++; o.st = 0; o.until = now + RPS_PICK; G.dirty = 1; partyDraw(); push(); }
+        return true;
+      }
+      if (q.type === 'react' && !o.went && now >= o.t0 + o.gd) { o.went = 1; partyDraw(); }
+      if (q.type === 'count' && !o.hid && now >= o.t0 + 2200) { o.hid = 1; partyDraw(); }
+      return false;
+    }
+    function partyScore(q, rv, all) {
+      var o = G.pty, t = q.type, got = [];
+      all.filter(inQ).forEach(function (p) {
+        var A = G.ans[p.id]; p.pv = null; p.pv2 = null; p.pl = 0; p.pm = Infinity;
+        if (A && A.s) return;
+        var m = Infinity, g = 0, v = null;
+        if (A) switch (t) {
+          case 'clock': case 'hold': { var err = Math.abs(A.a - o.tg); v = A.a; m = err; g = 1000 * Math.max(0, 1 - err / Math.max(1500, o.tg * .35)); break; }
+          case 'react': v = A.a; if (A.a >= 0) { m = A.a; g = 1000 * Math.max(.1, Math.min(1, 1 - (A.a - 160) / 900)); } break;
+          case 'count': v = A.a; m = Math.abs(A.a - o.n); g = 1000 * Math.max(0, 1 - m / Math.max(4, o.n * .5)); break;
+          case 'catch': { var c = 0, ms = 0; A.a.forEach(function (e, k) { if (e && e[0] === o.seq[k][1]) { c++; ms += e[1]; g += 200 * (1 - Math.min(1, e[1] / CATCH_FL) / 2); } }); v = c; p.pv2 = c ? Math.round(ms / c) : 0; m = c ? -c * 1e5 + ms / c : Infinity; break; }
+          case 'rps': { var pts = G.rpsPts[p.id] || 0; v = pts; m = -pts; g = 1000 * pts / 3; break; }
+        }
+        p.gain = G.calm ? (m === Infinity ? 0 : 500) : Math.round(g); p.pv = v; p.pm = m;
+        if (m !== Infinity) got.push(p);
+      });
+      got.sort(function (a, b) { return a.pm - b.pm; });
+      got.forEach(function (p, i) { p.pl = i && got[i - 1].pm === p.pm ? got[i - 1].pl : i + 1; });
+      var n = got.length, cut = G.mode === 'last' ? n - (n >= 2 ? Math.max(1, Math.floor(n / 3)) : 0) : Math.max(1, Math.ceil(n / 2));
+      all.filter(inQ).forEach(function (p) { var A = G.ans[p.id]; if (A && A.s) return; p.cor = p.pm !== Infinity && p.pl <= cut ? 1 : 0; });
+      rv.pty = t; rv.talk = ''; rv.why = '';
+      var show = function (k) { return got.slice(0, k).map(function (p) { return t === 'catch' ? [p.name, p.pv, p.pv2] : [p.name, p.pv]; }); };
+      if (t === 'clock' || t === 'hold') { rv.tg = o.tg; rv.vals = show(150); }
+      if (t === 'react') { rv.vals = show(8); rv.fs = all.filter(function (p) { var A = G.ans[p.id]; return A && !A.s && A.a < 0; }).length; }
+      if (t === 'count') { rv.n = o.n; rv.vals = show(150); }
+      if (t === 'catch') { rv.vals = show(8); rv.nf = o.n; }
+      if (t === 'rps') { rv.vals = show(8); rv.rps = o.res; }
+      if (G.grp.length && t !== 'rps' && t !== 'catch') rv.gerr = G.grp.map(function (g, gi) {
+        var mem = got.filter(function (p) { return p.g === gi; }); return mem.length ? Math.round(mem.reduce(function (a, p) { return a + p.pm; }, 0) / mem.length) : null;
+      });
+    }
+    /* ---- party big screen ---- */
+    function dotsHTML(o) { return '<div class="dotf">' + o.dots.map(function (d) { return '<i style="left:' + d[0] + '%;top:' + d[1] + '%;--s:' + d[2] + ';--c:var(--a' + d[3] + ')"></i>'; }).join('') + '</div>'; }
+    function handsHTML(a, b, la, lb) { return '<div class="hands"><div><span class="hand slam">' + (a >= 0 ? RPSE[a] : '·') + '</span><small>' + esc(la) + '</small></div><b class="vs">vs</b><div><span class="hand slam">' + (b >= 0 ? RPSE[b] : '·') + '</span><small>' + esc(lb) + '</small></div></div>'; }
+    function partyInner() {
+      var q = cq(), o = G.pty, t = q.type;
+      switch (t) {
+        case 'clock': return '<div class="bigtg num">' + secs(o.tg) + '<small>s</small></div><div class="ptip">Start. Count in your head. Stop.</div>';
+        case 'hold': return '<div class="bigtg num">' + secs(o.tg) + '<small>s</small></div><div class="ptip">Hold the button. Let go on time.</div>';
+        case 'react': return o.went ? '<div class="bigword go">GO!</div>' : '<div class="bigword wait">Wait for it…</div>';
+        case 'count': return o.hid ? '<div class="bigword">How many?</div><div class="ptip">Guess on your phone</div>' : dotsHTML(o);
+        case 'catch': {
+          var f = o.cur || flashAt(Date.now());
+          if (f.on) { var e = o.seq[f.k]; return '<div class="stroop" style="color:var(--st' + e[1] + ')">' + STC[e[0]] + '</div><div class="ptip">Tap the ink colour · ' + (f.k + 1) + ' / ' + o.n + '</div>'; }
+          return '<div class="bigword dim">' + (f.k >= o.n ? 'Done!' : f.k ? 'Next…' : 'Get ready…') + '</div><div class="ptip">Tap the INK colour, not the word</div>';
+        }
+        case 'rps': {
+          var hd = '<div class="ptip">Throw ' + (o.j + 1) + ' of 3</div>';
+          if (o.st === 0) return '<div class="hands"><div><span class="hand shake">✊</span></div><b class="vs">vs</b><div><span class="hand shake">✊</span></div></div>' + hd.replace('</div>', ' · pick on your phone</div>');
+          var r = o.res[o.j] || {};
+          if (r.gp) return '<div class="gph">' + r.gp.map(function (x, gi) { return '<div style="--c:' + G.grp[gi].color + '"><span class="hand slam">' + (x[0] >= 0 ? RPSE[x[0]] : '·') + '</span><b style="color:' + txc(G.grp[gi].color) + '">' + esc(G.grp[gi].name) + '</b><small>' + (x[1] === 1 ? 'wins' : x[1] === 0 ? 'loses' : x[1] === .5 ? 'draw' : Math.round(x[1] * 100) + '%') + '</small></div>'; }).join('') + '</div>' + hd;
+          if (r.big) return handsHTML(r.big[1], r.big[3], r.big[0], r.big[2]) + hd;
+          if (r.hp != null) return '<div class="hands one"><div><span class="hand slam">' + RPSE[r.hp] + '</span><small>The screen threw ' + RPSN[r.hp] + '</small></div></div><div class="ptip">' + r.wdl[0] + ' won · ' + r.wdl[1] + ' drew · ' + r.wdl[2] + ' lost</div>';
+          return hd;
+        }
+      }
+      return '';
+    }
+    function partyDraw() { var el = $(stage, '.pty'); if (el) el.innerHTML = partyInner(); }
+    function rankRows(rows, fmtv) { var fv = rows.map(fmtv); return '<div class="rlist">' + rows.map(function (r, i) { var rk = fv.indexOf(fv[i]); return '<div class="glass' + (rk === 0 ? ' first' : '') + '"><span class="rk">' + ordn(rk + 1) + '</span><span class="nmm">' + esc(r[0]) + '</span><span class="sc num">' + fmtv(r) + '</span></div>'; }).join('') + '</div>'; }
+    function partyReveal(rv) {
+      var t = rv.pty, gl = '', none = '<div class="big-hint">No results this time</div>';
+      if (rv.gerr) gl = '<div class="gerr">' + G.grp.map(function (g, gi) { var v = rv.gerr[gi]; return '<span style="color:' + txc(g.color) + '">' + esc(g.name) + ' <b>' + (v == null ? '–' : t === 'react' ? v + ' ms' : t === 'count' ? '±' + v : '±' + secs(v) + ' s') + '</b></span>'; }).join('') + '<small>' + (t === 'react' ? 'average reaction' : 'average miss') + '</small></div>';
+      if (t === 'clock' || t === 'hold' || t === 'count') {
+        var c = t === 'count' ? rv.n : rv.tg, vals = rv.vals || [];
+        var R = Math.max(t === 'count' ? 5 : 800, vals.reduce(function (a, v) { return Math.max(a, Math.abs(v[1] - c)); }, 0)) * 1.1;
+        var pos = function (v) { return Math.max(1, Math.min(99, 50 + (v - c) / R * 50)); };
+        var lab = function (v) { return t === 'count' ? String(v) : secs(v) + ' s'; };
+        var line = '<div class="nline"><div class="track">' + vals.map(function (v) { return '<span class="pin" style="left:' + pos(v[1]) + '%"></span>'; }).join('') + '<span class="ans" style="left:50%"><span>' + lab(c) + '</span></span></div><div class="ends"><span>' + lab(t === 'count' ? Math.max(0, Math.round(c - R)) : Math.max(0, c - R)) + '</span><span>' + lab(t === 'count' ? Math.round(c + R) : c + R) + '</span></div></div>';
+        var top = vals.slice(0, 3);
+        return (t === 'count' ? '<div class="center cnth"><span class="q">There were</span><div class="hero">' + c + '</div></div>' : '') + line + (top.length ? '<div class="top3">' + top.map(function (v, i) { return '<div class="glass"><span class="rk">' + ordn(i + 1) + '</span><b>' + esc(v[0]) + '</b><span class="num">' + lab(v[1]) + '</span></div>'; }).join('') + '</div>' : none) + gl;
+      }
+      if (t === 'react') return (rv.vals.length ? rankRows(rv.vals.slice(0, 5), function (r) { return r[1] + ' ms'; }) : none) + (rv.fs ? '<div class="ptip">' + plural(rv.fs, 'false start') + '</div>' : '') + gl;
+      if (t === 'catch') return rv.vals.length ? rankRows(rv.vals.slice(0, 5), function (r) { return r[1] + ' / ' + rv.nf + ' <small>' + secs(r[2]) + ' s</small>'; }) : none;
+      if (t === 'rps') {
+        var sum = '';
+        if (!G.grp.length && !G.pairs && !G.spot) sum = '<div class="ptip">The screen threw ' + rv.rps.map(function (r) { return RPSE[r.hp]; }).join(' ') + '</div>';
+        if (G.grp.length) sum = '<div class="gerr">' + G.grp.map(function (g, gi) { return '<span style="color:' + txc(g.color) + '">' + esc(g.name) + ' <b>' + rv.rps.map(function (r) { var x = r.gp && r.gp[gi]; return x && x[0] >= 0 ? RPSE[x[0]] : '·'; }).join(' ') + '</b></span>'; }).join('') + '</div>';
+        return (rv.vals.length ? rankRows(rv.vals.slice(0, 5), function (r) { return halves(r[1]) + ' / 3'; }) : none) + sum;
+      }
+      return '';
+    }
     function endRead() {
       if (!G || G.ph !== 'question' || !G.reading) return;
       G.reading = false; G.endAt = Date.now() + G.limit; G.dirty = 1; render(); push();
@@ -424,12 +654,19 @@
       return G.grp.map(function (g, gi) { var mem = all.filter(function (p) { return p.g === gi && (counts(p) || G.taps[p.id]); }); var s = mem.reduce(function (a, p) { return a + (G.taps[p.id] || 0); }, 0); return mem.length ? s / mem.length : 0; });
     }
     function duelWin(w, l, both, m) {
-      /* winner 700-1000 by speed (so duels rarely tie), loser +300 if also right */
-      var A = G.ans[w.id]; w.gain = G.calm || !A ? 1000 : 700 + Math.round(300 * (1 - Math.min(1, A.t / G.limit)));
+      /* winner 700-1000 by speed (party games: by how good the result was), loser +300 if also in it */
+      var A = G.ans[w.id]; w.gain = G.calm || !A ? 1000 : isParty(cq()) ? 700 + Math.round(.3 * Math.min(1000, w.gain || 0)) : 700 + Math.round(300 * (1 - Math.min(1, A.t / G.limit)));
       l.gain = both ? 300 : 0; w.w++; l.l++;
       w.du = [1, Math.round(m / 100), l.name]; l.du = [0, Math.round(m / 100), w.name];
     }
     function duelOf(a, b) {
+      if (isParty(cq())) {
+        var ma = a.pm == null ? Infinity : a.pm, mb = b.pm == null ? Infinity : b.pm;
+        if (ma === Infinity && mb === Infinity) return null;
+        if (ma === mb) return { draw: true };
+        var wp = ma < mb ? a : b, timed = /clock|hold|react/.test(cq().type);
+        return { w: wp, l: wp === a ? b : a, m: timed && ma !== Infinity && mb !== Infinity ? Math.abs(ma - mb) : 0, both: ma !== Infinity && mb !== Infinity };
+      }
       var A = G.ans[a.id], B = G.ans[b.id];
       var ta = a.cor === 1 ? A.t : Infinity, tb = b.cor === 1 ? B.t : Infinity;
       if (ta === Infinity && tb === Infinity) return null;
@@ -440,7 +677,8 @@
       if (!G || G.ph !== 'question') return;
       var q = cq(), type = q.type, L = G.limit, all = P(), rv = { type: type }, ci = -1;
       function spd(t) { return G.calm ? 1000 : Math.round(1000 * (1 - Math.min(1, t / L) / 2)); }
-      all.forEach(function (p) { p.prevScore = p.score; p.gain = 0; p.cor = -1; p.du = null; p.wasOut = G.mode === 'last' && p.out; });
+      all.forEach(function (p) { p.prevScore = p.score; p.gain = 0; p.cor = -1; p.du = null; p.wasOut = G.mode === 'last' && p.out; p.pv = p.pl = null; });
+      var party = isParty(q); if (party) partyScore(q, rv, all);
       if (type === 'mc') ci = q.answer; if (type === 'tf') ci = q.answer ? 0 : 1;
       if (type === 'mc' || type === 'tf' || type === 'poll') {
         var nopt = type === 'tf' ? 2 : q.options.length, dist = []; for (var i = 0; i < nopt; i++) dist.push(0);
@@ -477,7 +715,7 @@
       }
       all.filter(inQ).forEach(function (p) {
         if (p.wasOut) { p.gain = p.cor === 1 ? 100 : 0; return; }
-        if (p.cor === 1) { p.streak++; if (!G.calm && type !== 'buzz') p.gain += Math.min(500, 100 * (p.streak - 1)); }
+        if (p.cor === 1) { p.streak++; if (!G.calm && type !== 'buzz' && !party) p.gain += Math.min(500, 100 * (p.streak - 1)); }
         else if (p.cor === 0) p.streak = 0;
       });
       if (G.mode === 'last' && isScored(q)) {
@@ -492,17 +730,19 @@
           var a = G.P[pr[0]], b = G.P[pr[1]]; if (!a || !b) return;
           var r = duelOf(a, b);
           if (!r) { a.gain = b.gain = 0; a.du = [3, 0, b.name]; b.du = [3, 0, a.name]; return; }
+          if (r.draw) { a.gain = b.gain = 400; a.du = [4, 0, b.name]; b.du = [4, 0, a.name]; return; }
           duelWin(r.w, r.l, r.both, r.m);
           cands.push(r);
         });
-        var by = G.bye && G.P[G.bye]; if (by) { by.gain = by.cor === 1 ? 500 : 0; by.du = [2, 0, '']; }
+        var by = G.bye && G.P[G.bye]; if (by) { by.gain = party ? Math.round(by.gain / 2) : by.cor === 1 ? 500 : 0; by.du = [2, 0, '']; }
         cands.sort(function (x, y) { return (y.both - x.both) || (x.both ? x.m - y.m : 0) || (y.w.score + y.l.score) - (x.w.score + x.l.score); });
         if (cands[0]) rv.dor = [cands[0].w.name, cands[0].l.name, Math.round(cands[0].m / 100) / 10, cands[0].both ? 1 : 0];
       }
       if (G.spot) {
         var sa = G.P[G.spot[0]], sb = G.P[G.spot[1]];
         if (sa && sb) {
-          var sr = duelOf(sa, sb), wi = sr ? (sr.w === sa ? 0 : 1) : -1;
+          var sr = duelOf(sa, sb); if (sr && sr.draw) sr = null;
+          var wi = sr ? (sr.w === sa ? 0 : 1) : -1;
           if (sr) duelWin(sr.w, sr.l, sr.both, sr.m);
           var right = 0;
           all.forEach(function (p) { var A = G.ans[p.id]; if (A && A.s) { p.cor = A.a === wi ? 1 : 0; p.gain = p.cor ? 200 : 0; right += p.cor; } });
@@ -518,8 +758,8 @@
         g.la = Math.round(sum / mem.length); g.lp = type === 'buzz' ? 0 : Math.round(took / mem.length * 100); g.score += g.la + g.lp;
       });
       ranks();
-      rv.why = q.why || ''; rv.talk = type === 'tug' || type === 'buzz' ? '' : q.talk || TALK[G.qi % TALK.length];
-      if (isScored(q)) { var judged = all.filter(function (p) { return inQ(p) && !p.wasOut && p.cor >= 0 && !(G.ans[p.id] && G.ans[p.id].s); }); rv.pr = judged.length ? Math.round(judged.filter(function (p) { return p.cor === 1; }).length / judged.length * 100) : null; }
+      rv.why = party ? '' : q.why || ''; rv.talk = type === 'tug' || type === 'buzz' || party ? '' : q.talk || TALK[G.qi % TALK.length];
+      if (isScored(q) && !party) { var judged = all.filter(function (p) { return inQ(p) && !p.wasOut && p.cor >= 0 && !(G.ans[p.id] && G.ans[p.id].s); }); rv.pr = judged.length ? Math.round(judged.filter(function (p) { return p.cor === 1; }).length / judged.length * 100) : null; }
       if (type === 'cloud') rv.words = topWords(36);
       if (type === 'slider') {
         /* stats only from real slider answers: spotlight predictions (A.s) are 0/1 picks, not values */
@@ -567,6 +807,7 @@
         if (q.options) o.o = q.options;
         if (q.type === 'slider') { o.mn = q.min; o.mx = q.max; }
         if (q.type === 'order') o.it = G.perm.map(function (k) { return q.items[k]; });
+        if (G.pty && G.pty.tg) o.tg = G.pty.tg;
         s.q = o;
       }
       if (G.ph === 'question') {
@@ -576,12 +817,23 @@
         if (G.spot) s.sp = G.spot.map(function (id) { return [sl(id), G.P[id] ? G.P[id].name : '']; });
         s.lt = {}; P().forEach(function (p) { if (p.from > G.qi) s.lt[p.slot] = 1; });
         /* answered slots = an ack, so a phone whose answer got lost (flaky signal, host reload) sends it again */
-        if (!G.reading && cq().type !== 'tug' && cq().type !== 'buzz') s.aq = P().filter(function (p) { return G.ans[p.id]; }).slice(0, 300).map(function (p) { return p.slot; });
+        var pt = G.pty, qt = cq().type, now = Date.now();
+        if (pt) {
+          s.pe = now - pt.t0;
+          if (qt === 'react') s.gd = pt.gd;
+          if (qt === 'catch') { var f = flashAt(now); s.fl = f.on ? [f.k, 1, pt.seq[f.k][0], pt.seq[f.k][1], pt.n] : [f.k, 0, -1, -1, pt.n]; }
+          if (qt === 'rps') {
+            s.rp = [pt.j, pt.st, Math.max(0, pt.until - now)];
+            var rr = pt.st === 1 && pt.res[pt.j];
+            if (rr) { if (rr.opp) s.rpo = rr.opp; if (rr.hp != null) s.rph = rr.hp; if (rr.gp) s.rpg = rr.gp; }
+          }
+        }
+        if (!G.reading && qt !== 'tug' && qt !== 'buzz' && qt !== 'catch' && qt !== 'rps') s.aq = P().filter(function (p) { return G.ans[p.id]; }).slice(0, 300).map(function (p) { return p.slot; });
       }
-      if (G.ph === 'reveal' && G.rv) s.rv = { ci: G.rv.ci, ans: G.rv.ans, why: G.rv.why, spot: G.rv.spot, ty: G.rv.type };
+      if (G.ph === 'reveal' && G.rv) s.rv = { ci: G.rv.ci, ans: G.rv.ans, why: G.rv.why, spot: G.rv.spot, ty: G.rv.type, pty: G.rv.pty, tg: G.rv.tg, n: G.rv.n, nf: G.rv.nf };
       if (G.ph === 'reveal' || G.ph === 'board' || G.ph === 'podium') {
         s.res = {}; var dr = G.mode === 'duel' ? (s.dr = {}) : null;
-        P().slice(0, 300).forEach(function (p) { s.res[p.slot] = [p.gain, p.rank, p.cor, p.streak, p.out ? 1 : 0, p.score]; if (dr && p.du && G.ph === 'reveal') dr[p.slot] = p.du; });
+        P().slice(0, 300).forEach(function (p) { s.res[p.slot] = [p.gain, p.rank, p.cor, p.streak, p.out ? 1 : 0, p.score]; if (G.ph === 'reveal' && G.rv && G.rv.pty) s.res[p.slot].push(p.pv, p.pl, p.pv2); if (dr && p.du && G.ph === 'reveal') dr[p.slot] = p.du; });
         if (!G.calm) s.top = sorted().slice(0, 10).map(function (p) { return [p.name, p.score]; });
       }
       if (G.mode === 'last') s.al = actives().length;
@@ -667,18 +919,20 @@
       else if (t === 'order') body = '<div class="olist">' + G.perm.map(function (k, i) { return '<div class="glass"><b>' + 'ABCDE'[i] + '</b>' + esc(q.items[k]) + '</div>'; }).join('') + '</div>';
       else if (t === 'tug') body = '<div class="tugbox live"></div>';
       else if (t === 'buzz') body = '<div class="buzzq live"></div>';
+      if (isParty(q)) body = '<div class="pty ' + t + '">' + partyInner() + '</div>';
       if (G.spot) body = '<div class="duo"><div class="p glass">' + esc(G.P[G.spot[0]] ? G.P[G.spot[0]].name : '') + '<small>in the spotlight</small></div><span class="vs">VS</span><div class="p glass">' + esc(G.P[G.spot[1]] ? G.P[G.spot[1]].name : '') + '<small>in the spotlight</small></div></div>' + body;
       if (G.reading) {
         scr('readq', '<div class="qtop">' + qTag() + '</div><div class="qtext">' + esc(qText(q)) + '</div><div class="readit"><span class="mark" aria-hidden="true"></span>Read it</div>');
         return;
       }
-      scr('qs' + (t === 'cloud' || t === 'buzz' || t === 'tug' ? ' free' : ''), '<div class="qtop">' + qTag() + ringHTML() + '</div><div class="qtext">' + esc(qText(q)) + '</div>' + body +
+      scr('qs' + (t === 'cloud' || t === 'buzz' || t === 'tug' || isParty(q) ? ' free' : ''), '<div class="qtop">' + qTag() + ringHTML() + '</div><div class="qtext">' + esc(qText(q)) + '</div>' + body +
         '<div class="answered"><span class="ac" aria-live="polite"></span><div class="dots"></div></div>');
       G.dirty = 1; tickRing(true); liveUpd();
     }
     function tickRing() {
       var r = $(stage, '.ring'); if (!r || G.reading) return;
       var l = left(), f = G.limit ? l / G.limit : 0, sec = Math.ceil(l / 1000);
+      if (G.pty && cq().type === 'rps') { l = G.pty.st === 0 ? Math.max(0, G.pty.until - Date.now()) : 0; f = l / RPS_PICK; sec = Math.ceil(l / 1000); }
       $(r, '.fg').style.strokeDashoffset = String(276.5 * (1 - f));
       r.classList.toggle('hot', sec <= 5 && !G.paused); r.classList.toggle('paused', !!G.paused);
       $(r, 'b').textContent = G.paused ? 'Paused' : sec;
@@ -689,7 +943,9 @@
       if (!G.dirty || G.reading) return; G.dirty = 0;
       var q = cq(), t = q.type, el = $(stage, '.live');
       var need = actives().filter(inQ), n = need.length, na = need.filter(function (p) { return G.ans[p.id] || G.taps[p.id] || G.bz.indexOf(p.id) >= 0; }).length;
-      var ac = $(stage, '.ac'), txt = t === 'tug' ? na + ' / ' + n + ' tapping' : t === 'buzz' ? G.bz.length + ' buzzed' : na + ' / ' + n + ' answered';
+      if (t === 'rps') { need = rpsPlayers(); n = need.length; na = need.filter(function (p) { return rpsPick(p, G.pty.j) >= 0; }).length; }
+      var verb = { clock: 'stopped', hold: 'done', react: 'tapped', count: 'guessed', catch: 'playing', rps: 'picked' }[t] || 'answered';
+      var ac = $(stage, '.ac'), txt = t === 'tug' ? na + ' / ' + n + ' tapping' : t === 'buzz' ? G.bz.length + ' buzzed' : na + ' / ' + n + ' ' + verb;
       if (ac && ac.textContent !== txt) ac.textContent = txt;
       var dots = $(stage, '.dots'); if (dots) { var k = Math.min(n, 80), on = Math.round(n ? na / n * k : 0), h = ''; for (var i = 0; i < k; i++) h += '<i' + (i < on ? ' class="on"' : '') + '></i>'; dots.innerHTML = h; }
       if (!el) return;
@@ -734,8 +990,9 @@
         if (G.grp.length) body = '<div class="center"><span class="q">Tug of war won by</span><div class="hero" style="color:' + txc(G.grp[rv.win].color) + '">' + esc(G.grp[rv.win].name) + '</div><span class="q">' + G.grp.map(function (g, i) { return esc(g.name) + ': ' + rv.tug[i] + ' taps each'; }).join(' · ') + '</span></div>';
         else body = '<div class="center"><span class="q">Fastest fingers</span><div class="hero">' + (rv.top[0] ? esc(rv.top[0][0]) : 'No taps') + '</div><span class="q">' + rv.top.map(function (x) { return esc(x[0]) + ' ' + x[1]; }).join(' · ') + '</span></div>';
       }
+      else if (rv.pty) body = '<div class="pres ' + t + '">' + partyReveal(rv) + '</div>';
       else if (t === 'buzz') body = '<div class="center"><span class="q">Answer</span><div class="hero" style="font-size:max(28px,7cqh)">' + esc(q.answer) + '</div><span class="q" style="font-size:max(16px,2.8cqh)">' + (rv.bw ? esc(rv.bw) + ' takes +1,000' : 'Nobody got it this time') + '</span></div>';
-      if (rv.dor) side = '<div class="glass" style="--x:0"><h4>Duel of the round</h4><b>' + esc(rv.dor[0]) + '</b> beat <b>' + esc(rv.dor[1]) + '</b>' + (rv.dor[3] ? ' by ' + rv.dor[2] + ' s' : '') + '</div>';
+      if (rv.dor) side = '<div class="glass" style="--x:0"><h4>Duel of the round</h4><b>' + esc(rv.dor[0]) + '</b> beat <b>' + esc(rv.dor[1]) + '</b>' + (rv.dor[3] && rv.dor[2] ? ' by ' + rv.dor[2] + ' s' : '') + '</div>';
       if (rv.spot) side = '<div class="glass"><h4>Spotlight duel</h4>' + (rv.spot[2] < 0 ? 'Neither got it. ' : '<b>' + esc(rv.spot[rv.spot[2]]) + '</b> wins. ') + rv.spot[3] + ' predicted right (+200)</div>';
       if (G.mode === 'last' && isScored(q)) side = '<div class="glass"><h4>Last one standing</h4>' + (rv.kon ? '<b>' + rv.kon + '</b> knocked out · ' : rv.saved ? 'Everyone missed, so everyone survives · ' : 'Nobody out · ') + '<b>' + rv.al + '</b> still standing</div>';
       var why = (rv.why ? '<div class="glass"><h4>Why</h4>' + esc(rv.why) + '</div>' : '') + side + (rv.talk ? '<div class="glass talk"><h4>Talk about it</h4>' + esc(rv.talk) + '</div>' : '');
@@ -795,7 +1052,8 @@
       if (ph === 'lobby') h = b('back', 'Change setup') + b('players', 'Players') + '<span class="sp"></span>' + b('next', 'Start game', ' ', 'Start (Space)');
       else if (ph === 'question' && G.reading) h = b('players', 'Players') + b('end', 'End game') + '<span class="sp"></span>' + b('next', 'Show answers', ' ', 'Show answers now (Space)');
       else if (ph === 'question') {
-        h = b('pause', G.paused ? 'Resume' : 'Pause') + b('add', '+10 s') + b('skip', 'Skip') + b('players', 'Players') + b('end', 'End game');
+        var sched = q.type === 'catch' || q.type === 'rps' || q.type === 'react';
+        h = (sched ? '' : b('pause', G.paused ? 'Resume' : 'Pause') + b('add', '+10 s')) + b('skip', 'Skip') + b('players', 'Players') + b('end', 'End game');
         if (q.type === 'buzz') h += '<span class="sp"></span>' + b('peek', 'Peek answer') + b('wrong', 'Wrong', 'ghost') + b('right', 'Correct', 'green');
         else h += '<span class="sp"></span>' + b('next', 'Reveal', ' ', 'Reveal (Space)');
       } else if (ph === 'reveal' || ph === 'board') {
@@ -812,12 +1070,14 @@
       if (G && G.ph === 'lobby' && Date.now() - lastLobby > 1200) { lastLobby = Date.now(); if (G.order.some(function (id) { var p = G.P[id]; return p && Date.now() - p.at < 4000; })) lobbyNames(); }
       if (!G || G.ph !== 'question') return;
       if (G.reading) { if (Date.now() >= G.rdEnd) endRead(); return; }
+      if (G.pty && partyTick()) { if (G.ph === 'question') { tickRing(); liveUpd(); } return; }
       tickRing(); liveUpd();
       if (!G.paused && left() <= 0) reveal();
     }
     function act(a, el) {
       switch (a) {
-        case 'pack': S.pack = +el.dataset.i; S.step = 'mode'; S.calm = null; renderSetup(); stage.scrollTop = 0; break;
+        case 'pack': S.pack = +el.dataset.i; S.step = 'mode'; S.calm = null; if (PK[S.pack].mode) S.mode = PK[S.pack].mode; renderSetup(); stage.scrollTop = 0; break;
+        case 'more': S.more = !S.more; renderSetup(); break;
         case 'mode': S.mode = el.dataset.m; renderSetup(); break;
         case 'nt': S.nt = +el.dataset.n; renderSetup(); break;
         case 'addroom': S.rooms.push('Room ' + (S.rooms.length + 1)); renderSetup(); break;
@@ -858,7 +1118,7 @@
       if (e.code === 'Space' || e.key === ' ') { if (G) { e.preventDefault(); if (e.repeat) return; if (G.ph === 'question' && !G.reading && cq().type === 'buzz' && G.bz[G.bzi]) return; next(); } }
       else if (e.key === 'Escape' && drawerOpen) drawer(false);
       else if (e.key === 'f' || e.key === 'F') act('fs');
-      else if ((e.key === 'p' || e.key === 'P') && G && G.ph === 'question' && !G.reading) act('pause');
+      else if ((e.key === 'p' || e.key === 'P') && G && G.ph === 'question' && !G.reading && !/catch|rps|react/.test(cq().type)) act('pause');
     }
     app.addEventListener('click', onClick); document.addEventListener('keydown', onKey);
     window.PTDebug = { get G() { return G; }, csv: function () { return G && csv(); }, next: next, judge: judge, act: act };
@@ -936,7 +1196,7 @@
       tbar();
     }, 250);
     function tbar() {
-      var tb = $(root, '.tbar'); var on = me.welcomed && s && s.ph === 'question' && s.lm && !s.rd && !(s.lt && s.lt[me.slot]);
+      var tb = $(root, '.tbar'); var on = me.welcomed && s && s.ph === 'question' && s.lm && !s.rd && !(s.lt && s.lt[me.slot]) && !(s.q && /catch|rps|react/.test(s.q.ty));
       tb.hidden = !on; if (!on) return;
       var l = s.ps ? s.lf : Math.max(0, s.lf - (Date.now() - recvAt)), sec = s.ps ? 'II' : String(Math.ceil(l / 1000));
       $(tb, 'i').style.width = (l / s.lm * 100).toFixed(1) + '%';
@@ -948,14 +1208,20 @@
       if (me.kicked) return 'kick';
       if (!s) return key === 'code' ? 'code' : 'conn';
       if (!me.welcomed) return me.joined ? 'joining' : 'name';
-      return s.ph + ':' + s.qi + ':' + (s.rd ? 'r' : '') + (s.ph === 'question' && answered.get(s.qi) != null ? 'a' : '') + (s.lt && s.lt[me.slot] ? 'l' : '');
+      return s.ph + ':' + s.qi + ':' + (s.rd ? 'r' : '') + (s.ph === 'question' && answered.get(s.qi) != null ? 'a' : '') + (s.lt && s.lt[me.slot] ? 'l' : '') + (s.ph === 'question' ? partyKey() : '');
+    }
+    function partyKey() {
+      var mine = answered.get(s.qi) || [];
+      if (s.fl) return ':f' + s.fl[0] + s.fl[1] + (mine[s.fl[0]] ? 'x' : '');
+      if (s.rp) return ':r' + s.rp[0] + s.rp[1] + (mine[s.rp[0]] != null ? 'x' : '');
+      return '';
     }
     function render(force) {
       topbar();
       var k = kf();
       if (k === 'code' || k === 'conn') return;
       if (!force && k === key) return partial();
-      key = k; clearInterval(tapIv); tapIv = 0;
+      key = k; clearInterval(tapIv); tapIv = 0; clearTimeout(pp.tm); cancelAnimationFrame(pp.raf); pp = {};
       if (res()) me.outQ = !!res()[4];
       if (k === 'kick') return setBody('<div class="center-p"><h2>You were removed from this game</h2><p class="q">Ask the host if this was a mistake.</p><button class="btn" data-a="another">Join another game</button></div>');
       if (k === 'name') return nameScreen();
@@ -975,7 +1241,7 @@
       setBody('<div class="center-p"><div class="orb" style="--c:' + gc() + ';--ct:' + ink(gc()) + '">' + esc(me.name.charAt(0).toUpperCase()) + '</div><h2>You\'re in!</h2><p>' + esc(me.name) + (g ? ' · <b style="color:' + txc(g[1]) + '">' + esc(g[0]) + '</b>' : '') + '</p><p class="q">Watch the big screen. The game starts soon.</p></div>');
     }
     function qHead() { return '<div class="pq"><small>' + (s.qi + 1) + ' / ' + s.qn + ' · ' + (s.q.ty === 'tug' && !s.gr ? 'Fastest fingers' : TL[s.q.ty]) + '</small>' + esc(s.q.q) + '</div>'; }
-    var sentAt = 0;
+    var sentAt = 0, pp = {};
     function lock(a) { answered.set(s.qi, a); sentAt = Date.now(); send({ t: 'answer', id: id, q: s.qi, a: a }); render(true); }
     function resendIfLost() {
       if (!s || s.ph !== 'question' || s.rd || !s.aq || !me.slot || s.aq.indexOf(me.slot) >= 0 || Date.now() - sentAt < 2500) return;
@@ -987,7 +1253,7 @@
       if (s.lt && s.lt[me.slot]) return setBody('<div class="center-p"><div class="orb" style="--c:' + gc() + ';--ct:' + ink(gc()) + '">✓</div><h2>You\'re in</h2><p class="q">Jump in on the next question.</p></div>');
       if (s.rd) return setBody(h + '<div class="center-p readit-p"><span class="mark" aria-hidden="true"></span><h2>Read it</h2><p class="q">Answers appear in a moment.</p></div>');
       var du = s.du && s.du[me.slot];
-      if (du != null) vs = '<div class="vs">' + (du ? 'Duel: you vs <b>' + esc(du) + '</b>' : 'Bye this round: answer right for +500') + '</div>';
+      if (du != null) vs = '<div class="vs">' + (du ? 'Duel: you vs <b>' + esc(du) + '</b>' : 'Bye this round: play for half points') + '</div>';
       if (s.sp) {
         var inSp = s.sp.some(function (x) { return x[0] === me.slot; });
         if (inSp) vs = '<div class="vs"><b>Spotlight duel!</b> Everyone is watching</div>';
@@ -996,6 +1262,7 @@
           return setBody(h + '<div class="vs">Who wins the spotlight duel? +200 if you are right</div><div class="gpick">' + s.sp.map(function (x, i) { return '<button class="gbtn" data-pick="' + i + '" style="--c:' + COL[i ? 1 : 0] + '"><i></i>' + esc(x[1]) + '</button>'; }).join('') + '</div>');
         }
       }
+      if (isParty(q)) return pParty(t, h, vs, mine);
       if (s.m === 'last' && me.outQ && (t === 'mc' || t === 'tf' || t === 'order' || t === 'slider')) vs = '<div class="vs">You\'re spectating: predict for +100</div>';
       if (mine != null && t !== 'tug' && t !== 'buzz') return setBody(h + vs + '<div class="center-p"><div class="orb" style="--c:' + gc() + ';--ct:' + ink(gc()) + '">✓</div><h2>Locked in</h2><p class="q">' + (t === 'poll' || t === 'cloud' ? 'Thanks for sharing.' : 'Fingers crossed.') + '</p></div>');
       if (t === 'mc' || t === 'poll' || t === 'tf') {
@@ -1025,6 +1292,96 @@
         setBody(h + '<button class="tap buzz" data-a="buzz">BUZZ</button><p class="q" style="text-align:center">First to buzz answers out loud</p>');
       }
     }
+    /* ================= party games (phone as remote; timing measured here with performance.now) ================= */
+    function done(big, title, sub) { return '<div class="center-p pdone"><div class="pbig num">' + big + '</div><h2>' + title + '</h2>' + (sub ? '<p class="q">' + sub + '</p>' : '') + '</div>'; }
+    function pParty(t, h, vs, mine) {
+      var q = s.q, head = h + vs;
+      if (t === 'clock' || t === 'hold') {
+        if (mine != null) return setBody(head + done(secs(mine) + '<small>s</small>', t === 'clock' ? 'Stopped' : 'Let go', 'Target ' + secs(q.tg) + ' s'));
+        setBody(head + '<div class="ptg">Target <b class="num">' + secs(q.tg) + ' s</b></div><div class="clk num">0.00</div><p class="q phint">' + (t === 'clock' ? 'The numbers vanish after 3 seconds' : 'Press and hold. The timer hides after 1 second') + '</p>' +
+          '<button class="tap big1' + (t === 'hold' ? ' hold' : '') + '" data-pa="' + t + '">' + (t === 'clock' ? 'Start' : 'Hold') + '</button>');
+        var btn = $(body, '.big1'), clk = $(body, '.clk'), hint = $(body, '.phint'), hideAt = t === 'clock' ? 3000 : 1000;
+        var loop = function () { if (!pp.t0) return; var e = performance.now() - pp.t0; clk.textContent = secs(e); if (e > hideAt && !pp.hid) { pp.hid = 1; clk.classList.add('gone'); hint.textContent = t === 'clock' ? 'Keep counting…' : 'Keep holding…'; } pp.raf = requestAnimationFrame(loop); };
+        var start = function () { pp.t0 = performance.now(); vib(15); pp.raf = requestAnimationFrame(loop); };
+        var stop = function () { if (!pp.t0) return; var ms = Math.round(performance.now() - pp.t0); pp.t0 = 0; cancelAnimationFrame(pp.raf); vib(25); lock(ms); };
+        if (t === 'clock') btn.addEventListener('pointerdown', function (e) { e.preventDefault(); if (!pp.t0) { start(); btn.textContent = 'Stop'; btn.classList.add('on'); } else stop(); });
+        else {
+          btn.addEventListener('pointerdown', function (e) { e.preventDefault(); try { btn.setPointerCapture(e.pointerId); } catch (x) { } if (!pp.t0) { start(); btn.classList.add('on'); btn.textContent = 'Holding'; } });
+          ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (ev) { btn.addEventListener(ev, stop); });
+          btn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+        }
+        return;
+      }
+      if (t === 'react') {
+        if (mine != null) return setBody(head + (mine < 0 ? done('✕', 'False start', 'Wait for GO next time') : done(mine + '<small>ms</small>', 'Nice reflexes')));
+        setBody(head + '<button class="tap big1 react wait" data-pa="react">Wait for it…</button><p class="q phint">Tap the moment it turns green</p>');
+        var rb = $(body, '.big1'), goIn = Math.max(0, (s.gd || 2000) - (s.pe || 0) - (Date.now() - recvAt));
+        pp.tm = setTimeout(function () { rb.classList.remove('wait'); rb.classList.add('go'); rb.textContent = 'TAP!'; pp.goT = performance.now(); requestAnimationFrame(function () { pp.goT = performance.now(); }); vib(30); }, goIn);
+        rb.addEventListener('pointerdown', function (e) { e.preventDefault(); if (answered.get(s.qi) != null) return; clearTimeout(pp.tm); vib(20); lock(pp.goT ? Math.max(100, Math.round(performance.now() - pp.goT)) : -1); });
+        return;
+      }
+      if (t === 'count') {
+        if (mine != null) return setBody(head + done(String(mine), 'Locked in', 'Watch the big screen'));
+        pp.num = '';
+        return setBody(head + '<div class="kdisp num">?</div><div class="kpad">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, '⌫', 0, 'OK'].map(function (k) { return '<button data-k="' + k + '"' + (k === 'OK' ? ' class="ok"' : '') + '>' + k + '</button>'; }).join('') + '</div>');
+      }
+      if (t === 'catch') {
+        var fl = s.fl || [0, 0], arr = mine || [];
+        if (!fl[1]) return setBody(head + '<div class="center-p"><div class="bigword dim">' + (fl[0] >= fl[4] ? 'Done!' : fl[0] ? 'Next…' : 'Get ready…') + '</div><p class="q">' + Math.min(fl[0], fl[4]) + ' / ' + fl[4] + ' · tap the INK colour</p></div>');
+        var my = arr[fl[0]];
+        setBody(head + '<div class="stroop sm" style="color:var(--st' + fl[3] + ')">' + STC[fl[2]] + '</div>' + (my ? '<div class="center-p"><div class="orb' + (my[0] === fl[3] ? '' : ' bad') + '">' + (my[0] === fl[3] ? '✓' : '✕') + '</div><p class="q">' + secs(my[1]) + ' s</p></div>'
+          : '<div class="cpad">' + STC.map(function (c, i) { return '<button data-cc="' + i + '" style="--c:var(--st' + i + ')">' + c + '</button>'; }).join('') + '</div>'));
+        pp.fshow = performance.now(); pp.fk = fl[0];
+        return;
+      }
+      if (t === 'rps') {
+        var rp = s.rp || [0, 0], picks = mine || [], j = rp[0], me2 = picks[j];
+        var dots = '<div class="throws">' + [0, 1, 2].map(function (i) { return '<i class="' + (i < j ? 'was' : i === j ? 'on' : '') + '"></i>'; }).join('') + '</div>';
+        if (rp[1] === 0) {
+          if (me2 != null) return setBody(head + dots + done(RPSE[me2], 'Locked in', 'Waiting for the others'));
+          return setBody(head + dots + '<div class="rpad">' + RPSE.map(function (e, i) { return '<button data-rp="' + i + '"><span>' + e + '</span>' + RPSN[i] + '</button>'; }).join('') + '</div>');
+        }
+        var opp = -1, who = 'the screen', out;
+        if (s.rpg && me.g >= 0 && s.rpg[me.g]) { var gg = s.rpg[me.g], gn = s.gr && s.gr[me.g] ? s.gr[me.g][0] : 'Your team'; return setBody(head + dots + done(gg[0] >= 0 ? RPSE[gg[0]] : '·', esc(gn) + (gg[1] === 1 ? ' win the throw!' : gg[1] === 0 ? ' lose this one' : gg[1] === .5 ? ': draw' : ' · ' + Math.round(gg[1] * 100) + '%'), me2 != null ? 'You voted ' + RPSE[me2] : 'You didn\'t vote')); }
+        if (s.rpo && s.rpo[me.slot] != null) { opp = s.rpo[me.slot]; who = (s.du && s.du[me.slot]) || (s.sp ? (s.sp.filter(function (x) { return x[0] !== me.slot; })[0] || [0, 'them'])[1] : 'them'); }
+        else if (s.rph != null) opp = s.rph;
+        out = rpsOut(me2, opp);
+        return setBody(head + dots + '<div class="center-p pdone"><div class="hands sm"><span class="hand slam">' + (me2 != null ? RPSE[me2] : '·') + '</span><b class="vs">vs</b><span class="hand slam">' + (opp >= 0 ? RPSE[opp] : '·') + '</span></div><h2>' + (me2 == null ? 'Too slow' : out === 1 ? 'You win!' : out === .5 ? 'Draw' : 'You lose') + '</h2><p class="q">vs ' + esc(who) + '</p></div>');
+      }
+    }
+    function partyTap(el) {
+      var d = el.dataset;
+      if (d.k != null) {
+        vib(8);
+        if (d.k === 'OK') { if (pp.num) lock(+pp.num); return; }
+        pp.num = d.k === '⌫' ? (pp.num || '').slice(0, -1) : ((pp.num || '') + d.k).replace(/^0+(?=\d)/, '').slice(0, 3);
+        $(body, '.kdisp').textContent = pp.num || '?'; return;
+      }
+      if (d.cc != null && s.fl && s.fl[1] && pp.fk === s.fl[0]) {
+        var arr = (answered.get(s.qi) || []).slice(); if (arr[pp.fk]) return;
+        arr[pp.fk] = [+d.cc, Math.max(80, Math.round(performance.now() - pp.fshow))]; answered.set(s.qi, arr); vib(15);
+        send({ t: 'answer', id: id, q: s.qi, a: arr }); render(true); return;
+      }
+      if (d.rp != null && s.rp && s.rp[1] === 0) {
+        var pk = (answered.get(s.qi) || []).slice(); if (pk[s.rp[0]] != null) return;
+        pk[s.rp[0]] = +d.rp; answered.set(s.qi, pk); vib(20);
+        send({ t: 'answer', id: id, q: s.qi, a: [s.rp[0], +d.rp] }); render(true);
+      }
+    }
+    function partyResult(r, rv, sub) {
+      var t = rv.pty, pv = r[6], pl = r[7], calm = !!s.k, big, line = '', title;
+      var place = pl && !calm ? ordn(pl) + ({ clock: ' closest', hold: ' closest', count: ' closest', react: ' fastest' }[t] || ' place') : '';
+      if (pv == null) { big = '–'; title = t === 'react' ? 'No tap' : 'No go this time'; }
+      else switch (t) {
+        case 'clock': case 'hold': big = secs(pv) + '<small>s</small>'; line = 'Off by ' + secs(Math.abs(pv - rv.tg)) + ' s'; break;
+        case 'react': big = pv < 0 ? '✕' : pv + '<small>ms</small>'; if (pv < 0) { title = 'False start'; place = ''; } break;
+        case 'count': big = String(pv); line = 'It was ' + rv.n; break;
+        case 'catch': big = pv + '<small>/' + rv.nf + '</small>'; line = r[8] ? 'Average ' + secs(r[8]) + ' s' : ''; break;
+        case 'rps': big = halves(pv) + '<small>/3</small>'; line = 'Throws won'; break;
+      }
+      title = title || place || (calm ? 'Nice one' : 'Round over');
+      setBody('<div class="center-p pres-p"><div class="pbig num' + (pv == null || pv < 0 ? ' bad' : '') + '">' + big + '</div><h2>' + title + '</h2>' + (r[0] ? '<div class="pts">+' + fmt(r[0]) + '</div>' : '') + (line ? '<p class="q">' + line + '</p>' : '') + (sub ? '<p class="vs">' + sub + '</p>' : '') + '</div>');
+    }
     function orderUI(pre) {
       var it = s.q.it;
       setBody(pre + '<div class="ord">' + it.map(function (x, i) { var n = me.ord.indexOf(i); return '<button class="' + (n >= 0 ? 'set' : '') + '" data-ord="' + i + '"><b>' + (n >= 0 ? n + 1 : '') + '</b>' + esc(x) + '</button>'; }).join('') + '</div><div style="display:flex;gap:10px;justify-content:center"><button class="btn ghost" data-a="oclr">Clear</button><button class="btn" data-a="olock"' + (me.ord.length === it.length ? '' : ' disabled') + '>Lock in</button></div>');
@@ -1047,6 +1404,8 @@
       if (rv.spot && r[2] !== -1 && !s.dr) sub = rv.spot[2] < 0 ? 'Neither got it' : esc(rv.spot[rv.spot[2]]) + ' won the spotlight';
       if (s.m === 'last' && r[4] && r[2] === 0 && !me.wasOut) sub = 'You\'re out. Stay and predict for points.';
       else if (s.m === 'last' && !r[4] && r[2] === 1) sub = 'Still standing' + (s.al ? ' · ' + s.al + ' left' : '');
+      if (dr && dr[0] === 4) sub = 'Draw with ' + esc(dr[2]);
+      if (rv.pty) { partyResult(r, rv, sub); me.wasOut = !!r[4]; return; }
       var ansTxt = '';
       if (rv.ci != null && rv.ci >= 0) ansTxt = 'Answer: ' + esc((t === 'tf' ? tfOpts() : s.q.o)[rv.ci]);
       if (t === 'slider' && rv.ans != null) ansTxt = 'Answer: ' + esc(rv.ans);
@@ -1099,7 +1458,8 @@
       var el = e.target.closest('button'); if (!el || !root.contains(el)) return;
       if (el.dataset.r != null) { if (Date.now() - lastReact < 350) return; lastReact = Date.now(); send({ t: 'react', id: id, e: +el.dataset.r }); el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); return; }
       if (el.dataset.g != null) { me.pick = +el.dataset.g; $$(body, '.gbtn').forEach(function (b) { b.classList.toggle('on', b === el); }); return; }
-      if (el.dataset.ans != null) { el.classList.add('pick'); lock(+el.dataset.ans); return; }
+      if (el.dataset.ans != null) { el.classList.add('pick'); vib(12); lock(+el.dataset.ans); return; }
+      if (el.dataset.k != null || el.dataset.cc != null || el.dataset.rp != null) { partyTap(el); return; }
       if (el.dataset.pick != null) { lock(+el.dataset.pick); return; }
       if (el.dataset.ord != null) { var i = +el.dataset.ord, k = me.ord.indexOf(i); if (k >= 0) me.ord.splice(k, 1); else me.ord.push(i); var pre = body.innerHTML.split('<div class="ord">')[0]; orderUI(pre); return; }
       if (el.dataset.a) act(el.dataset.a, el);

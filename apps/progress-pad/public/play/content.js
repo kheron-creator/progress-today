@@ -4,6 +4,54 @@
   var TUG = 'Team tug of war: tap as fast as you can!';
 
   window.PT_PACKS = [
+    /* ---- Game night: phone-as-remote party games (no quiz knowledge needed) ---- */
+    {
+      id: 'game-night-party', title: 'Game Night: Party Remote',
+      blurb: 'Your phone is the controller. Stop the clock, beat the buzzer, catch the colour.',
+      topic: 'Game night', audience: 'Everyone', minutes: 12, calm: false,
+      questions: [
+        { type: 'clock', q: 'Stop the clock at exactly 5.00 seconds', target: 5, time: 25 },
+        { type: 'react', q: 'Reaction buzz: tap the moment it says GO' },
+        { type: 'catch', q: 'Colour catch: tap the INK colour, not the word', flashes: 5 },
+        { type: 'count', q: 'Count it: how many dots flashed up?', min: 18, max: 45, time: 15 },
+        { type: 'hold', q: 'Hold it: press and hold for exactly 3.00 seconds', target: 3, time: 20 },
+        { type: 'rps', q: 'Rock, paper, scissors: best of 3' },
+        { type: 'tug', q: 'Team tug of war: tap as fast as you can!', seconds: 10 },
+        { type: 'react', q: 'Reaction buzz, round two: wait for GO' },
+        { type: 'buzz', time: 20, q: 'Buzz in: name something in this room that is blue', answer: 'Anything blue the host can see!' },
+        { type: 'clock', q: 'Final clock: stop at exactly 8.00 seconds', target: 8, time: 28 }
+      ]
+    },
+    {
+      id: 'stop-the-clock', title: 'Stop the Clock Championship',
+      blurb: 'Six targets, no numbers on screen after 3 seconds. Whose body clock is best?',
+      topic: 'Game night', audience: 'Everyone', minutes: 10, calm: false,
+      questions: [
+        { type: 'clock', q: 'Warm up: stop at 3.00 seconds', target: 3, time: 20 },
+        { type: 'clock', q: 'Stop at 5.00 seconds', target: 5, time: 22 },
+        { type: 'hold', q: 'Hold for exactly 2.00 seconds', target: 2, time: 18 },
+        { type: 'clock', q: 'Stop at 7.00 seconds', target: 7, time: 26 },
+        { type: 'clock', q: 'Tricky one: stop at 4.50 seconds', target: 4.5, time: 22 },
+        { type: 'hold', q: 'Hold for exactly 5.00 seconds', target: 5, time: 22 },
+        { type: 'clock', q: 'Stop at 6.50 seconds', target: 6.5, time: 25 },
+        { type: 'clock', q: 'The big one: stop at 10.00 seconds', target: 10, time: 32 }
+      ]
+    },
+    {
+      id: 'head-to-head-arcade', title: 'Head to Head Arcade', mode: 'duel',
+      blurb: 'Quick-fire 1 v 1 duels: reflexes, nerve and a bit of luck.',
+      topic: 'Game night', audience: 'Everyone', minutes: 10, calm: false,
+      questions: [
+        { type: 'react', q: 'Duel: fastest to tap on GO' },
+        { type: 'rps', q: 'Duel: rock, paper, scissors, best of 3' },
+        { type: 'catch', q: 'Duel: catch the ink colour', flashes: 5 },
+        { type: 'clock', q: 'Duel: stop closest to 4.00 seconds', target: 4, time: 20 },
+        { type: 'react', q: 'Duel: reflex rematch' },
+        { type: 'count', q: 'Duel: who counts closest?', min: 15, max: 40, time: 14 },
+        { type: 'hold', q: 'Duel: hold for exactly 2.50 seconds', target: 2.5, time: 18 },
+        { type: 'rps', q: 'Final duel: rock, paper, scissors' }
+      ]
+    },
     /* 1 ---------------------------------------------------------------- */
     {
       id: 'six-pillars-mentally',
