@@ -1,12 +1,24 @@
 // MemoPad Teleprompter: full screen, big words, a reading line in the top third.
-// Voice follow: the browser listens (Web Speech API) and the script moves as you speak (prompter-match.ts).
-// Where the browser can't listen, or the mic isn't allowed, it scrolls steadily instead, at a speed you pick.
+// Voice follow: the script moves as you speak (prompter-match.ts). Two listening engines:
+//  - Live: the mic streamed to ElevenLabs Scribe v2 Realtime (livestt.ts). The default on iPhone and wherever the
+//    browser has no speech recognition of its own (in-app browsers).
+//  - Browser: the Web Speech API (Chrome, Edge). The default on computers that have it; Live is one tap away.
+// If one engine can't work (no key, mic refused, keeps failing) it tries the other, then steady scrolling, and says why.
 // Controls: play/pause (tap or Space), text size, mirror, 3-2-1 countdown, timer, close (Esc). Keeps the screen awake.
 import { norm, makeFollower } from './prompter-match';
 import { track } from './analytics';
+import { at } from './base';
+import { createLive, type LiveFail, type LiveState } from './livestt';
 
-type Opts = { title?: string; toast?: (t: string, warn?: boolean, ms?: number) => void };
-type Prefs = { size: number; speed: number; mirror: boolean; mode: 'voice' | 'auto' };
+type Tok = { token?: string; error?: string };
+type Opts = {
+  title?: string; toast?: (t: string, warn?: boolean, ms?: number) => void;
+  /** the signed-in session's access token: turns on the Live engine (it fetches /api/stt-token with it) */
+  auth?: () => Promise<string>;
+  liveToken?: () => Promise<Tok>; liveWs?: string; // tests
+};
+type Engine = 'browser' | 'live';
+type Prefs = { size: number; speed: number; mirror: boolean; mode: 'voice' | 'auto'; engine?: Engine };
 
 const PREF_KEY = 'mp.tp';
 const SR = typeof window !== 'undefined' ? ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition) : null;
@@ -26,9 +38,16 @@ let open: null | (() => void) = null;
 
 export function openPrompter(text: string, opts: Opts = {}) {
   open?.();
-  const P: Prefs = { size: innerWidth < 600 ? 32 : 44, speed: 45, mirror: false, mode: SR ? 'voice' : 'auto' };
+  const LIVE_OK = !!(opts.auth || opts.liveToken);
+  const engineDefault = (): Engine => (LIVE_OK && (IOS || !SR) ? 'live' : 'browser');
+  const P: Prefs = { size: innerWidth < 600 ? 32 : 44, speed: 45, mirror: false, mode: SR || LIVE_OK ? 'voice' : 'auto', engine: engineDefault() };
   try { Object.assign(P, JSON.parse(localStorage.getItem(PREF_KEY) || '{}')); } catch {}
-  if (!SR) P.mode = 'auto';
+  if (P.engine !== 'live' && P.engine !== 'browser') P.engine = engineDefault();
+  if (P.engine === 'live' && !LIVE_OK) P.engine = 'browser';
+  if (P.engine === 'browser' && !SR) P.engine = 'live';
+  const VOICE_OK = () => !!SR || LIVE_OK;
+  if (!SR && !LIVE_OK) P.mode = 'auto';
+  let liveBroken = '';
   const savePrefs = () => { try { localStorage.setItem(PREF_KEY, JSON.stringify(P)); } catch {} };
 
   // words: every shown word gets a span; the ones with letters or digits are the ones the voice follows
@@ -49,10 +68,11 @@ export function openPrompter(text: string, opts: Opts = {}) {
     <div class="tpline" aria-hidden="true"><i></i></div>
     <div class="tpcam" aria-hidden="true"><span>camera</span></div>
     <div class="tpcount" hidden></div>
-    <header class="tptop"><button type="button" class="tpx" data-a="close" aria-label="Close teleprompter">✕</button><span class="tptitle">${escH(opts.title || 'Teleprompter')}</span><span class="tptime" aria-live="off">~${mmss(est)}</span></header>
+    <header class="tptop"><button type="button" class="tpx" data-a="close" aria-label="Close teleprompter">✕</button><span class="tptitle">${escH(opts.title || 'Teleprompter')}</span><span class="tplive" hidden aria-live="polite"><i></i><b>live</b></span><span class="tptime" aria-live="off">~${mmss(est)}</span></header>
     <div class="tpnote" role="status"></div>
     <div class="tpbar">
       <div class="tpseg" role="group" aria-label="Scrolling"><button type="button" data-a="voice" aria-label="Voice scrolling">🎙 Voice</button><button type="button" data-a="auto" aria-label="Steady scrolling">⏵ Steady</button></div>
+      <div class="tpeng" role="group" aria-label="Listening engine"><button type="button" data-eng="live" title="ElevenLabs live transcription: works on iPhone">Live</button><button type="button" data-eng="browser" title="This browser's own speech recognition">Browser</button></div>
       <label class="tpspd"><span>Speed</span><input type="range" min="10" max="160" step="1" aria-label="Scroll speed"></label>
       <button type="button" class="tpplay" data-a="play" aria-label="Play">▶</button>
       <div class="tpsm"><button type="button" data-a="smaller" aria-label="Smaller text">A−</button><button type="button" data-a="bigger" aria-label="Bigger text">A+</button><button type="button" data-a="mirror" aria-label="Mirror text">⇋</button><button type="button" data-a="restart" aria-label="Back to the start">⟲</button></div>
@@ -121,8 +141,7 @@ export function openPrompter(text: string, opts: Opts = {}) {
         gotAny = true; fails = 0;
         if (!playing) return; // heard during the 3-2-1: the mic is warming up, the script waits
         for (let i = e.resultIndex; i < e.results.length; i++) fol.hear(i, e.results[i][0].transcript);
-        if (fol.pos !== cur) { setCur(fol.pos); target = scrollForKey(cur); lastMove = Date.now(); hinted = false; }
-        if (cur >= keyOf.length) { pause(); note('That’s the end ✓', 3000); }
+        moved();
       };
       rec.onerror = (e: any) => {
         if (e.error === 'no-speech' || e.error === 'aborted') return;
@@ -140,9 +159,50 @@ export function openPrompter(text: string, opts: Opts = {}) {
       rec.start(); recOn = true;
     } catch { fails++; if (fails >= 5) fallback('Voice scrolling couldn’t start here, so it scrolls steadily instead.'); else setTimeout(() => { if (live()) startRec(); }, 400); }
   };
+  // what both engines do with the words they hear
+  function moved() {
+    if (fol.pos !== cur) { setCur(fol.pos); target = scrollForKey(cur); lastMove = Date.now(); hinted = false; }
+    if (cur >= keyOf.length) { pause(); note('That’s the end ✓', 3000); }
+  }
+  // ---------- Live engine (ElevenLabs Scribe v2 Realtime) ----------
+  const liveToken = opts.liveToken || (async (): Promise<Tok> => {
+    const tok = await opts.auth!().catch(() => ''); if (!tok) return { error: 'sign_in' };
+    const r = await fetch(at('/api/stt-token'), { method: 'POST', headers: { Authorization: 'Bearer ' + tok } }).catch(() => null);
+    if (!r) return { error: 'token' };
+    const j = await r.json().catch(() => ({}));
+    return r.ok ? j : { error: j.error || 'token' };
+  });
+  const dot = (s: LiveState) => { const D = $('.tplive'); D.hidden = s === 'stopped'; D.classList.toggle('on', s === 'live'); D.querySelector('b').textContent = s === 'live' ? 'live' : s === 'reconnecting' ? 'reconnecting…' : 'connecting…'; };
+  const LIVE_WHY: Record<string, string> = {
+    not_configured: 'Live voice isn’t set up on this site yet (no ElevenLabs key).',
+    bad_key: 'Live voice couldn’t sign in to ElevenLabs (the key on this site needs checking).',
+    sign_in: 'Live voice needs you signed in.',
+    token: 'Live voice couldn’t get a connection.',
+    down: 'Live voice kept losing its connection.',
+    mic: IOS ? 'The microphone isn’t allowed for this site (tap aA › Website Settings › Microphone).' : 'The microphone isn’t allowed for this site.',
+    no_mic: 'No microphone was found.',
+    mic_ended: 'The microphone was taken by another app or a call.',
+  };
+  const liveEng = createLive({
+    token: liveToken, wsUrl: opts.liveWs,
+    onText: (i, t) => { if (!playing) return; fol.hear(i, t); moved(); },
+    onState: dot,
+    onFail: (why: LiveFail) => {
+      const msg = LIVE_WHY[why] || 'Live voice stopped.';
+      if (why === 'mic_ended') { pause(); note(msg + ' Press ▶ to carry on from here.', 8000); return; }
+      if (why === 'mic' || why === 'no_mic') return fallback(msg + ' So it scrolls steadily for now.', true);
+      liveBroken = why;
+      if (SR) { P.engine = 'browser'; ui(); note(msg + ' Using this browser’s own listening instead.', 9000); if (playing || countT) { fol.pos = cur; startRec(); } }
+      else fallback(msg + ' So it scrolls steadily for now.', true);
+    },
+  });
+  const listenStart = () => { fails = 0; fol.pos = cur; if (P.engine === 'live' && LIVE_OK && !liveBroken) { stopRec(); liveEng.start(); } else if (SR) { liveEng.stop(); startRec(); } };
+  const listenStop = () => { stopRec(); liveEng.stop(); };
   const stopRec = () => { if (rec) { rec.onend = null; rec.onresult = null; rec.onerror = null; try { rec.abort(); } catch {} } rec = null; recOn = false; };
-  function fallback(why: string) {
-    stopRec(); P.mode = 'auto'; ui(); note(why, 9000);
+  function fallback(why: string, fromLive = false) {
+    // the browser engine gave up: try Live first, if it can work here
+    if (!fromLive && LIVE_OK && !liveBroken && P.engine === 'browser' && !/microphone/i.test(why)) { stopRec(); P.engine = 'live'; ui(); note('This browser’s own listening isn’t working here. Switching to 🎙 Live voice.', 8000); if (playing || countT) { fol.pos = cur; liveEng.start(); } return; }
+    listenStop(); P.mode = 'auto'; ui(); note(why, 9000);
     if (playing) { last = 0; }
   }
 
@@ -153,7 +213,7 @@ export function openPrompter(text: string, opts: Opts = {}) {
     if (playing || countT) return;
     if (cur >= keyOf.length) { setCur(0); fol.pos = 0; view.scrollTop = 0; }
     // start listening now, while the tap still counts as a tap (iPhone only lets the mic start from one)
-    if (P.mode === 'voice' && SR) { fails = 0; fol.pos = cur; startRec(); }
+    if (P.mode === 'voice') listenStart();
     const C = $('.tpcount'); let k = 3; C.hidden = false; C.textContent = '3'; el.classList.add('counting');
     const step = () => { k--; if (k > 0) { C.textContent = String(k); C.classList.remove('pop'); void C.offsetWidth; C.classList.add('pop'); countT = window.setTimeout(step, 800); return; }
       C.hidden = true; el.classList.remove('counting'); countT = 0; go(); };
@@ -167,14 +227,14 @@ export function openPrompter(text: string, opts: Opts = {}) {
       // voice: no progress for a while, so offer a way back in
       if (P.mode === 'voice' && !hinted && Date.now() - lastMove > 8000 && cur < keyOf.length) { hinted = true; note('Lost your place? Tap a line to carry on from there.', 6000); }
     }, 250);
-    if (P.mode === 'voice') { fol.pos = cur; if (!recOn) startRec(); note(IOS ? 'Listening… read at your own pace. If it ever stalls, tap a line or switch to ⏵ Steady.' : 'Listening… start reading whenever you’re ready.', 4000); }
-    track('Memo Pad: Started Teleprompter', { mode: P.mode });
+    if (P.mode === 'voice') { fol.pos = cur; if (!recOn && !liveEng.on) listenStart(); note(IOS ? 'Listening… read at your own pace. If it ever stalls, tap a line or switch to ⏵ Steady.' : 'Listening… start reading whenever you’re ready.', 4000); }
+    track('Memo Pad: Started Teleprompter', { mode: P.mode === 'voice' ? (P.engine === 'live' && !liveBroken ? 'live' : 'voice') : 'auto' });
   }
   function pause() {
     if (countT) { clearTimeout(countT); countT = 0; $('.tpcount').hidden = true; el.classList.remove('counting'); }
-    if (!playing) { stopRec(); return; }
+    if (!playing) { listenStop(); return; }
     playing = false; spent += (Date.now() - startAt) / 1000; clearInterval(timer); $('.tptime').textContent = mmss(spent);
-    el.classList.remove('playing'); stopRec(); letSleep(); ui();
+    el.classList.remove('playing'); listenStop(); letSleep(); ui(); // the mic (and its light) goes off whenever you pause
   }
   const toggle = () => (playing || countT ? pause() : play());
 
@@ -186,17 +246,20 @@ export function openPrompter(text: string, opts: Opts = {}) {
   };
   function ui() {
     el.querySelectorAll('[data-a="voice"],[data-a="auto"]').forEach(b => { const on = (b as HTMLElement).dataset.a === P.mode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
-    ($('[data-a="voice"]') as HTMLButtonElement).disabled = !SR;
+    ($('[data-a="voice"]') as HTMLButtonElement).disabled = !VOICE_OK();
+    $('[data-a="voice"]').textContent = P.engine === 'live' && LIVE_OK && !liveBroken ? '🎙 Voice (live)' : '🎙 Voice';
+    $('.tpeng').hidden = !(P.mode === 'voice' && SR && LIVE_OK);
+    el.querySelectorAll('[data-eng]').forEach(b => { const on = (b as HTMLElement).dataset.eng === P.engine; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
     $('.tpspd').hidden = P.mode !== 'auto'; spd.value = String(P.speed);
     const pb = $('.tpplay'); pb.textContent = playing ? '❚❚' : '▶'; pb.setAttribute('aria-label', playing ? 'Pause' : 'Play');
     $('[data-a="mirror"]').classList.toggle('on', P.mirror);
   }
   const setMode = (m: 'voice' | 'auto') => {
-    if (m === 'voice' && !SR) { note(IOS ? 'Voice scrolling isn’t available in this iPhone browser, so it scrolls steadily. It works best in Chrome or Edge on a computer.' : 'This browser can’t listen for voice scrolling, so it scrolls steadily. Chrome or Edge work best for voice.', 9000); return; }
+    if (m === 'voice' && !VOICE_OK()) { note('This browser can’t listen by itself. Sign in to use live voice.', 9000); return; }
     if (P.mode === m) return;
     P.mode = m; savePrefs(); ui();
     if (!playing) return;
-    if (m === 'voice') { stopRec(); fails = 0; fol.pos = cur; startRec(); note('🎙 Listening again from here.', 2500); } else { stopRec(); last = 0; }
+    if (m === 'voice') { listenStop(); listenStart(); note('🎙 Listening again from here.', 2500); } else { listenStop(); last = 0; }
   };
 
   // ---------- input ----------
@@ -205,6 +268,8 @@ export function openPrompter(text: string, opts: Opts = {}) {
     if (a === 'close') return close();
     if (a === 'play') return toggle();
     if (a === 'voice' || a === 'auto') return setMode(a);
+    const eg = (t.closest('[data-eng]') as HTMLElement)?.dataset.eng as Engine;
+    if (eg) { if (eg === P.engine) return; if (eg === 'live') liveBroken = ''; P.engine = eg; savePrefs(); ui(); if (playing || countT) { listenStop(); listenStart(); note(eg === 'live' ? '🎙 Live voice: connecting…' : '🎙 Browser listening', 2500); } return; }
     if (a === 'smaller' || a === 'bigger') { P.size = Math.max(24, Math.min(96, P.size + (a === 'bigger' ? 4 : -4))); savePrefs(); layout(); return; }
     if (a === 'mirror') { P.mirror = !P.mirror; savePrefs(); layout(); ui(); return; }
     if (a === 'restart') { pause(); spent = 0; $('.tptime').textContent = '~' + mmss(est); setCur(0); fol.pos = 0; view.scrollTop = 0; return; }
@@ -235,18 +300,21 @@ export function openPrompter(text: string, opts: Opts = {}) {
   window.addEventListener('keydown', key, true); // window capture runs before the note's and the sheet's document listeners
   const onResize = () => layout();
   addEventListener('resize', onResize);
-  const onVis = () => { if (document.visibilityState === 'visible' && playing) keepAwake(); };
+  // leaving the app (or locking the phone) pauses, which turns the mic off; ▶ carries on from the same place
+  const onVis = () => { if (document.visibilityState === 'hidden' && (playing || countT)) { pause(); note('Paused while you were away. Press ▶ to carry on.', 6000); } else if (document.visibilityState === 'visible' && playing) keepAwake(); };
+  const onHide = () => { if (playing || countT) pause(); };
+  addEventListener('pagehide', onHide);
   document.addEventListener('visibilitychange', onVis);
 
   function close() {
     if (closed) return; closed = true; pause();
-    cancelAnimationFrame(raf); removeEventListener('keydown', key, true); removeEventListener('resize', onResize); document.removeEventListener('visibilitychange', onVis);
-    el.remove(); document.documentElement.classList.remove('tpon'); open = null;
+    cancelAnimationFrame(raf); removeEventListener('keydown', key, true); removeEventListener('resize', onResize); document.removeEventListener('visibilitychange', onVis); removeEventListener('pagehide', onHide);
+    listenStop(); el.remove(); document.documentElement.classList.remove('tpon'); open = null;
   }
   open = close;
 
   ui(); layout(false); setCur(0); raf = requestAnimationFrame(tick); view.focus({ preventScroll: true });
-  if (!SR) note(IOS ? 'Voice scrolling isn’t available in this iPhone browser, so it scrolls steadily. Pick a speed and press ▶.' : 'This browser can’t listen, so it scrolls steadily. Pick a speed and press ▶. Chrome or Edge work best for voice.', 9000);
+  if (!SR && !LIVE_OK) note('This browser can’t listen, so it scrolls steadily. Pick a speed and press ▶. Sign in for live voice.', 9000);
   else note('Press ▶ (or Space). After 3-2-1, read at your own pace and the words follow your voice.', 6000);
   return close;
 }
