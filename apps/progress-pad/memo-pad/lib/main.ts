@@ -53,7 +53,7 @@ import { initRecMemo } from './recmemo';
 import { initEditMemo } from './editmemo';
 import { initVoiceFx, renderFx } from './voicefx';
 import { speakBlob } from './tts';
-import { noteFull, notePreview, notePaths, photoUrls } from './notetext';
+import { noteFull, notePreview, notePaths, photoUrls, plainToHtml } from './notetext';
 
 const $ = (id: string) => document.getElementById(id) as El;
 const audio: any = $('audio');
@@ -3747,7 +3747,7 @@ function notesPart() {
   const fs = noteMeta ? noteFolders() : []; if (padNoteF && !fs.includes(padNoteF)) padNoteF = '';
   const tags = [...new Set(N.flatMap(noteTagsOf))].sort(); if (padNoteT && !tags.includes(padNoteT)) padNoteT = '';
   const count = f => N.filter(x => x.folder === f).length;
-  return `<div class="pntop"><input type="search" class="pnq" placeholder="Search notes, #tags, folders" value="${esc(padNoteQ)}" autocomplete="off" aria-label="Search notes"><button type="button" class="pnnew" data-open="new" aria-label="New note">${NOTE_NEW}</button></div>`
+  return `<div class="pntop"><input type="search" class="pnq" placeholder="Search notes, #tags, folders" value="${esc(padNoteQ)}" autocomplete="off" aria-label="Search notes"><button type="button" class="pncx" data-ncx="1" data-ff="note_content" aria-label="Make content or open the teleprompter" title="Make content (script, reel, caption, post) or read a script on the teleprompter">✦ Content</button><button type="button" class="pnnew" data-open="new" aria-label="New note">${NOTE_NEW}</button></div>`
     + (noteMeta ? `<div class="pnchips"><button type="button" data-nf=""${!padNoteF ? ' class="on"' : ''}>All · ${N.length}</button>${fs.map(f => `<button type="button" data-nf="${esc(f)}"${padNoteF === f ? ' class="on"' : ''}>${esc(f)} · ${count(f)}</button>`).join('')}<button type="button" data-nf="+" aria-label="New folder">＋ Folder</button></div>` : '')
     + (tags.length ? `<div class="pnchips pntags">${tags.map(t => `<button type="button" data-nt="${esc(t)}"${padNoteT === t ? ' class="on"' : ''}>#${esc(t)}</button>`).join('')}</div>` : '')
     + `<div class="pnres">${notesList()}</div>`;
@@ -3782,11 +3782,42 @@ async function noteOpenEd(id, side = false) {
   if (side) sideTab('notes');
   const x = id === 'new' ? null : padData.notes.find(n => n.id === id); if (id !== 'new' && !x) return;
   try { noteEd = noteEd || await import('./noteeditor'); } catch (err) { toast('Could not open the editor: ' + (err.message || err), true); return; }
-  noteEd.openNote(x, { supabase, user, toast, cols: NOTE_COLS, docked: side, dock: { el: () => $('sideDock'), on: v => { if (v) sideTab('notes'); } }, meta: noteMeta, folder: padNoteF, folders: noteFolders, addFolder: folderAdd, tagClean, notes: () => padData?.notes || [], tagsOf: noteTagsOf, textOf: noteTextC, openOther: nid => noteOpenEd(nid, noteEd.noteDocked()),
+  noteEd.openNote(x, { supabase, user, toast, cols: NOTE_COLS, entries: padEntries, docked: side, dock: { el: () => $('sideDock'), on: v => { if (v) sideTab('notes'); } }, meta: noteMeta, folder: padNoteF, folders: noteFolders, addFolder: folderAdd, tagClean, notes: () => padData?.notes || [], tagsOf: noteTagsOf, textOf: noteTextC, openOther: nid => noteOpenEd(nid, noteEd.noteDocked()),
     onSaved: (row, isNew) => { if (!padData?.notes) return; padData.notes = isNew ? [row, ...padData.notes] : padData.notes.map(n => n.id === row.id ? row : n);
       padData.notes.sort((m, n) => (n.pinned - m.pinned) || (m.updated_at < n.updated_at ? 1 : -1)); if (isNew) padNewQ = row.id; },
     onDeleted: nid => { if (padData?.notes) padData.notes = padData.notes.filter(n => n.id !== nid); },
     onClosed: n => { sideNotesPaint(); if (vizStyle === 'pad' && padSec === 'notes') padRender(); if (n?.id) { noteTagTried.delete(n.id); const fresh = padData?.notes?.find(y => y.id === n.id); if (fresh) noteAutoTag([fresh]); } } });
+}
+// ---------- ✦ Content from the Notes list: an idea, Pad entries or a pasted script -> content or the teleprompter ----------
+// your own Pad writing from the last 14 days (the same table and client the Pad uses; nothing new on the server)
+const PAD_KINDS = ['journal', 'reflections', 'gratitude', 'done', 'quotes'];
+async function padEntries() {
+  if (!user) throw new Error('Sign in first.');
+  const r = await supabase.from('writing_entries').select('id,title,notes,kind,on_date,created_at').eq('user_id', user.id).in('kind', PAD_KINDS)
+    .gte('on_date', dayShift(dayOf(), -13)).order('on_date', { ascending: false }).order('created_at', { ascending: false }).limit(300);
+  if (r.error) throw r.error;
+  return (r.data || []).map(x => ({ id: x.id, kind: x.kind, date: x.on_date, text: jBody(x) })).filter(x => x.text);
+}
+// a new note from made or pasted content, in the folder you're looking at
+async function noteSaveText(title, text) {
+  if (!user || !padData?.notes || !text) return false;
+  const t = String(title).slice(0, 120);
+  const r = await supabase.from('memopad_notes').insert({ user_id: user.id, title: t, body: plainToHtml(t + '\n' + text), pinned: false, ...(noteMeta ? { folder: padNoteF || null, tags: [] } : {}) }).select(NOTE_COLS).single();
+  if (r.error) { toast('Could not save that as a note: ' + r.error.message, true); return false; }
+  const row = r.data as any; padData.notes = [row, ...padData.notes]; padNewQ = row.id; notesRefresh(); sideNotesPaint();
+  track('Memo Pad: Created Note', { via: 'content' }); toast(`Saved to Notes${padNoteF ? ' · ' + padNoteF : ''} ✓`, false, 2200, { label: 'Open', run: () => noteOpenEd(row.id) });
+  return true;
+}
+async function contentOpen() {
+  if (!user) return toast('Sign in to make content.', true);
+  try {
+    const [M, P] = await Promise.all([import('./notecontent'), import('./prompter')]);
+    M.openContent({ source: 'idea' }, {
+      entries: padEntries, toast, saveAsNote: noteSaveText,
+      token: async () => { const { data } = await supabase.auth.getSession(); return data?.session?.access_token || ''; },
+      prompter: (t, title) => P.openPrompter(t, { title }),
+    });
+  } catch (err) { toast('Could not open Content: ' + (err.message || err), true); }
 }
 // ---------- side panel: Chapters or Notes (Kheron: read a note beside the to-do list instead of full screen) ----------
 let sideQ = '';
@@ -4905,6 +4936,7 @@ $('padList').addEventListener('click', async e => {
 $('padList').addEventListener('input', e => { if (!(e.target as El).closest('.pnq') || !padData?.notes) return; padNoteQ = (e.target as El).value; notesRefresh(); });
 $('padList').addEventListener('click', e => {
   if (!padData?.notes || !user) return;
+  if ((e.target as El).closest('[data-ncx]')) { e.preventDefault(); e.stopPropagation(); contentOpen(); return; }
   const f = (e.target as El).closest('[data-nf]'), t = (e.target as El).closest('[data-nt]'), b = (e.target as El).closest('[data-open]');
   if (!f && !t && !b) return; e.preventDefault(); e.stopPropagation();
   if (f) { let v = (f as El).dataset.nf; if (v === '+') { v = (prompt('New folder name') || '').trim().slice(0, 40); if (!v) return; folderAdd(v); }
