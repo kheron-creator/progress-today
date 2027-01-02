@@ -61,6 +61,7 @@ export function openPrompter(text: string, opts: Opts = {}) {
   const spd = el.querySelector('.tpspd input') as HTMLInputElement;
 
   let playing = false, startAt = 0, spent = 0, timer = 0, raf = 0, last = 0, cur = 0, shownCur = -1, target = -1, closed = false;
+  let lastMove = 0, hinted = false;
   let rec: any = null, recOn = false, restarts: number[] = [], wake: any = null, countT = 0;
   const fol = makeFollower(keyOf);
 
@@ -107,7 +108,7 @@ export function openPrompter(text: string, opts: Opts = {}) {
       fol.reset();
       rec.onresult = (e: any) => {
         for (let i = e.resultIndex; i < e.results.length; i++) fol.hear(i, e.results[i][0].transcript);
-        if (fol.pos !== cur) { setCur(fol.pos); target = scrollForKey(cur); }
+        if (fol.pos !== cur) { setCur(fol.pos); target = scrollForKey(cur); lastMove = Date.now(); hinted = false; }
         if (cur >= keyOf.length) { pause(); note('That’s the end ✓', 3000); }
       };
       rec.onerror = (e: any) => {
@@ -146,7 +147,12 @@ export function openPrompter(text: string, opts: Opts = {}) {
   }
   function go() {
     playing = true; startAt = Date.now(); last = 0; el.classList.add('playing'); ui(); keepAwake();
-    timer = window.setInterval(() => { $('.tptime').textContent = mmss(spent + (Date.now() - startAt) / 1000); }, 250);
+    lastMove = Date.now(); hinted = false;
+    timer = window.setInterval(() => {
+      $('.tptime').textContent = mmss(spent + (Date.now() - startAt) / 1000);
+      // voice: no progress for a while, so offer a way back in
+      if (P.mode === 'voice' && !hinted && Date.now() - lastMove > 8000 && cur < keyOf.length) { hinted = true; note('Lost your place? Tap a line to carry on from there.', 6000); }
+    }, 250);
     if (P.mode === 'voice') { fol.pos = cur; startRec(); note(IOS ? 'Listening… On iPhone voice scrolling can pause now and then. If it stalls, tap Auto.' : 'Listening… start reading whenever you’re ready.', 4000); }
     track('Memo Pad: Started Teleprompter', { mode: P.mode });
   }
@@ -191,6 +197,8 @@ export function openPrompter(text: string, opts: Opts = {}) {
     if (t.closest('.tpbar,.tptop,.tpnote')) return;
     // tap the words: paused, a word starts reading from there; playing, it pauses
     const w = t.closest('.w') as HTMLElement;
+    // listening: a tapped word is where you are now (keeps listening)
+    if (playing && P.mode === 'voice' && w) { const si = +w.dataset.i; let k = spanOfKey.findIndex(x => x >= si); if (k < 0) k = keyOf.length; setCur(k); fol.pos = k; target = scrollForKey(k); lastMove = Date.now(); hinted = false; note('', 0); return; }
     if (!playing && !countT && w) { const si = +w.dataset.i; let k = spanOfKey.findIndex(x => x >= si); if (k < 0) k = keyOf.length; setCur(k); fol.pos = k; target = scrollForKey(k); return; }
     toggle();
   });
@@ -199,7 +207,8 @@ export function openPrompter(text: string, opts: Opts = {}) {
   view.addEventListener('scroll', () => { if (!playing && target < 0) { const k = keyAtLine(); if (Math.abs(topOfKey(k) - topOfKey(cur)) > 5) { setCur(k); fol.pos = k; } } }, { passive: true });
   const key = (e: KeyboardEvent) => {
     if (closed || (e.target as HTMLElement)?.closest?.('input,textarea') && e.key !== 'Escape') return;
-    if (['Escape', ' ', 'ArrowUp', 'ArrowDown', '+', '=', '-', 'm', 'M'].includes(e.key) || e.code === 'Space') e.stopPropagation();
+    // the teleprompter is the top layer: keys it uses go no further (not to Make content or the note behind it)
+    if (['Escape', ' ', 'ArrowUp', 'ArrowDown', '+', '=', '-', 'm', 'M'].includes(e.key) || e.code === 'Space') e.stopImmediatePropagation();
     if (e.key === 'Escape') { e.preventDefault(); close(); }
     else if (e.key === ' ' || e.code === 'Space') { e.preventDefault(); toggle(); }
     else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { if (P.mode === 'auto') { e.preventDefault(); P.speed = Math.max(10, Math.min(160, P.speed + (e.key === 'ArrowUp' ? 5 : -5))); spd.value = String(P.speed); savePrefs(); } }
@@ -207,7 +216,7 @@ export function openPrompter(text: string, opts: Opts = {}) {
     else if (e.key === '-') { P.size = Math.max(24, P.size - 4); savePrefs(); layout(); }
     else if (e.key === 'm' || e.key === 'M') { P.mirror = !P.mirror; savePrefs(); layout(); ui(); }
   };
-  document.addEventListener('keydown', key, true);
+  window.addEventListener('keydown', key, true); // window capture runs before the note's and the sheet's document listeners
   const onResize = () => layout();
   addEventListener('resize', onResize);
   const onVis = () => { if (document.visibilityState === 'visible' && playing) keepAwake(); };
@@ -215,7 +224,7 @@ export function openPrompter(text: string, opts: Opts = {}) {
 
   function close() {
     if (closed) return; closed = true; pause();
-    cancelAnimationFrame(raf); document.removeEventListener('keydown', key, true); removeEventListener('resize', onResize); document.removeEventListener('visibilitychange', onVis);
+    cancelAnimationFrame(raf); removeEventListener('keydown', key, true); removeEventListener('resize', onResize); document.removeEventListener('visibilitychange', onVis);
     el.remove(); document.documentElement.classList.remove('tpon'); open = null;
   }
   open = close;

@@ -1,6 +1,6 @@
 // Checks for the teleprompter's voice follow. Run: node memo-pad/lib/prompter-match.check.mjs (Node 22.18+)
 import assert from 'node:assert/strict';
-import { tokenize, follow, makeFollower, norm, sim } from './prompter-match.ts';
+import { tokenize, follow, makeFollower, norm, sim, newState } from './prompter-match.ts';
 
 const SCRIPT = `Morning. Here's the thing nobody tells you about progress: it's quiet.
 You won't always feel it. But if you write down six small wins tonight, you'll see it.
@@ -47,5 +47,27 @@ ok('follower uses each interim word once', () => {
 });
 ok('reaches the end and stays there', () => {
   const f = makeFollower(key); f.hear(0, SCRIPT); assert.equal(f.pos, key.length);
+});
+ok('a skip of more than 12 words: three heard words in a row find the place again', () => {
+  // from the start, jump to "Thats the whole idea" (over 20 words ahead)
+  const f = makeFollower(key), target = key.indexOf('thats');
+  assert.ok(target > 20);
+  f.hear(0, 'thats the'); assert.equal(f.pos, 0, 'two words are not enough to jump that far');
+  f.hear(0, 'thats the whole'); assert.equal(f.pos, target + 3);
+  f.hear(0, 'thats the whole idea behind'); assert.equal(at(f.pos), 'a');
+});
+ok('one far-away word alone, or three not in a row, does not jump', () => {
+  assert.equal(follow(key, 0, ['message']), 0);
+  assert.equal(follow(key, 0, ['message', 'whole', 'tonight'], undefined, newState()), 0);
+});
+ok('a split word ("well-being" said as "well being") does not jump to a later "being"', () => {
+  const k2 = tokenize('Your well-being matters. Being kind to yourself is being strong.').key;
+  const f = makeFollower(k2);
+  f.hear(0, 'your well being matters'); assert.equal(k2[f.pos], 'being'); assert.equal(f.pos, 3);
+  f.hear(0, 'your well being matters being kind'); assert.equal(k2[f.pos], 'to');
+});
+ok('one heard word covering two script words ("wellbeing" for "well being")', () => {
+  const k3 = tokenize('Your well being matters today.').key;
+  assert.equal(k3[follow(k3, 0, ['your', 'wellbeing'])], 'matters');
 });
 console.log(`\n${n} checks passed`);

@@ -52,17 +52,58 @@ export function sim(script: string, said: string): number {
   return 1 - lev(script, said) / Math.max(script.length, said.length);
 }
 
-/** Move `pos` on for the heard words. Returns the new position (never goes back). */
-export function follow(key: string[], pos: number, said: string[], look = LOOK): number {
+/** What follow() remembers between heard words: the unfinished part of a split word, and recent words that matched nothing. */
+export type FollowState = { rest: string; miss: string[] };
+export const newState = (): FollowState => ({ rest: '', miss: [] });
+
+const need = (w: string) => (w.length <= 3 ? 1 : w.length <= 5 ? 0.78 : 0.72);
+
+/**
+ * Move `pos` on for the heard words. Returns the new position (never goes back).
+ * - Near: each word is looked for within the next `look` words (short words only right where you are).
+ * - Split words: "well-being" heard as "well" + "being" finishes the one script word; "wellbeing" heard for
+ *   "well being" covers both script words.
+ * - Lost: after a bigger skip, nothing matches nearby. Then the last three heard words are looked for, in a row,
+ *   up to FAR words ahead; three in a row is the proof needed before jumping that far.
+ */
+export const FAR = 80;
+export function follow(key: string[], pos: number, said: string[], look = LOOK, st: FollowState = newState()): number {
   for (const w of said) {
     if (pos >= key.length) break;
+    // finishing a split word: the next heard word fills in the rest of the script word just started
+    if (st.rest) {
+      const r = st.rest;
+      if (r.startsWith(w) || (w.length >= 3 && sim(r, w) >= need(w)) || (r.length >= 3 && w.startsWith(r))) { st.rest = r.startsWith(w) ? r.slice(w.length) : ''; continue; }
+      st.rest = '';
+    }
+    let hit = -1;
     const end = Math.min(key.length, pos + look);
     for (let j = pos; j < end; j++) {
       const gap = j - pos;
+      // right where you are, a 3+ letter start of the word counts (the rest may come as the next word)
+      if (gap === 0 && w.length >= 3 && key[j].length > w.length && key[j].startsWith(w)) { hit = j; break; }
       if (w.length <= 3 && gap > 1) break;   // short words only count right where you are
       if (gap > 4 && w.length < 5) break;    // a long jump needs a longer, rarer word
-      const need = w.length <= 3 ? 1 : w.length <= 5 ? 0.78 : 0.72;
-      if (sim(key[j], w) >= need) { pos = j + 1; break; }
+      if (sim(key[j], w) >= need(w)) { hit = j; break; }
+    }
+    if (hit < 0) {
+      st.miss = [...st.miss, w].slice(-6);
+      const m = st.miss.length, [a, b, c] = st.miss.slice(-3);
+      if (m >= 3 && Math.max(a.length, b.length, c.length) >= 4) {
+        const far = Math.min(key.length - 2, pos + FAR);
+        for (let j = pos; j < far; j++) {
+          if (sim(key[j], a) >= need(a) && sim(key[j + 1], b) >= need(b) && sim(key[j + 2], c) >= need(c)) { pos = j + 3; st.miss = []; break; }
+        }
+      }
+      continue;
+    }
+    st.miss = [];
+    pos = hit + 1;
+    const k = key[hit];
+    if (k.length > w.length && k.startsWith(w)) st.rest = k.slice(w.length);        // "well" of "wellbeing"
+    else if (w.length > k.length && w.startsWith(k)) {                                // "wellbeing" for "well" + "being"
+      let rem = w.slice(k.length);
+      while (rem && pos < key.length && key[pos] && rem.startsWith(key[pos])) { rem = rem.slice(key[pos].length); pos++; }
     }
   }
   return pos;
@@ -73,16 +114,16 @@ export function follow(key: string[], pos: number, said: string[], look = LOOK):
  * This keeps count of what's already been used per phrase, so each word moves the script once.
  */
 export function makeFollower(key: string[], look = LOOK) {
-  let pos = 0; const used = new Map<number, number>();
+  let pos = 0; const used = new Map<number, number>(); let st = newState();
   return {
     get pos() { return pos; },
-    set pos(p: number) { pos = Math.max(0, Math.min(key.length, p)); used.clear(); },
-    /** results: [{ text, final }] for the phrases in this listening session, by index. */
+    set pos(p: number) { pos = Math.max(0, Math.min(key.length, p)); used.clear(); st = newState(); },
+    /** The words of phrase number `index` in this listening session, so far. */
     hear(index: number, text: string) {
       const w = heard(text), k = used.get(index) || 0;
       if (w.length <= k) return pos;
       used.set(index, w.length);
-      pos = follow(key, pos, w.slice(k), look);
+      pos = follow(key, pos, w.slice(k), look, st);
       return pos;
     },
     reset() { used.clear(); },

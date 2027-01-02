@@ -77,7 +77,8 @@ export function openContent(note: { title: string; text: string }, ctx: Ctx) {
   }
   const pre = () => KINDS.find(x => x.k === kind)?.pre || 'Script';
   const close = () => { ac?.abort(); el.remove(); if (live === el) live = null; document.removeEventListener('keydown', onKey, true); };
-  const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && live === el) { e.preventDefault(); e.stopPropagation(); close(); } };
+  const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && live === el && !document.querySelector('.tp')) { // the teleprompter on top handles its own Esc
+    e.preventDefault(); e.stopPropagation(); close(); } };
   document.addEventListener('keydown', onKey, true);
 
   el.addEventListener('click', async e => {

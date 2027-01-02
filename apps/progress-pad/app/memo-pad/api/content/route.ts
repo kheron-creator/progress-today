@@ -1,35 +1,52 @@
 // MemoPad Notes: "✦ Make content". Turns a note (a journal entry, an idea, a voice note) into a
-// video script, a 60-second reel script, a caption post or a LinkedIn post, in Kheron's Progress Today voice.
+// video script, a 60-second reel script, a caption post or a LinkedIn post.
+// Kheron (the owner, or a MemoPad admin) gets their own Progress Today voice and frameworks; everyone else gets
+// a neutral, warm voice of their own with no Progress Today branding.
 // Scripts come back as plain spoken words, ready for the Teleprompter.
 // Signed-in users only. Needs ANTHROPIC_API_KEY (already set for Write for me and PT).
 import Anthropic from '@anthropic-ai/sdk';
-import { anthropicKey, fromOurSite, json, readBody, signedIn } from '@/memo-pad/lib/server/request';
+import { anthropicKey, fromOurSite, isOwner, json, readBody, userId } from '@/memo-pad/lib/server/request';
 export const maxDuration = 90;
 
 const s = (v, n) => String(v ?? '').replace(/\r/g, '').replace(/[ \t]+/g, ' ').trim().slice(0, n);
 
-const SYSTEM = `You turn someone's own notes into content for Progress Today, the personal-progress brand behind MemoPad and Progress Pad.
+const NEVER = `Never use: hashtags inside scripts, emojis inside scripts, stage directions in brackets, "In today's video", "smash that like button", "let's dive in", "game-changer", "unlock", "journey", "level up".`;
+// shared by both voices: honest, private, kind
+const CARE = `- Honest: no made-up statistics, studies, quotes or stories. Use what is in the note; keep their real details, phrases and moments.
+- Keep private details private: no full names of other people, no addresses, no health or money specifics unless the note is clearly meant to share them. Soften anything raw into something kind and shareable.`;
+
+const KHERON = `You turn Kheron's own notes into content for Progress Today, their personal-progress brand behind MemoPad and Progress Pad.
 Write in their voice:
 - Warm, direct and encouraging, like a friend who believes in you and tells you the truth.
 - UK English spelling and phrasing (realise, colour, programme, mum).
 - Short, punchy sentences. Plenty of one-line paragraphs. Plain everyday words. No jargon, no hype, no guru talk.
 - Practical: always land on one small, doable step the viewer can take today.
 - Faith-friendly: comfortable with gratitude, purpose and faith where the note points that way, never preachy, never forced.
-- Honest: no made-up statistics, studies, quotes or stories. Use what is in the note; keep their real details, phrases and moments.
-- Keep private details private: no full names of other people, no addresses, no health or money specifics unless the note is clearly meant to share them. Soften anything raw into something kind and shareable.
+${CARE}
 Their frameworks, to weave in only where they fit the note naturally (never list them all, never explain more than the note does):
 - The Six Life Pillars: mentally, emotionally, professionally, physically, socially, romantically.
 - POWERFUL (their framework; mention it by name only if the note does, and never invent what its letters stand for).
 - The "T" (their way of laying out the day's plan and progress).
 - The Done List: writing down your wins, however small.
 - Their sign-off question: "Did you get the message?"
-Never use: hashtags inside scripts, emojis inside scripts, stage directions in brackets, "In today's video", "smash that like button", "let's dive in", "game-changer", "unlock", "journey", "level up".`;
+${NEVER}`;
+
+// everyone else: their own voice, drawn from how the note is written; no Progress Today branding or Kheron's frameworks
+const NEUTRAL = `You turn someone's own notes into content they can post or film.
+Write so it sounds like them:
+- Match the voice of the note itself: its words, rhythm and warmth. Where the note gives little to go on, be warm, clear and encouraging.
+- Match their spelling: UK English if the note uses it, otherwise follow the note.
+- Short, clear sentences and plenty of white space. Plain everyday words. No jargon, no hype.
+- Practical: land on one small, doable takeaway for the reader or viewer.
+${CARE}
+- Don't name or promote any brand, app or framework unless the note does.
+${NEVER}`;
 
 const KIND = {
   script: {
     label: 'video script',
     ask: `Write a talking-head video script of about 300 to 450 words (2 to 3 minutes spoken).
-Shape: a hook in the first line that names the feeling or problem; the story or insight from the note; what it means for the viewer; one small step to take today; close with a short call to action, and end with "Did you get the message?" if it fits.
+Shape: a hook in the first line that names the feeling or problem; the story or insight from the note; what it means for the viewer; one small step to take today; close with a short call to action (and their own sign-off line, if you were given one).
 It goes straight onto a teleprompter: only the words to say aloud, in short paragraphs (a blank line between them). No headings, no labels like "Hook:", no bullet points, no brackets.`,
   },
   reel: {
@@ -57,7 +74,9 @@ const OUT = { type: 'object', additionalProperties: false, required: ['title', '
 export async function POST(req: Request) {
   if (!process.env.ANTHROPIC_API_KEY) return json(503, { error: 'not_configured' });
   if (!fromOurSite(req)) return json(403, { error: 'origin' });
-  if (!(await signedIn(req))) return json(401, { error: 'sign_in' });
+  const uid = await userId(req);
+  if (!uid) return json(401, { error: 'sign_in' });
+  const SYSTEM = (await isOwner(req, uid)) ? KHERON : NEUTRAL;
 
   const b = await readBody(req);
   const kind = KIND[b?.kind] ? b.kind : 'script';
