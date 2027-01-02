@@ -208,7 +208,6 @@ function launchPl() { const items = tracks.filter(inLaunch).sort(launchOrder).ma
 function launchUi() {
   if ($('mixTab')) $('mixTab').textContent = MIX_NAME;
   try { const p = capPicked(); if (CAP_STYLES[p]) capSt = p; capStUi(); } catch {}
-  document.documentElement.classList.toggle('padside', !EMBED && !shown('pad_centre'));
   if (adminTools()) { $('shareWrap').removeAttribute('data-ff'); if (!$('ffLink')) $('signOut2').insertAdjacentHTML('beforebegin', `<a id="ffLink" href="${HOME}/flags">Switches</a> `); }
   if (LAUNCH) $('emptycard').querySelector('p:last-of-type').textContent = 'Your playlist is loading. If nothing shows, check your connection and refresh.';
   try { setViz(vizStyle); } catch {}
@@ -1156,14 +1155,11 @@ const PX_PER_SEC = () => wv.width / 7.5; // about 7.5 seconds visible, like a vo
 function rrect(ctx, x, y, w, h, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); ctx.fill(); }
 // ---------- visualiser styles (driven by the memo's own sound levels, so it works with the screen locked or in the car) ----------
 const VIZ_FF = { wave: 'view_waves', bars: 'view_bars', cap: 'view_captions', lofi: 'lofi', pad: 'pad_view' };
-// Kheron (Jan 2027, staging): on a computer the Pad and Notes live in the right panel, so the centre is just the player.
-// Phones (no right panel) and the Pad window inside that panel (EMBED) still show the Pad in the centre.
-const padSide = () => !EMBED && !shown('pad_centre') && innerWidth > 820;
-const vizOk = v => (!LAUNCH || v === 'time' || v === 'cap' || v === 'lofi' || v === 'pad') && (!VIZ_FF[v] || shown(VIZ_FF[v])) && !(v === 'pad' && padSide());
+const vizOk = v => (!LAUNCH || v === 'time' || v === 'cap' || v === 'lofi' || v === 'pad') && (!VIZ_FF[v] || shown(VIZ_FF[v]));
 const vizFirst = () => (LAUNCH ? ['time', 'cap'] : ['cap', 'wave', 'time', 'circle', 'bars']).find(vizOk) || 'time';
 let vizStyle = (v => v === 'black' ? 'time' : ['cap', 'wave', 'bars', 'circle', 'time', 'lofi', 'pad'].includes(v) ? v : 'cap')(localStorage.getItem('mp.viz')), vizEnv = 0, vizHist = new Array(64).fill(0);
 function setViz(v) { if (!vizOk(v)) v = vizFirst(); vizStyle = v; localStorage.setItem('mp.viz', v); try { lofiUi(); lofiTab(); } catch {} try { lofiMark(); } catch {} try { padShow(v === 'pad'); } catch {} $('waveWrap').classList.toggle('viz', v !== 'wave'); $('waveWrap').classList.toggle('cap', v === 'cap'); $('capView').hidden = v !== 'cap'; capShown = null; // the Progress Today logo at the top goes straight to your Pad
-$('logoPad').onclick = e => { e.stopPropagation(); if (!shown('pp_icon') || !shown('pad_view')) return; if (padSide()) return void sideTab(shown('side_pad') ? 'pad' : 'notes'); try { if (document.body.classList.contains('libopen')) closeLib(); } catch {} const was = vizStyle; setViz('pad'); padFull(true, was === 'pad'); };
+$('logoPad').onclick = e => { e.stopPropagation(); if (!shown('pp_icon') || !shown('pad_view')) return; try { if (document.body.classList.contains('libopen')) closeLib(); } catch {} const was = vizStyle; setViz('pad'); padFull(true, was === 'pad'); };
 document.querySelectorAll('#vizSw button, #vfSw button').forEach(b => b.classList.toggle('on', (b as El).dataset.v === v || ((b as El).dataset.v === 'viz' && VIZ_LOOKS[v]))); try { vizSubUi(); } catch {} if (VIZ_LOOKS[v]) { localStorage.setItem('mp.vizLast', v); const vb = $('vizSw')?.querySelector('[data-v="viz"]'); if (vb) vb.textContent = VIZ_LOOKS[v]; } requestAnimationFrame(() => { const sw = $('vizSw'), b = sw?.querySelector('button.on'); if (b && ((b as El).offsetLeft < sw.scrollLeft || (b as El).offsetLeft + (b as El).offsetWidth > sw.scrollLeft + sw.clientWidth)) sw.scrollLeft = (b as El).offsetLeft - sw.clientWidth / 2 + (b as El).offsetWidth / 2; }); }
 // one Visualiser button: tap it again for the next look, like Lofi's scenes
 // Kheron 26 Dec: the playlist version shows only Listen time and Captions (Circles removed)
@@ -3823,9 +3819,6 @@ async function contentOpen() {
     });
   } catch (err) { toast('Could not open Content: ' + (err.message || err), true); }
 }
-// the window crosses the phone/computer line: the Pad leaves the centre (or may come back)
-let padSideWas = padSide();
-addEventListener('resize', () => { const now = padSide(); if (now === padSideWas) return; padSideWas = now; if (now && vizStyle === 'pad') { setViz(vizFirst()); sideTab(shown('side_pad') ? 'pad' : 'notes'); } });
 // ---------- side panel: Chapters or Notes (Kheron: read a note beside the to-do list instead of full screen) ----------
 let sideQ = '';
 // the Mix tab beside Chapters holds the same voice, beat and speed controls as the Mix button (the very same panel, moved in)
@@ -4281,6 +4274,7 @@ function padRender(msg?) {
   if (!$('padView') || $('padView').hidden || padDragging) return;
   // any route to Journal, Reflect, Gratitude or Quotes opens the one Reflect tab on that list
   if (WK.includes(padSec)) { padWK = padSec; padSec = 'write'; localStorage.setItem('mp.padsec', 'write'); jFold.delete(padWK); if (jView === 'on') jOn.add(padWK); }
+  if (padSec === 'notes' && notesSide()) { padSec = 'today'; localStorage.setItem('mp.padsec', 'today'); } // Notes is in the right panel on a computer
   padTabs();
   document.body.classList.toggle('ptfull', padSec === 'pt'); ptFit();
   const S0 = padScroller(), stickPt = padSec === 'pt' && (ptBottom || (S0 && atBottom(S0)));
@@ -4308,6 +4302,7 @@ $('padList').addEventListener('click', e => { const b = (e.target as El).closest
 const GO_SEC = { notes: 'notes', sprint: 'sprints', sweep: 'sweep', journal: 'journal', reflections: 'reflections', gratitude: 'gratitude', done: 'done', quotes: 'quotes', trigger: 'today', tick: 'today', pillar: 'pillars' };
 function padGo(kind, text?) {
   const sec = GO_SEC[kind]; if (!sec) return;
+  if (sec === 'notes' && notesSide()) { sideTab('notes'); return; } // PT filed a note: show it where Notes lives
   padEdit = null; padSec = sec; localStorage.setItem('mp.padsec', sec); padRender();
   const L = $('padList'); if (!L) return; L.scrollTop = 0;
   const want = String(text || '').toLowerCase().replace(/\s+/g, ' ').replace(/ · .*$/, '').replace(/ ×\d+$/, '').trim().slice(0, 40);
@@ -4323,6 +4318,11 @@ async function padTickSweepByTitle(title) {
   await padTick('sweep', x.id, true); return true;
 }
 ptInit({ dayThread: () => (padData ? dayThread() : []), toast, getPad: () => padData, rerender: () => padRender(), save: (kind, text, quiet) => padSaveText(kind, text, quiet, 'pt'), go: padGo, tickSweep: padTickSweepByTitle, reload: () => { padAt = 0; if (spr) spr.list = null; padLoad(); }, back: () => { padEdit = null; padSec = 'today'; localStorage.setItem('mp.padsec', 'today'); $('padList').scrollTop = 0; padRender(); }, openPt: () => { padEdit = null; padSec = 'pt'; localStorage.setItem('mp.padsec', 'pt'); ptBottom = true; padRender(); } });
+// Kheron (Jan 2027, staging): on a computer, Notes lives in the right panel beside Chapters, not in the centre Pad's tabs.
+// Phones (no right panel) and the Pad window inside that panel (EMBED) keep the Notes tab.
+function notesSide() { return !EMBED && !shown('pad_centre_notes') && innerWidth > 820; } // a function, so it's ready whenever the Pad first draws
+let notesSideWas = notesSide();
+addEventListener('resize', () => { const now = notesSide(); if (now !== notesSideWas) { notesSideWas = now; padRender(); } });
 function padTabs() {
   const box = $('padSec'), name = Object.fromEntries(PAD_SECS);
   if (!box.firstElementChild) {
@@ -4335,6 +4335,7 @@ function padTabs() {
     requestAnimationFrame(() => padPage(PAD_PAGES.findIndex(pg => pg.includes(padSec)), false));
   }
   box.querySelectorAll('button[data-s]').forEach(b => b.classList.toggle('on', (b as El).dataset.s === padSec));
+  const nb = box.querySelector('button[data-s="notes"]') as El; if (nb) nb.hidden = notesSide();
   if (padTabsSec && padTabsSec !== padSec && $('waveWrap').classList.contains('pad')) padPage(0, true);
   else if (padTabsSec && padTabsSec !== padSec) { const i = PAD_PAGES.findIndex(pg => pg.includes(padSec)), cur = Math.round(box.scrollLeft / Math.max(1, box.clientWidth)); if (i !== cur) padPage(i, true); }
   padTabsSec = padSec;
