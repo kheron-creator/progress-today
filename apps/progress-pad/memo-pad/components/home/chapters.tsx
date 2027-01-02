@@ -19,6 +19,7 @@ export function Chapters() {
       <div className="sidenotes" id="sideNotes" data-ff="side_notes" hidden>
         <div className="pntop">
           <input type="search" className="pnq" id="sideNoteQ" placeholder="Search notes" autoComplete="off" aria-label="Search notes" />
+          <button type="button" className="pncx" data-sncx="1" data-ff="note_content" aria-label="Make content or open the teleprompter" title="Make content (script, reel, caption, post) or read a script on the teleprompter">✦ Content</button>
           <button type="button" className="pnnew" data-sopen="new" aria-label="New note">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M12 20h9" />

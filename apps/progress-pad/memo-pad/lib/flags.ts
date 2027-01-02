@@ -39,6 +39,7 @@ export const FLAGS: FlagDef[] = [
   { key: 'add_category', name: '"Add category" button', where: 'Centre', launch: 'off' },
   { key: 'share_memopad', name: '"Share to MemoPad" switch (admins always see it)', where: 'Centre', launch: 'off' },
   { key: 'pad_view', name: 'Pad tab', where: 'Centre', launch: 'off' },
+  { key: 'pad_centre', name: 'Pad (with its tabs and Notes) in the centre on a computer (off: the centre is just the player; Notes and the Pad are in the right panel beside Chapters; phones keep the Pad in the centre)', where: 'Centre', launch: 'on', staging: 'off' },
   { key: 'view_waves', name: 'Waves view', where: 'Centre', launch: 'off' },
   { key: 'view_bars', name: 'Bars view', where: 'Centre', launch: 'off' },
   { key: 'view_captions', name: 'Captions view (the words, read along)', where: 'Centre', launch: 'on' },

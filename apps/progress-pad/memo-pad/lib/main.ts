@@ -208,6 +208,7 @@ function launchPl() { const items = tracks.filter(inLaunch).sort(launchOrder).ma
 function launchUi() {
   if ($('mixTab')) $('mixTab').textContent = MIX_NAME;
   try { const p = capPicked(); if (CAP_STYLES[p]) capSt = p; capStUi(); } catch {}
+  document.documentElement.classList.toggle('padside', !EMBED && !shown('pad_centre'));
   if (adminTools()) { $('shareWrap').removeAttribute('data-ff'); if (!$('ffLink')) $('signOut2').insertAdjacentHTML('beforebegin', `<a id="ffLink" href="${HOME}/flags">Switches</a> `); }
   if (LAUNCH) $('emptycard').querySelector('p:last-of-type').textContent = 'Your playlist is loading. If nothing shows, check your connection and refresh.';
   try { setViz(vizStyle); } catch {}
@@ -1155,11 +1156,14 @@ const PX_PER_SEC = () => wv.width / 7.5; // about 7.5 seconds visible, like a vo
 function rrect(ctx, x, y, w, h, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); ctx.fill(); }
 // ---------- visualiser styles (driven by the memo's own sound levels, so it works with the screen locked or in the car) ----------
 const VIZ_FF = { wave: 'view_waves', bars: 'view_bars', cap: 'view_captions', lofi: 'lofi', pad: 'pad_view' };
-const vizOk = v => (!LAUNCH || v === 'time' || v === 'cap' || v === 'lofi' || v === 'pad') && (!VIZ_FF[v] || shown(VIZ_FF[v]));
+// Kheron (Jan 2027, staging): on a computer the Pad and Notes live in the right panel, so the centre is just the player.
+// Phones (no right panel) and the Pad window inside that panel (EMBED) still show the Pad in the centre.
+const padSide = () => !EMBED && !shown('pad_centre') && innerWidth > 820;
+const vizOk = v => (!LAUNCH || v === 'time' || v === 'cap' || v === 'lofi' || v === 'pad') && (!VIZ_FF[v] || shown(VIZ_FF[v])) && !(v === 'pad' && padSide());
 const vizFirst = () => (LAUNCH ? ['time', 'cap'] : ['cap', 'wave', 'time', 'circle', 'bars']).find(vizOk) || 'time';
 let vizStyle = (v => v === 'black' ? 'time' : ['cap', 'wave', 'bars', 'circle', 'time', 'lofi', 'pad'].includes(v) ? v : 'cap')(localStorage.getItem('mp.viz')), vizEnv = 0, vizHist = new Array(64).fill(0);
 function setViz(v) { if (!vizOk(v)) v = vizFirst(); vizStyle = v; localStorage.setItem('mp.viz', v); try { lofiUi(); lofiTab(); } catch {} try { lofiMark(); } catch {} try { padShow(v === 'pad'); } catch {} $('waveWrap').classList.toggle('viz', v !== 'wave'); $('waveWrap').classList.toggle('cap', v === 'cap'); $('capView').hidden = v !== 'cap'; capShown = null; // the Progress Today logo at the top goes straight to your Pad
-$('logoPad').onclick = e => { e.stopPropagation(); if (!shown('pp_icon') || !shown('pad_view')) return; try { if (document.body.classList.contains('libopen')) closeLib(); } catch {} const was = vizStyle; setViz('pad'); padFull(true, was === 'pad'); };
+$('logoPad').onclick = e => { e.stopPropagation(); if (!shown('pp_icon') || !shown('pad_view')) return; if (padSide()) return void sideTab(shown('side_pad') ? 'pad' : 'notes'); try { if (document.body.classList.contains('libopen')) closeLib(); } catch {} const was = vizStyle; setViz('pad'); padFull(true, was === 'pad'); };
 document.querySelectorAll('#vizSw button, #vfSw button').forEach(b => b.classList.toggle('on', (b as El).dataset.v === v || ((b as El).dataset.v === 'viz' && VIZ_LOOKS[v]))); try { vizSubUi(); } catch {} if (VIZ_LOOKS[v]) { localStorage.setItem('mp.vizLast', v); const vb = $('vizSw')?.querySelector('[data-v="viz"]'); if (vb) vb.textContent = VIZ_LOOKS[v]; } requestAnimationFrame(() => { const sw = $('vizSw'), b = sw?.querySelector('button.on'); if (b && ((b as El).offsetLeft < sw.scrollLeft || (b as El).offsetLeft + (b as El).offsetWidth > sw.scrollLeft + sw.clientWidth)) sw.scrollLeft = (b as El).offsetLeft - sw.clientWidth / 2 + (b as El).offsetWidth / 2; }); }
 // one Visualiser button: tap it again for the next look, like Lofi's scenes
 // Kheron 26 Dec: the playlist version shows only Listen time and Captions (Circles removed)
@@ -3819,6 +3823,9 @@ async function contentOpen() {
     });
   } catch (err) { toast('Could not open Content: ' + (err.message || err), true); }
 }
+// the window crosses the phone/computer line: the Pad leaves the centre (or may come back)
+let padSideWas = padSide();
+addEventListener('resize', () => { const now = padSide(); if (now === padSideWas) return; padSideWas = now; if (now && vizStyle === 'pad') { setViz(vizFirst()); sideTab(shown('side_pad') ? 'pad' : 'notes'); } });
 // ---------- side panel: Chapters or Notes (Kheron: read a note beside the to-do list instead of full screen) ----------
 let sideQ = '';
 // the Mix tab beside Chapters holds the same voice, beat and speed controls as the Mix button (the very same panel, moved in)
@@ -3875,6 +3882,7 @@ function sideNotesPaint() {
 $('sideTabs').addEventListener('click', e => { const b = (e.target as El).closest('[data-st]') as El; if (b) sideTab(b.dataset.st); });
 $('sideNoteQ').addEventListener('input', e => { sideQ = (e.target as El).value; sideNotesPaint(); });
 $('sideNotes').addEventListener('click', e => {
+  if ((e.target as El).closest('[data-sncx]')) { e.preventDefault(); contentOpen(); return; }
   const b = (e.target as El).closest('[data-open],[data-sopen]') as El; if (!b || b.closest('#sideDock')) return;
   e.preventDefault(); noteOpenEd(b.dataset.open || b.dataset.sopen, true);
 });

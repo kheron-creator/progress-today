@@ -3277,3 +3277,6 @@ html.tpon,html.tpon body{overflow:hidden}
 .ncpick{color:var(--mute);font-size:14px;margin:6px 2px 0}
 .nclbl{color:var(--mute);font:600 13px var(--head);letter-spacing:.04em;text-transform:uppercase;margin:0 2px 8px}
 .ncmake[hidden]{display:none}
+/* pad_centre off (staging): on a computer the centre has no Pad button; Notes and the Pad are in the right panel */
+@media (min-width:821px){html.padside .vizsw .padbtn{display:none!important}}
+.sidenotes .pncx{padding:0 11px}
