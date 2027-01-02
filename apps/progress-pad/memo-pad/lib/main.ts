@@ -3815,7 +3815,7 @@ async function contentOpen() {
     M.openContent({ source: 'idea' }, {
       entries: padEntries, toast, saveAsNote: noteSaveText,
       token: async () => { const { data } = await supabase.auth.getSession(); return data?.session?.access_token || ''; },
-      prompter: (t, title) => P.openPrompter(t, { title }),
+      prompter: (t, title) => P.openPrompter(t, { title, auth: async () => { const { data } = await supabase.auth.getSession(); return data?.session?.access_token || ''; } }),
     });
   } catch (err) { toast('Could not open Content: ' + (err.message || err), true); }
 }

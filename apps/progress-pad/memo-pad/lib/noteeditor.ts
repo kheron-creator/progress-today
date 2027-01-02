@@ -295,7 +295,7 @@ async function teleprompt(c, text?: string, title?: string) {
     const t = text ?? P.promptText(htmlToPlain(c.ed.getHTML()), noteTitleNow(c));
     if (!t.trim()) return c.ctx.toast('Write something in the note first.', true);
     c.ed.commands.blur(); (document.activeElement as El)?.blur?.();
-    P.openPrompter(t, { title: title || noteTitleNow(c) || 'Teleprompter' });
+    P.openPrompter(t, { title: title || noteTitleNow(c) || 'Teleprompter', auth: async () => { const { data } = await c.ctx.supabase.auth.getSession(); return data?.session?.access_token || ''; } });
   } catch (err) { c.ctx.toast('Could not open the teleprompter: ' + (err.message || err), true); }
 }
 async function makeContent(c) {
