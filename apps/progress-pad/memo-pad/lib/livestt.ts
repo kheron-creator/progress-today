@@ -26,17 +26,27 @@ type Opts = {
 // the worklet: hands each block of mic samples to the page (kept as a string so it needs no separate file)
 const WORKLET = `class MpTap extends AudioWorkletProcessor { process(i) { const c = i[0] && i[0][0]; if (c) this.port.postMessage(c.slice(0)); return true; } } registerProcessor('mp-tap', MpTap);`;
 
-/** Downsample float audio at `from` Hz to 16 kHz PCM16 (averages each output sample's span, a simple low-pass). */
-export function toPcm16(input: Float32Array, from: number, carry: { pos: number }): Int16Array {
-  const ratio = from / RATE, out: number[] = [];
-  let pos = carry.pos;
-  while (pos + ratio <= input.length) {
-    const a = Math.floor(pos), b = Math.min(input.length, Math.floor(pos + ratio)) || a + 1;
-    let s = 0; for (let i = a; i < Math.max(b, a + 1); i++) s += input[i]; s /= Math.max(1, b - a);
-    const v = Math.max(-1, Math.min(1, s)); out.push(v < 0 ? v * 0x8000 : v * 0x7fff);
+/**
+ * Downsample float audio at `from` Hz to 16 kHz PCM16 (averages each output sample's span, a simple low-pass).
+ * Blocks rarely divide evenly (128-sample worklet blocks at 44.1 or 48 kHz), so the samples left over at the end of
+ * one block are kept in `carry.rest` and put in front of the next one: nothing is dropped or read out of range.
+ */
+export type Carry = { pos: number; rest: Float32Array };
+export const newCarry = (): Carry => ({ pos: 0, rest: new Float32Array(0) });
+export function toPcm16(input: Float32Array, from: number, carry: Carry): Int16Array {
+  const ratio = from / RATE;
+  let data = input;
+  if (carry.rest.length) { data = new Float32Array(carry.rest.length + input.length); data.set(carry.rest); data.set(input, carry.rest.length); }
+  const out: number[] = [];
+  let pos = carry.pos; // always 0 <= pos < 1 here: an offset into data[0]
+  while (pos + ratio <= data.length) {
+    const a = Math.floor(pos), b = Math.max(a + 1, Math.floor(pos + ratio));
+    let sum = 0; for (let i = a; i < b; i++) sum += data[i];
+    const v = Math.max(-1, Math.min(1, sum / (b - a))); out.push(v < 0 ? v * 0x8000 : v * 0x7fff);
     pos += ratio;
   }
-  carry.pos = pos - input.length;
+  const keep = Math.floor(pos);
+  carry.rest = data.slice(keep); carry.pos = pos - keep;
   return Int16Array.from(out);
 }
 const b64 = (pcm: Int16Array) => { const u8 = new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength); let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000) as any); return btoa(s); };
@@ -48,7 +58,7 @@ const b64 = (pcm: Int16Array) => { const u8 = new Uint8Array(pcm.buffer, pcm.byt
 export function createLive(o: Opts) {
   let stream: MediaStream | null = null, ctx: AudioContext | null = null, node: AudioNode | null = null, src: MediaStreamAudioSourceNode | null = null;
   let ws: WebSocket | null = null, on = false, seg = 0, tries = 0, retryT = 0, buf: number[] = [];
-  const carry = { pos: 0 };
+  let carry = newCarry();
 
   const send = (pcm: Int16Array) => {
     for (let i = 0; i < pcm.length; i++) buf.push(pcm[i]);
@@ -65,6 +75,9 @@ export function createLive(o: Opts) {
     const gum = navigator.mediaDevices?.getUserMedia?.({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
     if (!gum) throw Object.assign(new Error('no getUserMedia'), { why: 'no_mic' });
     ctx.resume?.().catch(() => {});
+    // started without a tap (e.g. switching over from the browser engine mid-take): the next tap or key wakes the audio
+    const wake = () => { if (on && ctx && ctx.state === 'suspended') ctx.resume().catch(() => {}); };
+    setTimeout(() => { if (on && ctx?.state === 'suspended') { document.addEventListener('pointerdown', wake, { once: true, capture: true }); document.addEventListener('keydown', wake, { once: true, capture: true }); } }, 300);
     stream = await gum.catch(e => { throw Object.assign(e, { why: /NotFound|Overconstrained/.test(e?.name) ? 'no_mic' : 'mic' }); });
     if (!on) return;
     src = ctx.createMediaStreamSource(stream);
@@ -115,7 +128,7 @@ export function createLive(o: Opts) {
   }
 
   async function start() {
-    if (on) return; on = true; seg = 0; tries = 0; buf = []; carry.pos = 0;
+    if (on) return; on = true; seg = 0; tries = 0; buf = []; carry = newCarry();
     o.onState('connecting');
     const audio = openAudio().catch(e => { if (on) { o.onFail(e?.why || 'mic', e?.name); stop(); } });
     connect(); // token and socket while the mic opens
