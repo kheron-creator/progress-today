@@ -71,6 +71,7 @@
   function after2(f) { requestAnimationFrame(function () { requestAnimationFrame(f); }); }
   function animTo(r) { after2(function () { $$(r, '[data-w]').forEach(function (e) { e.style.width = e.dataset.w; }); $$(r, '[data-h]').forEach(function (e) { e.style.height = e.dataset.h; }); $$(r, '[data-top]').forEach(function (e) { e.style.top = e.dataset.top; }); }); }
   function tfOpts() { return ['True', 'False']; }
+  function plural(n, w) { return fmt(n) + ' ' + w + (n === 1 ? '' : 's'); }
   function isScored(q) { return q.type === 'mc' || q.type === 'tf' || q.type === 'order' || (q.type === 'slider' && q.answer != null); }
   function copyText(text) {
     function fb() { try { var ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); var ok = document.execCommand('copy'); ta.remove(); return ok; } catch (e) { return false; } }
@@ -129,24 +130,27 @@
   }
 
   /* ---------- bots (demo) ---------- */
-  function Bots(code, n, getG) {
+  function Bots(code, n, getG, saved) {
     var timers = new Set(), ivs = new Set(), conn = null, lastKey = '', dead = false;
     var g = getG(), ng = g.grp.length;
     var w = []; for (var i = 0; i < ng; i++) w.push(1 / Math.pow(i + 1, 1.2));
     var wsum = w.reduce(function (a, b) { return a + b; }, 0);
     function pickG() { var r = Math.random() * wsum; for (var i = 0; i < ng; i++) { r -= w[i]; if (r <= 0) return i; } return ng - 1; }
-    var list = shuffle(BOTN).slice(0, n).map(function (nm) { return { id: 'bot' + uid(), name: nm, skill: .5 + Math.random() * .42, g: ng ? pickG() : -1 }; });
+    var list = saved || shuffle(BOTN).slice(0, n).map(function (nm) { return { id: 'bot' + uid(), name: nm, skill: .5 + Math.random() * .42, g: ng ? pickG() : -1 }; });
+    var byJn = {};
     function later(f, ms) { var t = setTimeout(function () { timers.delete(t); if (!dead) f(); }, ms); timers.add(t); }
     function send(m) { if (conn && !dead) conn.send(m); }
     T.openDemo(code, 'bots', onMsg).then(function (c) {
       conn = c;
-      list.forEach(function (b, i) { later(function () { send({ t: 'join', id: b.id, name: b.name, team: b.g, room: b.g }); }, 500 + i * (3000 / n) + rnd(400)); });
+      list.forEach(function (b, i) { b.jn = uid(); byJn[b.jn] = b; later(function () { send({ t: 'join', id: b.id, jn: b.jn, name: b.name, team: b.g, room: b.g }); }, saved ? 50 + rnd(300) : 500 + i * (3000 / n) + rnd(400)); });
     });
     function onMsg(m) {
-      if (!m || m.t !== 'state') return;
-      var s = m.s, key = s.ph + ':' + s.qi;
+      if (!m) return;
+      if (m.t === 'welcome' && byJn[m.jn]) { byJn[m.jn].slot = m.sl; return; }
+      if (m.t !== 'state') return;
+      var s = m.s, key = s.ph + ':' + s.qi + ':' + (s.rd ? 1 : 0);
       if (key === lastKey) return; lastKey = key;
-      if (s.ph === 'question') act(s);
+      if (s.ph === 'question' && !s.rd) act(s);
       if (s.ph === 'reveal' || s.ph === 'podium') list.forEach(function (b) { if (Math.random() < .3) later(function () { send({ t: 'react', id: b.id, e: rnd(5) }); }, 300 + rnd(3500)); });
     }
     function act(s) {
@@ -154,7 +158,7 @@
       var q = G.qs[s.qi], lim = s.lf, qi = s.qi;
       list.forEach(function (b) {
         var ok = Math.random() < b.skill, d = Math.min(lim - 500, lim * (.12 + Math.random() * .55 * (1.25 - b.skill)));
-        var spot = s.sp && !s.sp.some(function (x) { return x[0] === b.id; });
+        var spot = s.sp && !s.sp.some(function (x) { return x[0] === b.slot; });
         function ans(a) { later(function () { send({ t: 'answer', id: b.id, q: qi, a: a }); }, Math.max(600, d)); }
         if (spot) return ans(rnd(2));
         switch (q.type) {
@@ -171,28 +175,28 @@
           case 'order': { var perm = G.perm, nn = q.items.length, right = []; for (var k = 0; k < nn; k++) right.push(perm.indexOf(k)); ans(ok ? right : shuffle(right)); break; }
           case 'tug': {
             var end = Date.now() + lim, pace = 2 + b.skill * 4;
-            later(function () { var iv = setInterval(function () { if (dead || Date.now() > end) { clearInterval(iv); ivs.delete(iv); return; } send({ t: 'tap', id: b.id, n: Math.max(1, Math.round(pace + Math.random() * 2 - 1)) }); }, 300); ivs.add(iv); }, 300 + rnd(900));
+            later(function () { var iv = setInterval(function () { if (dead || Date.now() > end) { clearInterval(iv); ivs.delete(iv); return; } send({ t: 'tap', id: b.id, n: Math.max(1, Math.round((pace + Math.random() * 2 - 1) * 1.6)) }); }, 1000); ivs.add(iv); }, 300 + rnd(900));
             break;
           }
           case 'buzz': if (Math.random() < .35) later(function () { send({ t: 'buzz', id: b.id }); }, 900 + rnd(4000)); break;
         }
       });
     }
-    return { stop: function () { dead = true; timers.forEach(clearTimeout); ivs.forEach(clearInterval); if (conn) conn.close(); } };
+    return { list: list, stop: function () { dead = true; timers.forEach(clearTimeout); ivs.forEach(clearInterval); if (conn) conn.close(); } };
   }
 
   /* ---------- host ---------- */
   function Host(app) {
-    var PK = packs();
+    var PK = packs(), READMS = 4000, SAVEK = 'ptplay_host', saveT = 0;
     var S = { step: 'pack', pack: 0, mode: 'solo', calm: null, tmul: 1, nt: 2, teams: TEAMN.slice(), rooms: ['Hall', 'Room 12', 'Online'], bots: 18, phone: true };
     var G = null, conn = null, live = false, bots = null, phone = null, tickT = 0, hbT = 0, pushT = 0, dead = false, lastLobby = 0, armed = null, endArm = 0, peek = false;
     app.innerHTML = '<div class="host"><header class="hbar"><div class="logo"><i></i>Progress Today Play</div><span class="q htl"></span><span class="sp"></span>' +
       '<span class="hcode"></span><span class="cnt"></span><span class="tag hbadge">Connecting…</span></header>' +
       '<main class="hmain"><section class="stage"></section><aside class="phonewrap" hidden><span class="lbl">Play along on this phone</span><div class="phone"></div></aside></main>' +
-      '<footer class="ctrl"></footer></div>';
-    var stage = $(app, '.stage'), ctrl = $(app, '.ctrl'), pw = $(app, '.phonewrap');
+      '<footer class="ctrl"></footer><aside class="drawer glass" hidden role="dialog" aria-label="Players"></aside></div>';
+    var stage = $(app, '.stage'), ctrl = $(app, '.ctrl'), pw = $(app, '.phonewrap'), dw = $(app, '.drawer'), drawerOpen = false;
     function setBadge() { var b = $(app, '.hbadge'); b.className = 'tag hbadge ' + (live ? 'live' : 'demo'); b.textContent = live ? 'Live' : 'Demo'; }
-    var ready = false;
+    var ready = false, saved = loadSaved();
     T.ready.then(function (l) { if (dead) return; ready = true; live = l; setBadge(); if (!G) renderSetup(); });
     renderSetup();
 
@@ -200,6 +204,13 @@
     function renderSetup() {
       stage.className = 'stage'; pw.hidden = true;
       var h = '<div class="setup">';
+      if (saved) {
+        var sg = saved.G, sp = sg.ph === 'lobby' ? 'in the lobby' : sg.ph === 'podium' ? 'on the final results' : 'on round ' + (sg.qi + 1) + ' of ' + sg.qs.length;
+        stage.innerHTML = '<div class="center resume"><span class="tag">Game in progress</span><h2>Resume game ' + sg.code.slice(0, 3) + ' ' + sg.code.slice(3) + '?</h2><p class="q">' + esc(sg.pack.title) + ' · ' + plural(sg.order.length, 'player') + ' · ' + sp + '</p>' +
+          '<div class="foot"><button class="btn ghost" data-a="fresh">Start new</button><button class="btn big" data-a="resume"' + (ready ? '' : ' disabled') + '>Resume</button></div></div>';
+        ctrl.innerHTML = '<button class="btn ghost sm" data-a="exit">Home</button><span class="sp"></span><span class="hint">' + (!ready ? 'Checking connection…' : live ? 'Live: phones reconnect by themselves.' : 'Demo mode') + '</span>';
+        return;
+      }
       if (S.step === 'pack') {
         h += '<h2>Choose a game</h2><p class="q lead">Pick a pack. You choose how to play it next.</p><div class="packs">' +
           PK.map(function (p, i) {
@@ -243,11 +254,36 @@
     function count() { return G.order.length; }
     function inQ(p) { return p.from <= G.qi; }
     function actives() { return P().filter(function (p) { return !(G.mode === 'last' && p.out); }); }
-    function left() { return G.paused ? G.pauseLeft : Math.max(0, G.endAt - Date.now()); }
+    function left() { return G.reading ? G.limit : G.paused ? G.pauseLeft : Math.max(0, G.endAt - Date.now()); }
     function sorted() { return P().sort(function (a, b) { return b.score - a.score || b.nc - a.nc || a.name.localeCompare(b.name); }); }
     function ranks() { sorted().forEach(function (p, i) { p.prank = p.rank || i + 1; p.rank = i + 1; }); }
-    function send(m) { if (conn) conn.send(m); }
-    function push() { if (pushT) return; pushT = setTimeout(function () { pushT = 0; if (G) send({ t: 'state', s: snap() }); }, 90); }
+    function send(m) { if (conn && G) { m.hn = G.hn; conn.send(m); } }
+    function push() { if (pushT) return; pushT = setTimeout(function () { pushT = 0; if (G) { send({ t: 'state', s: snap() }); save(); } }, 90); }
+    /* ---- persistence: a host reload can resume the same game on the same channel ---- */
+    function save() {
+      if (!G) return;
+      try { G.botList = bots ? bots.list.map(function (b) { return { id: b.id, name: b.name, skill: b.skill, g: b.g }; }) : G.botList; localStorage.setItem(SAVEK, JSON.stringify({ at: Date.now(), S: S, G: G })); } catch (e) { }
+    }
+    function saveSoon() { if (!saveT) saveT = setTimeout(function () { saveT = 0; save(); }, 400); }
+    function unsave() { try { localStorage.removeItem(SAVEK); } catch (e) { } }
+    function loadSaved() {
+      try { var o = JSON.parse(localStorage.getItem(SAVEK) || 'null'); if (o && o.G && o.G.code && Date.now() - o.at < 3 * 3600e3 && o.G.ph !== 'podium') return o; } catch (e) { }
+      unsave(); return null;
+    }
+    function resume() {
+      var o = saved; saved = null; if (!o) return renderSetup();
+      S = Object.assign(S, o.S); G = o.G;
+      stage.innerHTML = '<div class="center"><div class="spinner"></div><p class="q">Reconnecting to game ' + esc(G.code) + '…</p></div>';
+      connectGame(function () {
+        var late = false;
+        /* An open question carries on with the time it had left (endAt is absolute); a read phase restarts; a question
+           whose time ran out while the host was away goes straight to its reveal. */
+        if (G.ph === 'question') { if (G.reading) G.rdEnd = Date.now() + READMS; else if (!G.paused && G.endAt - Date.now() < 1000) late = true; }
+        G.dirty = 1; render(); push();
+        if (late) reveal();
+        toast('Game resumed');
+      });
+    }
     function groupsFor() {
       if (S.mode === 'team') return S.teams.slice(0, S.nt).map(function (n, i) { return { name: (n || '').trim().slice(0, 16) || TEAMN[i], color: COL[i] }; });
       if (S.mode === 'room') return S.rooms.map(function (n) { return (n || '').trim().slice(0, 16); }).filter(Boolean).map(function (n, i) { return { name: n, color: ROOMC[i] }; });
@@ -255,27 +291,33 @@
     }
     function openLobby() {
       var pack = PK[S.pack], code = String(100000 + rnd(900000));
-      G = { code: code, pack: pack, qs: pack.questions, mode: S.mode, calm: S.calm == null ? !!pack.calm : S.calm, tmul: S.tmul, ph: 'lobby', qi: -1, P: {}, order: [], kicked: {}, ans: {}, taps: {}, bz: [], bzi: 0, words: {}, grp: groupsFor(), revived: false, spotNext: null, spot: null };
+      unsave();
+      G = { code: code, hn: uid(), pack: pack, qs: pack.questions, mode: S.mode, calm: S.calm == null ? !!pack.calm : S.calm, tmul: S.tmul, ph: 'lobby', qi: -1, rn: 1, nslot: 0, P: {}, order: [], kicked: {}, ans: {}, taps: {}, bz: [], bzi: 0, words: {}, grp: groupsFor(), revived: false, spotNext: null, spot: null };
       G.grp.forEach(function (g) { g.score = 0; g.prev = 0; g.n = 0; });
       stage.innerHTML = '<div class="center"><div class="spinner"></div><p class="q">' + (ready ? 'Opening lobby…' : 'Connecting…') + '</p></div>';
+      connectGame(function () { render(); push(); });
+    }
+    function connectGame(then) {
+      var code = G.code;
       T.ready.then(function () { return T.open(code, 'host', onMsg); }).then(function (c) {
-        if (dead) { c.close(); return; }
+        if (dead || !G || G.code !== code) { c.close(); return; }
         conn = c; live = !!c.live; setBadge();
         if (!live) {
-          bots = Bots(code, S.bots, function () { return G; });
+          bots = Bots(code, S.bots, function () { return G; }, G.botList);
           if (S.phone) showPhone();
         }
-        hbT = setInterval(function () { if (G) send({ t: 'state', s: snap() }); }, 2000);
+        hbT = setInterval(function () { if (G) { send({ t: 'state', s: snap() }); save(); } }, 2000);
         tickT = setInterval(tick, 100);
-        render(); push();
+        then();
       });
     }
     function showPhone() {
       pw.hidden = false;
-      phone = Player($(app, '.phone'), { code: G.code, embedded: true, id: 'you' + uid(), name: 'You' });
+      G.phoneId = G.phoneId || 'you' + uid();
+      phone = Player($(app, '.phone'), { code: G.code, embedded: true, id: G.phoneId, name: 'You' });
     }
     function clean() {
-      clearInterval(hbT); clearInterval(tickT); hbT = tickT = 0;
+      drawer(false); clearInterval(hbT); clearInterval(tickT); hbT = tickT = 0;
       if (bots) bots.stop(); bots = null;
       if (phone) phone.destroy(); phone = null;
       if (conn) { send({ t: 'state', s: { c: G && G.code, ph: 'closed' } }); var c = conn; setTimeout(function () { c.close(); }, 300); } conn = null;
@@ -286,41 +328,58 @@
       for (var i = 2; ; i++) { var s = String(i), c = n.slice(0, 14 - s.length) + s; if (!taken[c.toLowerCase()]) return c; }
     }
     function smallest() { var best = 0, bn = 1e9; G.grp.forEach(function (g, i) { var n = P().filter(function (p) { return p.g === i; }).length; if (n < bn) { bn = n; best = i; } }); return best; }
+    /* Players send intents with their SECRET id (only the host hears the -up topic). Everything the host broadcasts
+       uses the public slot number instead, and replies to a join/hello are keyed by the one-time join nonce. */
     function onMsg(m) {
       if (!m || !G || !m.id || typeof m.id !== 'string' || m.id.length > 16) return;
-      var p = G.P[m.id];
+      var p = G.P[m.id], jn = typeof m.jn === 'string' ? m.jn.slice(0, 16) : '';
+      if (p && G.qi >= 0 && m.t !== 'hello' && m.t !== 'leave') p.lastQ = G.qi;
       switch (m.t) {
-        case 'hello': if (p) welcome(p); else if (G.kicked[m.id]) send({ t: 'kick', id: m.id }); push(); break;
-        case 'join': join(m); break;
+        case 'hello': if (p) welcome(p, jn); else if (G.kicked[m.id] && jn) send({ t: 'kick', jn: jn }); push(); break;
+        case 'join': join(m, jn); break;
         case 'answer': answer(m); break;
         case 'react': if (p && REACT[m.e]) floatReact(m.e); break;
-        case 'tap': if (p && G.ph === 'question' && cq().type === 'tug' && inQ(p)) { G.taps[m.id] = (G.taps[m.id] || 0) + Math.max(0, Math.min(10, m.n | 0)); G.dirty = 1; } break;
-        case 'buzz': if (p && G.ph === 'question' && cq().type === 'buzz' && inQ(p) && !(G.mode === 'last' && p.out) && G.bz.indexOf(m.id) < 0) { G.bz.push(m.id); Snd.beep(990, .15, 'square', .04); G.dirty = 1; push(); } break;
+        case 'tap': if (p && G.ph === 'question' && !G.reading && cq().type === 'tug' && inQ(p)) { G.taps[m.id] = (G.taps[m.id] || 0) + Math.max(0, Math.min(30, m.n | 0)); G.dirty = 1; } break;
+        case 'buzz': if (p && G.ph === 'question' && !G.reading && cq().type === 'buzz' && inQ(p) && !(G.mode === 'last' && p.out) && G.bz.indexOf(m.id) < 0) { G.bz.push(m.id); Snd.beep(990, .15, 'square', .04); G.dirty = 1; push(); } break;
         case 'leave': if (p && G.ph === 'lobby') remove(m.id, false); break;
       }
     }
-    function welcome(p) { send({ t: 'welcome', id: p.id, name: p.name, g: p.g, late: G.ph === 'question' && p.from > G.qi ? G.qi : -1 }); }
-    function join(m) {
-      if (G.kicked[m.id]) { send({ t: 'kick', id: m.id }); return; }
+    function welcome(p, jn) { if (jn) send({ t: 'welcome', jn: jn, sl: p.slot, name: p.name, g: p.g }); }
+    function join(m, jn) {
+      if (G.kicked[m.id]) { if (jn) send({ t: 'kick', jn: jn }); return; }
       var p = G.P[m.id], ng = G.grp.length, gi = ng ? (G.mode === 'room' ? m.room : m.team) : -1;
       gi = typeof gi === 'number' && gi >= 0 && gi < ng ? gi : -1;
       if (!p) {
         if (count() >= 300) return;
-        p = G.P[m.id] = { id: m.id, name: uniq(cleanName(m.name)), g: ng ? (gi >= 0 ? gi : smallest()) : -1, score: 0, gain: 0, streak: 0, cor: -1, nc: 0, na: 0, out: false, w: 0, l: 0, rank: 0, prank: 0, from: G.ph === 'question' ? G.qi + 1 : (G.ph === 'lobby' ? 0 : G.qi + 1), at: Date.now() };
+        p = G.P[m.id] = { id: m.id, slot: ++G.nslot, lastQ: -1, name: uniq(cleanName(m.name)), g: ng ? (gi >= 0 ? gi : smallest()) : -1, score: 0, gain: 0, streak: 0, cor: -1, nc: 0, na: 0, out: false, w: 0, l: 0, rank: 0, prank: 0, from: G.ph === 'question' ? G.qi + 1 : (G.ph === 'lobby' ? 0 : G.qi + 1), at: Date.now() };
         if (G.ph === 'reveal' || G.ph === 'board') p.from = G.qi + 1;
         if (G.mode === 'last' && G.qi >= 0) p.out = true;
         G.order.push(m.id); Snd.beep(880, .06);
         if (G.ph === 'lobby') lobbyNames(); updCount();
       } else if (G.ph === 'lobby' && gi >= 0) { p.g = gi; lobbyNames(); }
-      welcome(p); push();
+      welcome(p, jn); push();
     }
     function remove(id, kick) {
-      delete G.P[id]; G.order = G.order.filter(function (x) { return x !== id; });
-      if (kick) { G.kicked[id] = 1; send({ t: 'kick', id: id }); }
-      lobbyNames(); updCount(); push();
+      var p = G.P[id]; if (!p) return;
+      delete G.P[id]; delete G.ans[id]; delete G.taps[id];
+      G.order = G.order.filter(function (x) { return x !== id; });
+      var bi = G.bz.indexOf(id); if (bi >= 0) { G.bz.splice(bi, 1); if (bi < G.bzi) G.bzi--; }
+      if (kick) { G.kicked[id] = 1; send({ t: 'kick', sl: p.slot }); }
+      lobbyNames(); updCount(); G.dirty = 1; push(); drawer();
+      if (G.ph === 'question') allIn();
+    }
+    /* A player counts for team/room averages only if they were in the game for this question and their phone has sent
+       something in the last 2 questions (a dead or abandoned phone should not drag a team down). */
+    function absent(p) { return G.qi - p.from >= 1 && (p.lastQ == null ? -1 : p.lastQ) < G.qi - 1; }
+    function counts(p) { return inQ(p) && !absent(p); }
+    function allIn() {
+      if (G.ph !== 'question' || G.reading) return;
+      var t = cq().type; if (t === 'tug' || t === 'buzz') return;
+      var need = actives().filter(inQ);
+      if (need.length && need.every(function (p) { return G.ans[p.id]; })) setTimeout(reveal, 400);
     }
     function answer(m) {
-      if (G.ph !== 'question' || m.q !== G.qi) return;
+      if (G.ph !== 'question' || G.reading || m.q !== G.qi) return;
       var p = G.P[m.id], q = cq(); if (!p || G.ans[m.id] || !inQ(p) || q.type === 'tug' || q.type === 'buzz') return;
       var a = m.a, spot = G.spot && G.spot.indexOf(m.id) < 0;
       if (spot) { if (a !== 0 && a !== 1) return; }
@@ -333,15 +392,15 @@
       }
       G.ans[m.id] = { a: a, t: G.limit - left(), s: spot };
       if (q.type === 'cloud' && a) G.words[a] = (G.words[a] || 0) + 1;
-      G.dirty = 1;
-      var need = actives().filter(inQ);
-      if (need.length && need.every(function (p) { return G.ans[p.id]; })) setTimeout(reveal, 400);
+      G.dirty = 1; saveSoon(); allIn();
     }
     function startQ(i) {
       var q = G.qs[i];
       G.qi = i; G.ans = {}; G.taps = {}; G.bz = []; G.bzi = 0; G.bzWin = null; G.bzWrong = []; G.words = {}; G.rv = null; G.lastSec = null; G.dirty = 1;
       G.limit = Math.round((q.type === 'tug' ? (q.seconds || q.time || 10) : (q.time || 20) * G.tmul) * 1000);
       G.endAt = Date.now() + G.limit; G.paused = false;
+      /* read phase: the question alone for a few seconds before options and the timer (not for tap/buzz/word rounds) */
+      G.reading = !(q.type === 'tug' || q.type === 'buzz' || q.type === 'cloud'); G.rdEnd = Date.now() + READMS;
       G.perm = null;
       if (q.type === 'order') { var idx = q.items.map(function (_, k) { return k; }); do { G.perm = shuffle(idx); } while (q.items.length > 1 && G.perm.join() === idx.join()); }
       G.pairs = null; G.bye = null; G.spot = null;
@@ -355,6 +414,20 @@
         }
       }
       G.ph = 'question'; render(); push();
+    }
+    function endRead() {
+      if (!G || G.ph !== 'question' || !G.reading) return;
+      G.reading = false; G.endAt = Date.now() + G.limit; G.dirty = 1; render(); push();
+    }
+    function tugAvg() {
+      var all = P();
+      return G.grp.map(function (g, gi) { var mem = all.filter(function (p) { return p.g === gi && (counts(p) || G.taps[p.id]); }); var s = mem.reduce(function (a, p) { return a + (G.taps[p.id] || 0); }, 0); return mem.length ? s / mem.length : 0; });
+    }
+    function duelWin(w, l, both, m) {
+      /* winner 700-1000 by speed (so duels rarely tie), loser +300 if also right */
+      var A = G.ans[w.id]; w.gain = G.calm || !A ? 1000 : 700 + Math.round(300 * (1 - Math.min(1, A.t / G.limit)));
+      l.gain = both ? 300 : 0; w.w++; l.l++;
+      w.du = [1, Math.round(m / 100), l.name]; l.du = [0, Math.round(m / 100), w.name];
     }
     function duelOf(a, b) {
       var A = G.ans[a.id], B = G.ans[b.id];
@@ -392,7 +465,7 @@
       });
       if (type === 'tug') {
         if (G.grp.length) {
-          var avg = G.grp.map(function (g, gi) { var mem = all.filter(function (p) { return p.g === gi && inQ(p); }); var s = mem.reduce(function (a, p) { return a + (G.taps[p.id] || 0); }, 0); return mem.length ? s / mem.length : 0; });
+          var avg = tugAvg();
           var best = avg.indexOf(Math.max.apply(null, avg));
           all.filter(inQ).forEach(function (p) { if (p.g === best && G.taps[p.id]) p.gain = 1000; else if (G.taps[p.id]) p.gain = 100; });
           rv.tug = avg.map(function (v) { return Math.round(v * 10) / 10; }); rv.win = best;
@@ -419,8 +492,7 @@
           var a = G.P[pr[0]], b = G.P[pr[1]]; if (!a || !b) return;
           var r = duelOf(a, b);
           if (!r) { a.gain = b.gain = 0; a.du = [3, 0, b.name]; b.du = [3, 0, a.name]; return; }
-          r.w.gain = 1000; r.l.gain = r.both ? 300 : 0; r.w.w++; r.l.l++;
-          r.w.du = [1, Math.round(r.m / 100), r.l.name]; r.l.du = [0, Math.round(r.m / 100), r.w.name];
+          duelWin(r.w, r.l, r.both, r.m);
           cands.push(r);
         });
         var by = G.bye && G.P[G.bye]; if (by) { by.gain = by.cor === 1 ? 500 : 0; by.du = [2, 0, '']; }
@@ -431,7 +503,7 @@
         var sa = G.P[G.spot[0]], sb = G.P[G.spot[1]];
         if (sa && sb) {
           var sr = duelOf(sa, sb), wi = sr ? (sr.w === sa ? 0 : 1) : -1;
-          if (sr) { sr.w.gain = 1000; sr.l.gain = sr.both ? 300 : 0; sr.w.w++; sr.l.l++; sr.w.du = [1, Math.round(sr.m / 100), sr.l.name]; sr.l.du = [0, Math.round(sr.m / 100), sr.w.name]; }
+          if (sr) duelWin(sr.w, sr.l, sr.both, sr.m);
           var right = 0;
           all.forEach(function (p) { var A = G.ans[p.id]; if (A && A.s) { p.cor = A.a === wi ? 1 : 0; p.gain = p.cor ? 200 : 0; right += p.cor; } });
           rv.spot = [sa.name, sb.name, wi, right, sr ? Math.round(sr.m / 100) / 10 : 0];
@@ -439,19 +511,22 @@
       }
       all.forEach(function (p) { p.score += p.gain; if (p.cor === 1) p.nc++; if (G.ans[p.id] || G.taps[p.id] || G.bz.indexOf(p.id) >= 0) p.na++; });
       G.grp.forEach(function (g, gi) {
-        var mem = all.filter(function (p) { return p.g === gi; }); g.prev = g.score; g.n = mem.length;
+        var mem = all.filter(function (p) { return p.g === gi && counts(p); }); g.prev = g.score; g.n = mem.length;
         if (!mem.length) { g.la = 0; g.lp = 0; return; }
         var sum = mem.reduce(function (a, p) { return a + p.gain; }, 0);
         var took = mem.filter(function (p) { return type === 'tug' ? G.taps[p.id] > 0 : type === 'buzz' ? G.bz.indexOf(p.id) >= 0 : !!G.ans[p.id]; }).length;
         g.la = Math.round(sum / mem.length); g.lp = type === 'buzz' ? 0 : Math.round(took / mem.length * 100); g.score += g.la + g.lp;
       });
       ranks();
-      rv.why = q.why || ''; rv.talk = q.talk || TALK[G.qi % TALK.length];
+      rv.why = q.why || ''; rv.talk = type === 'tug' || type === 'buzz' ? '' : q.talk || TALK[G.qi % TALK.length];
+      if (isScored(q)) { var judged = all.filter(function (p) { return inQ(p) && !p.wasOut && p.cor >= 0 && !(G.ans[p.id] && G.ans[p.id].s); }); rv.pr = judged.length ? Math.round(judged.filter(function (p) { return p.cor === 1; }).length / judged.length * 100) : null; }
       if (type === 'cloud') rv.words = topWords(36);
       if (type === 'slider') {
-        rv.ans = q.answer; var vals = Object.keys(G.ans).map(function (id) { return G.ans[id].a; });
+        /* stats only from real slider answers: spotlight predictions (A.s) are 0/1 picks, not values */
+        var sids = Object.keys(G.ans).filter(function (id) { return !G.ans[id].s && G.P[id]; });
+        rv.ans = q.answer; var vals = sids.map(function (id) { return G.ans[id].a; });
         rv.avg = vals.length ? Math.round(vals.reduce(function (a, b) { return a + b; }, 0) / vals.length) : null;
-        if (q.answer != null) { var cl = null; Object.keys(G.ans).forEach(function (id) { var d = Math.abs(G.ans[id].a - q.answer); if (G.P[id] && (!cl || d < cl[2])) cl = [G.P[id].name, G.ans[id].a, d]; }); rv.cl = cl; }
+        if (q.answer != null) { var cl = null; sids.forEach(function (id) { var d = Math.abs(G.ans[id].a - q.answer); if (!cl || d < cl[2]) cl = [G.P[id].name, G.ans[id].a, d]; }); rv.cl = cl; }
       }
       if (type === 'buzz') { rv.ans = q.answer; rv.bw = G.bzWin && G.P[G.bzWin] ? G.P[G.bzWin].name : ''; }
       G.rv = rv; G.ph = 'reveal'; Snd.chord(); render(); push();
@@ -463,7 +538,7 @@
     function next() {
       if (!G) return;
       if (G.ph === 'lobby') { if (count()) startQ(0); else toast('Waiting for players to join'); }
-      else if (G.ph === 'question') reveal();
+      else if (G.ph === 'question') { if (G.reading) endRead(); else reveal(); }
       else if (G.ph === 'reveal') { var t = cq().type; if (t === 'poll' || t === 'cloud') advance(); else board(); }
       else if (G.ph === 'board') advance();
     }
@@ -475,7 +550,7 @@
     function playAgain() {
       P().forEach(function (p) { p.score = p.gain = p.streak = p.nc = p.na = p.w = p.l = p.rank = p.prank = 0; p.cor = -1; p.out = false; p.from = 0; p.du = null; });
       G.grp.forEach(function (g) { g.score = g.prev = 0; });
-      G.ph = 'lobby'; G.qi = -1; G.revived = false; G.spot = G.spotNext = null; G.rv = null; render(); push();
+      G.ph = 'lobby'; G.qi = -1; G.rn = (G.rn || 1) + 1; G.revived = false; G.spot = G.spotNext = null; G.rv = null; render(); push();
     }
     function csv() {
       var gl = G.mode === 'room' ? 'Room' : 'Team', rows = [['Rank', 'Name', gl, 'Score', 'Correct', 'Took part', 'Duel wins', 'Duel losses', 'Status']];
@@ -484,7 +559,8 @@
       return rows.map(function (r) { return r.map(function (c) { c = String(c); return /[",\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c; }).join(','); }).join('\n');
     }
     function snap() {
-      var s = { c: G.code, m: G.mode, k: G.calm ? 1 : 0, lk: curLook(), ph: G.ph, qi: G.qi, qn: G.qs.length, n: count(), tl: G.pack.title };
+      var s = { c: G.code, m: G.mode, k: G.calm ? 1 : 0, lk: curLook(), ph: G.ph, qi: G.qi, rn: G.rn, qn: G.qs.length, n: count(), tl: G.pack.title };
+      function sl(id) { return G.P[id] ? G.P[id].slot : 0; }
       if (G.grp.length) s.gr = G.grp.map(function (g, i) { return [g.name, g.color, P().filter(function (p) { return p.g === i; }).length, g.score]; });
       if (G.qi >= 0 && G.ph !== 'lobby' && G.ph !== 'podium') {
         var q = cq(), o = { ty: q.type, q: qText(q) };
@@ -494,24 +570,38 @@
         s.q = o;
       }
       if (G.ph === 'question') {
-        s.lf = left(); s.lm = G.limit; if (G.paused) s.ps = 1;
-        if (cq().type === 'buzz') s.bz = G.bz.slice(G.bzi, G.bzi + 6).map(function (id) { return [id, G.P[id] ? G.P[id].name : '']; });
-        if (G.pairs) { s.du = {}; G.pairs.forEach(function (pr) { if (G.P[pr[0]] && G.P[pr[1]]) { s.du[pr[0]] = G.P[pr[1]].name; s.du[pr[1]] = G.P[pr[0]].name; } }); if (G.bye) s.du[G.bye] = ''; }
-        if (G.spot) s.sp = G.spot.map(function (id) { return [id, G.P[id] ? G.P[id].name : '']; });
-        s.lt = {}; P().forEach(function (p) { if (p.from > G.qi) s.lt[p.id] = 1; });
+        s.lf = left(); s.lm = G.limit; if (G.paused) s.ps = 1; if (G.reading) s.rd = 1;
+        if (cq().type === 'buzz') { s.bz = G.bz.slice(G.bzi).filter(function (id) { return G.P[id]; }).slice(0, 40).map(function (id) { return [sl(id), G.P[id].name]; }); }
+        if (G.pairs) { s.du = {}; G.pairs.forEach(function (pr) { if (G.P[pr[0]] && G.P[pr[1]]) { s.du[sl(pr[0])] = G.P[pr[1]].name; s.du[sl(pr[1])] = G.P[pr[0]].name; } }); if (G.bye && G.P[G.bye]) s.du[sl(G.bye)] = ''; }
+        if (G.spot) s.sp = G.spot.map(function (id) { return [sl(id), G.P[id] ? G.P[id].name : '']; });
+        s.lt = {}; P().forEach(function (p) { if (p.from > G.qi) s.lt[p.slot] = 1; });
+        /* answered slots = an ack, so a phone whose answer got lost (flaky signal, host reload) sends it again */
+        if (!G.reading && cq().type !== 'tug' && cq().type !== 'buzz') s.aq = P().filter(function (p) { return G.ans[p.id]; }).slice(0, 300).map(function (p) { return p.slot; });
       }
       if (G.ph === 'reveal' && G.rv) s.rv = { ci: G.rv.ci, ans: G.rv.ans, why: G.rv.why, spot: G.rv.spot, ty: G.rv.type };
       if (G.ph === 'reveal' || G.ph === 'board' || G.ph === 'podium') {
         s.res = {}; var dr = G.mode === 'duel' ? (s.dr = {}) : null;
-        P().slice(0, 300).forEach(function (p) { s.res[p.id] = [p.gain, p.rank, p.cor, p.streak, p.out ? 1 : 0, p.score]; if (dr && p.du && G.ph === 'reveal') dr[p.id] = p.du; });
+        P().slice(0, 300).forEach(function (p) { s.res[p.slot] = [p.gain, p.rank, p.cor, p.streak, p.out ? 1 : 0, p.score]; if (dr && p.du && G.ph === 'reveal') dr[p.slot] = p.du; });
         if (!G.calm) s.top = sorted().slice(0, 10).map(function (p) { return [p.name, p.score]; });
       }
       if (G.mode === 'last') s.al = actives().length;
       return s;
     }
 
+    /* ---- players drawer: remove anyone, in any phase ---- */
+    function drawer(open) {
+      if (open != null) drawerOpen = !!open && !!G;
+      dw.hidden = !drawerOpen; if (!drawerOpen) { dw.innerHTML = ''; return; }
+      var list = G.order.map(function (id) { return G.P[id]; }).filter(Boolean);
+      dw.innerHTML = '<div class="dhead"><h3>' + plural(list.length, 'player') + '</h3><button class="btn ghost sm ico" data-a="dclose" aria-label="Close">✕</button></div><div class="dlist">' +
+        (list.length ? list.map(function (p) {
+          var st = G.mode === 'last' && p.out ? 'Out' : G.qi >= 0 && absent(p) ? 'Away' : '';
+          return '<div class="drow"><span class="dn">' + esc(p.name) + '<small>' + (p.g >= 0 && G.grp[p.g] ? esc(G.grp[p.g].name) + ' · ' : '') + fmt(p.score) + ' pts' + (st ? ' · <b>' + st + '</b>' : '') + '</small></span><button class="btn ghost sm" data-a="kick" data-id="' + esc(p.id) + '">Remove</button></div>';
+        }).join('') : '<p class="q">Nobody has joined yet.</p>') + '</div><p class="q dnote">"Away" phones have sent nothing for 2 questions and are left out of team averages.</p>';
+    }
+
     /* ---- rendering ---- */
-    function updCount() { var n = G ? count() : 0; $(app, '.cnt').textContent = G ? n + (n === 1 ? ' player' : ' players') : ''; var lc = $(stage, '.lc'); if (lc) lc.textContent = n; }
+    function updCount() { var n = G ? count() : 0; $(app, '.cnt').textContent = G ? plural(n, 'player') : ''; var lc = $(stage, '.lc'); if (lc) lc.textContent = n; if (drawerOpen && dw.childElementCount && !$(dw, '.arm')) drawer(); }
     function header() {
       $(app, '.htl').textContent = G ? G.pack.title : '';
       $(app, '.hcode').innerHTML = G && G.ph !== 'lobby' ? '<span class="chip">' + G.code + '</span>' : '';
@@ -532,14 +622,15 @@
       var jurl = url + '?code=' + G.code + (T.isForcedDemo() ? '&demo=1' : '');
       var body = G.grp.length ? '<div class="gcols" style="grid-template-columns:repeat(' + Math.min(G.grp.length, 3) + ',1fr)">' + G.grp.map(function (g, i) { return '<div class="gcol glass" style="--c:' + g.color + '"><h3><span>' + esc(g.name) + '</span><b class="gn' + i + '">0</b></h3><div class="names" data-g="' + i + '"></div></div>'; }).join('') + '</div>'
         : '<div class="names" data-g="-1"></div>';
-      scr('lobby', '<div class="joinbox glass"><div class="url">Join at <b>' + esc(shown) + '</b></div><div class="q">Game code</div><div class="bigcode num">' + G.code.slice(0, 3) + ' ' + G.code.slice(3) + '</div><div class="qr"></div><div class="url">or scan with your camera</div></div>' +
+      var su = shown.replace(/\/$/, ''), n = Math.max(8, su.length);
+      scr('lobby', '<div class="joinbox glass"><div class="jt"><div class="q jl">Go to</div><div class="bigurl num" style="--n:' + n + '">' + esc(su) + '</div><div class="q jl">and enter the code</div><div class="bigcode num" style="--n:' + n + '">' + G.code.slice(0, 3) + ' ' + G.code.slice(3) + '</div></div><div class="qrw"><div class="qr"></div><div class="url">or scan</div></div></div>' +
         '<div class="lobright"><h2><span class="lc">' + count() + '</span> in the game</h2>' + body + '<div class="wait q">' + (G.grp.length && G.mode === 'team' ? 'Players pick a team or get auto-balanced. ' : G.mode === 'room' ? 'Players pick their room on join. ' : '') + 'Tap a name twice to remove it. Press Start when everyone is in.</div></div>');
       drawQR(jurl); lobbyNames();
     }
     function drawQR(text) {
       var box = $(stage, '.qr'); if (!box) return;
-      function draw() { try { var qr = window.qrcode(0, 'M'); qr.addData(text); qr.make(); box.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); } catch (e) { box.remove(); } }
-      if (window.qrcode) draw(); else T.loadScript('https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js', 5000).then(draw, function () { box.remove(); });
+      function draw() { try { var qr = window.qrcode(0, 'M'); qr.addData(text); qr.make(); box.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); } catch (e) { (box.closest('.qrw') || box).remove(); } }
+      if (window.qrcode) draw(); else T.loadScript('https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js', 5000).then(draw, function () { (box.closest('.qrw') || box).remove(); });
     }
     function lobbyNames() {
       if (!G || G.ph !== 'lobby') return;
@@ -565,10 +656,10 @@
       if (G.mode === 'duel' && G.pairs) extra = ' · Duels';
       if (G.spot) extra = ' · Spotlight duel';
       if (G.mode === 'last') extra = ' · ' + actives().length + ' standing';
-      return '<span class="tag">' + (G.qi + 1) + ' / ' + G.qs.length + ' · ' + TL[q.type] + extra + '</span>';
+      return '<span class="tag">' + (G.qi + 1) + ' / ' + G.qs.length + ' · ' + (q.type === 'tug' && !G.grp.length ? 'Fastest fingers' : TL[q.type]) + extra + '</span>';
     }
     function rQuestion() {
-      var q = cq(), t = q.type, body = '', sm = true;
+      var q = cq(), t = q.type, body = '';
       if (t === 'mc' || t === 'poll') body = tiles(q.options);
       else if (t === 'tf') body = tiles(tfOpts());
       else if (t === 'slider') body = '<div class="scale"><div class="track live"></div><div class="ends"><span>' + esc(q.min) + '</span><span class="q" style="font-size:.7em">Slide and lock in on your phone</span><span>' + esc(q.max) + '</span></div></div>';
@@ -577,13 +668,16 @@
       else if (t === 'tug') body = '<div class="tugbox live"></div>';
       else if (t === 'buzz') body = '<div class="buzzq live"></div>';
       if (G.spot) body = '<div class="duo"><div class="p glass">' + esc(G.P[G.spot[0]] ? G.P[G.spot[0]].name : '') + '<small>in the spotlight</small></div><span class="vs">VS</span><div class="p glass">' + esc(G.P[G.spot[1]] ? G.P[G.spot[1]].name : '') + '<small>in the spotlight</small></div></div>' + body;
-      if (t === 'cloud' || t === 'buzz' || t === 'tug') sm = false;
-      scr('', '<div class="qtop">' + qTag() + ringHTML() + '</div><div class="qtext' + (sm ? '' : '') + '">' + esc(q.q) + '</div>' + body +
-        '<div class="answered"><span class="ac"></span><div class="dots"></div></div>');
+      if (G.reading) {
+        scr('readq', '<div class="qtop">' + qTag() + '</div><div class="qtext">' + esc(qText(q)) + '</div><div class="readit"><span class="mark" aria-hidden="true"></span>Read it</div>');
+        return;
+      }
+      scr('qs' + (t === 'cloud' || t === 'buzz' || t === 'tug' ? ' free' : ''), '<div class="qtop">' + qTag() + ringHTML() + '</div><div class="qtext">' + esc(qText(q)) + '</div>' + body +
+        '<div class="answered"><span class="ac" aria-live="polite"></span><div class="dots"></div></div>');
       G.dirty = 1; tickRing(true); liveUpd();
     }
     function tickRing() {
-      var r = $(stage, '.ring'); if (!r) return;
+      var r = $(stage, '.ring'); if (!r || G.reading) return;
       var l = left(), f = G.limit ? l / G.limit : 0, sec = Math.ceil(l / 1000);
       $(r, '.fg').style.strokeDashoffset = String(276.5 * (1 - f));
       r.classList.toggle('hot', sec <= 5 && !G.paused); r.classList.toggle('paused', !!G.paused);
@@ -592,10 +686,11 @@
       G.lastSec = sec;
     }
     function liveUpd() {
-      if (!G.dirty) return; G.dirty = 0;
+      if (!G.dirty || G.reading) return; G.dirty = 0;
       var q = cq(), t = q.type, el = $(stage, '.live');
       var need = actives().filter(inQ), n = need.length, na = need.filter(function (p) { return G.ans[p.id] || G.taps[p.id] || G.bz.indexOf(p.id) >= 0; }).length;
-      var ac = $(stage, '.ac'); if (ac) ac.textContent = (t === 'tug' ? na + ' / ' + n + ' tapping' : t === 'buzz' ? G.bz.length + ' buzzed' : na + ' / ' + n + ' answered');
+      var ac = $(stage, '.ac'), txt = t === 'tug' ? na + ' / ' + n + ' tapping' : t === 'buzz' ? G.bz.length + ' buzzed' : na + ' / ' + n + ' answered';
+      if (ac && ac.textContent !== txt) ac.textContent = txt;
       var dots = $(stage, '.dots'); if (dots) { var k = Math.min(n, 80), on = Math.round(n ? na / n * k : 0), h = ''; for (var i = 0; i < k; i++) h += '<i' + (i < on ? ' class="on"' : '') + '></i>'; dots.innerHTML = h; }
       if (!el) return;
       if (t === 'slider') el.innerHTML = Object.keys(G.ans).slice(0, 150).map(function (id) { var a = G.ans[id]; if (a.s) return ''; return '<span class="pin" style="left:' + ((a.a - q.min) / ((q.max - q.min) || 1) * 100) + '%"></span>'; }).join('');
@@ -614,7 +709,7 @@
     function tugHTML() {
       var all = P();
       if (G.grp.length) {
-        var avg = G.grp.map(function (g, gi) { var mem = all.filter(function (p) { return p.g === gi && inQ(p); }); var s = mem.reduce(function (a, p) { return a + (G.taps[p.id] || 0); }, 0); return mem.length ? s / mem.length : 0; });
+        var avg = tugAvg();
         if (G.grp.length === 2) {
           var d = avg[0] + avg[1] ? (avg[1] - avg[0]) / (avg[0] + avg[1]) : 0, pos = 50 + d * 45;
           return '<div class="tugsides"><span style="color:' + txc(G.grp[0].color) + '">' + esc(G.grp[0].name) + '</span><span style="color:' + txc(G.grp[1].color) + '">' + esc(G.grp[1].name) + '</span></div><div class="rope"><span class="mid"></span><span class="knot" style="left:' + pos.toFixed(1) + '%"></span></div><div class="tugsides q" style="font-size:max(14px,2.4cqh)"><span>' + avg[0].toFixed(1) + ' taps each</span><span>' + avg[1].toFixed(1) + ' taps each</span></div>';
@@ -643,20 +738,21 @@
       if (rv.dor) side = '<div class="glass" style="--x:0"><h4>Duel of the round</h4><b>' + esc(rv.dor[0]) + '</b> beat <b>' + esc(rv.dor[1]) + '</b>' + (rv.dor[3] ? ' by ' + rv.dor[2] + ' s' : '') + '</div>';
       if (rv.spot) side = '<div class="glass"><h4>Spotlight duel</h4>' + (rv.spot[2] < 0 ? 'Neither got it. ' : '<b>' + esc(rv.spot[rv.spot[2]]) + '</b> wins. ') + rv.spot[3] + ' predicted right (+200)</div>';
       if (G.mode === 'last' && isScored(q)) side = '<div class="glass"><h4>Last one standing</h4>' + (rv.kon ? '<b>' + rv.kon + '</b> knocked out · ' : rv.saved ? 'Everyone missed, so everyone survives · ' : 'Nobody out · ') + '<b>' + rv.al + '</b> still standing</div>';
-      var why = (rv.why ? '<div class="glass"><h4>Why</h4>' + esc(rv.why) + '</div>' : '') + side + '<div class="glass talk"><h4>Talk about it</h4>' + esc(rv.talk) + '</div>';
-      scr('rvb', '<div class="qtop">' + qTag() + '</div><div class="qtext sm">' + esc(qText(q)) + '</div>' + body + '<div class="why">' + why + '</div>');
+      var why = (rv.why ? '<div class="glass"><h4>Why</h4>' + esc(rv.why) + '</div>' : '') + side + (rv.talk ? '<div class="glass talk"><h4>Talk about it</h4>' + esc(rv.talk) + '</div>' : '');
+      var pr = rv.pr != null && !G.spot ? '<span class="tag pr">' + rv.pr + '% got it right</span>' : '';
+      scr('rvb', '<div class="qtop">' + qTag() + pr + '</div><div class="qtext sm">' + esc(qText(q)) + '</div>' + body + (why ? '<div class="why">' + why + '</div>' : ''));
     }
     function rBoard() {
       var gr = G.grp, h = '';
       if (gr.length && G.mode === 'team') {
         var mx = Math.max.apply(null, gr.map(function (g) { return g.score; }).concat([1]));
-        h = '<div class="title2">Team race</div><div class="hbars race" style="margin:auto 0">' + gr.map(function (g) { return '<div class="hb" style="--c:' + g.color + '"><span>' + esc(g.name) + '<small>' + (g.n || 0) + ' players · +' + fmt(g.la) + ' avg · ' + (g.lp || 0) + '% took part</small></span><div class="tr"><div class="fl" style="width:' + (g.prev / mx * 100) + '%" data-w="' + (g.score / mx * 100) + '%"></div></div><span class="num">' + fmt(g.score) + '</span></div>'; }).join('') + '</div><p class="q" style="text-align:center;margin-top:2cqh">Scores are averaged per player, so small teams can win.</p>';
+        h = '<div class="title2">Team race</div><div class="hbars race" style="margin:auto 0">' + gr.map(function (g) { return '<div class="hb" style="--c:' + g.color + '"><span>' + esc(g.name) + '<small>' + plural(g.n || 0, 'player') + ' · +' + fmt(g.la) + ' avg · ' + (g.lp || 0) + '% took part</small></span><div class="tr"><div class="fl" style="width:' + (g.prev / mx * 100) + '%" data-w="' + (g.score / mx * 100) + '%"></div></div><span class="num">' + fmt(g.score) + '</span></div>'; }).join('') + '</div><p class="q" style="text-align:center;margin-top:2cqh">Scores are averaged per player, so small teams can win.</p>';
       } else if (gr.length) {
         var mx2 = Math.max.apply(null, gr.map(function (g) { return g.score; }).concat([1]));
-        h = '<div class="title2">Room vs room</div><div class="cols">' + gr.map(function (g) { return '<div class="col" style="--c:' + g.color + '"><b class="num">' + fmt(g.score) + '</b><div class="cv" style="height:' + Math.max(4, g.prev / mx2 * 100) * .7 + '%" data-h="' + Math.max(4, g.score / mx2 * 100) * .7 + '%"></div><span>' + esc(g.name) + '</span><small>' + (g.n || 0) + ' players · ' + (g.lp || 0) + '% took part</small></div>'; }).join('') + '</div>';
+        h = '<div class="title2">Room vs room</div><div class="cols">' + gr.map(function (g) { return '<div class="col" style="--c:' + g.color + '"><b class="num">' + fmt(g.score) + '</b><div class="cv" style="height:' + Math.max(4, g.prev / mx2 * 100) * .7 + '%" data-h="' + Math.max(4, g.score / mx2 * 100) * .7 + '%"></div><span>' + esc(g.name) + '</span><small>' + plural(g.n || 0, 'player') + ' · ' + (g.lp || 0) + '% took part</small></div>'; }).join('') + '</div>';
       } else if (G.calm) {
         var all = P(), tot = all.reduce(function (a, p) { return a + p.nc; }, 0), ans = all.reduce(function (a, p) { return a + p.na; }, 0);
-        h = '<div class="center"><span class="q" style="font-size:max(16px,3cqh)">Together so far</span><div class="hero">' + (ans ? Math.round(tot / ans * 100) : 0) + '%</div><span class="q" style="font-size:max(16px,3cqh)">of answers right · ' + fmt(ans) + ' answers from ' + count() + ' players</span></div>';
+        h = '<div class="center"><span class="q" style="font-size:max(16px,3cqh)">Together so far</span><div class="hero">' + (ans ? Math.round(tot / ans * 100) : 0) + '%</div><span class="q" style="font-size:max(16px,3cqh)">of answers right · ' + plural(ans, 'answer') + ' from ' + plural(count(), 'player') + '</span></div>';
       } else {
         var s = sorted(), prev = P().sort(function (a, b) { return b.prevScore - a.prevScore; }).map(function (p) { return p.id; }), top = s.slice(0, 5);
         h = '<div class="title2">' + (G.mode === 'duel' ? 'Duel records' : G.mode === 'last' ? 'Still standing: ' + actives().length : 'Leaderboard') + '</div><div class="lb">' + top.map(function (p, i) {
@@ -669,7 +765,7 @@
     function rPodium() {
       var s = sorted(), gr = G.grp, h = '';
       if (gr.length) { var w = gr.slice().sort(function (a, b) { return b.score - a.score; })[0]; h += '<div class="banner glass" style="--c:' + w.color + '">' + (G.mode === 'room' ? 'Winning room' : 'Winning team') + ': <span>' + esc(w.name) + '</span> · ' + fmt(w.score) + '</div>'; }
-      if (G.calm) h += '<div class="center"><div class="hero">Well played, everyone</div><span class="q" style="font-size:max(16px,3cqh)">' + count() + ' players · ' + fmt(s.reduce(function (a, p) { return a + p.na; }, 0)) + ' answers shared</span></div>';
+      if (G.calm) h += '<div class="center"><div class="hero">Well played, everyone</div><span class="q" style="font-size:max(16px,3cqh)">' + plural(count(), 'player') + ' · ' + plural(s.reduce(function (a, p) { return a + p.na; }, 0), 'answer') + ' shared</span></div>';
       else {
         var slot = [[1, 'p2'], [0, 'p1'], [2, 'p3']];
         h += '<div class="podium">' + slot.map(function (x) { var p = s[x[0]]; if (!p) return ''; return '<div class="pod ' + x[1] + '"><div class="who">' + esc(p.name) + '</div><div class="pts">' + fmt(p.score) + (G.mode === 'duel' ? ' · ' + p.w + 'W ' + p.l + 'L' : '') + '</div><div class="blk">' + (x[0] + 1) + '</div></div>'; }).join('') + '</div>';
@@ -696,17 +792,18 @@
     function renderCtrl() {
       var b = function (a, label, cls, title) { return '<button class="btn sm ' + (cls || 'ghost') + '" data-a="' + a + '"' + (title ? ' title="' + title + '" aria-label="' + title + '"' : '') + '>' + label + '</button>'; };
       var h = '', ph = G.ph, q = G.qi >= 0 ? cq() : null;
-      if (ph === 'lobby') h = b('back', 'Change setup') + '<span class="sp"></span>' + b('next', 'Start game', ' ', 'Start (Space)');
+      if (ph === 'lobby') h = b('back', 'Change setup') + b('players', 'Players') + '<span class="sp"></span>' + b('next', 'Start game', ' ', 'Start (Space)');
+      else if (ph === 'question' && G.reading) h = b('players', 'Players') + b('end', 'End game') + '<span class="sp"></span>' + b('next', 'Show answers', ' ', 'Show answers now (Space)');
       else if (ph === 'question') {
-        h = b('pause', G.paused ? 'Resume' : 'Pause') + b('add', '+10 s') + b('skip', 'Skip') + b('end', 'End game');
+        h = b('pause', G.paused ? 'Resume' : 'Pause') + b('add', '+10 s') + b('skip', 'Skip') + b('players', 'Players') + b('end', 'End game');
         if (q.type === 'buzz') h += '<span class="sp"></span>' + b('peek', 'Peek answer') + b('wrong', 'Wrong', 'ghost') + b('right', 'Correct', 'green');
         else h += '<span class="sp"></span>' + b('next', 'Reveal', ' ', 'Reveal (Space)');
       } else if (ph === 'reveal' || ph === 'board') {
-        h = b('end', 'End game');
+        h = b('players', 'Players') + b('end', 'End game');
         if (ph === 'board' && G.mode === 'duel') h += b('spot', G.spotNext ? 'Spotlight set ✓' : 'Call up two players');
         if (ph === 'board' && G.mode === 'last' && !G.revived && P().some(function (p) { return p.out; })) h += b('revive', 'Bring everyone back');
         h += '<span class="sp"></span>' + b('next', G.qi + 1 >= G.qs.length && (ph === 'board' || (q.type === 'poll' || q.type === 'cloud')) ? 'Final results' : 'Next', ' ', 'Next (Space)');
-      } else if (ph === 'podium') h = b('new', 'New game') + b('csv', 'Copy CSV') + '<span class="sp"></span>' + b('again', 'Play again with same players', ' ');
+      } else if (ph === 'podium') h = b('players', 'Players') + b('new', 'New game') + b('csv', 'Copy CSV') + '<span class="sp"></span>' + b('again', 'Play again with same players', ' ');
       h += b('snd', Snd.on ? '🔊' : '🔇', 'ghost ico', 'Sound') + b('fs', '⛶', 'ghost ico', 'Full screen (F)');
       if (!live) h += b('ph', '📱', 'ghost ico', 'Show or hide the demo phone');
       ctrl.innerHTML = h;
@@ -714,6 +811,7 @@
     function tick() {
       if (G && G.ph === 'lobby' && Date.now() - lastLobby > 1200) { lastLobby = Date.now(); if (G.order.some(function (id) { var p = G.P[id]; return p && Date.now() - p.at < 4000; })) lobbyNames(); }
       if (!G || G.ph !== 'question') return;
+      if (G.reading) { if (Date.now() >= G.rdEnd) endRead(); return; }
       tickRing(); liveUpd();
       if (!G.paused && left() <= 0) reveal();
     }
@@ -727,7 +825,12 @@
         case 'tmul': S.tmul = +el.dataset.m; renderSetup(); break;
         case 'look': if (applyLook(el.dataset.k, true)) { $$(stage, '.look').forEach(function (b) { var on = b === el; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); }); if (G) push(); } break;
         case 'calm': S.calm = !(S.calm == null ? !!PK[S.pack].calm : S.calm); renderSetup(); break;
-        case 'back': if (G) { clean(); G = null; header(); S.step = 'mode'; } else S.step = 'pack'; renderSetup(); break;
+        case 'back': if (G) { clean(); unsave(); G = null; header(); S.step = 'mode'; } else S.step = 'pack'; renderSetup(); break;
+        case 'resume': resume(); break;
+        case 'fresh': saved = null; unsave(); renderSetup(); break;
+        case 'players': drawer(true); break;
+        case 'dclose': drawer(false); break;
+        case 'kick': { var kid = el.dataset.id, kp = G && G.P[kid]; if (!kp) break; if (el.classList.contains('arm')) { remove(kid, true); toast(kp.name + ' removed'); } else { el.classList.add('arm'); el.textContent = 'Tap again to remove'; setTimeout(function () { if (el.isConnected) { el.classList.remove('arm'); el.textContent = 'Remove'; } }, 3000); } break; }
         case 'open': openLobby(); break;
         case 'exit': location.hash = ''; break;
         case 'next': next(); break;
@@ -742,7 +845,7 @@
         case 'revive': G.revived = true; P().forEach(function (p) { p.out = false; }); toast('Everyone is back in!'); render(); push(); break;
         case 'again': playAgain(); break;
         case 'csv': { var text = csv(); G.lastCSV = text; copyText(text).then(function (ok) { toast(ok ? 'Results copied as CSV' : 'Copy blocked here. Select and copy below.'); if (!ok) { var ta = document.createElement('textarea'); ta.value = text; ta.className = 'txtin'; ta.style.cssText = 'position:absolute;left:5%;right:5%;bottom:5%;height:40%;z-index:9;font-size:14px'; stage.appendChild(ta); ta.select(); } }); break; }
-        case 'new': clean(); G = null; header(); S.step = 'pack'; renderSetup(); break;
+        case 'new': clean(); unsave(); G = null; header(); S.step = 'pack'; renderSetup(); break;
         case 'snd': Snd.on = !Snd.on; if (Snd.on) Snd.beep(660, .1); renderCtrl(); break;
         case 'fs': try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(function () { }); } catch (e) { } break;
         case 'ph': if (phone) { pw.hidden = !pw.hidden; } else if (G) showPhone(); break;
@@ -752,9 +855,10 @@
     function onClick(e) { var el = e.target.closest('[data-a]'); if (!el || !app.contains(el) || (phone && $(app, '.phone').contains(el))) return; act(el.dataset.a, el); }
     function onKey(e) {
       if (e.target.closest && e.target.closest('input,textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.code === 'Space' || e.key === ' ') { if (G) { e.preventDefault(); if (G.ph === 'question' && cq().type === 'buzz' && G.bz[G.bzi]) return; next(); } }
+      if (e.code === 'Space' || e.key === ' ') { if (G) { e.preventDefault(); if (e.repeat) return; if (G.ph === 'question' && !G.reading && cq().type === 'buzz' && G.bz[G.bzi]) return; next(); } }
+      else if (e.key === 'Escape' && drawerOpen) drawer(false);
       else if (e.key === 'f' || e.key === 'F') act('fs');
-      else if ((e.key === 'p' || e.key === 'P') && G && G.ph === 'question') act('pause');
+      else if ((e.key === 'p' || e.key === 'P') && G && G.ph === 'question' && !G.reading) act('pause');
     }
     app.addEventListener('click', onClick); document.addEventListener('keydown', onKey);
     window.PTDebug = { get G() { return G; }, csv: function () { return G && csv(); }, next: next, judge: judge, act: act };
@@ -766,16 +870,24 @@
     opts = opts || {};
     var emb = !!opts.embedded, code = String(opts.code || '').replace(/\D/g, '').slice(0, 6);
     var id = opts.id || ss.get('ptplay_id'); if (!id) { id = uid(); ss.set('ptplay_id', id); }
-    var me = { name: opts.name || ss.get('ptplay_name') || '', g: -1, joined: false, welcomed: false, kicked: false, late: -1, pick: -1 };
-    var conn = null, s = null, key = '', lastMsg = 0, gotState = false, dead = false, answered = {}, tapN = 0, tapQ = 0, tapIv = 0, joinIv = 0, lastReact = 0, recvAt = 0, startAt = Date.now();
-    root.innerHTML = '<div class="pl"><div class="ptop"><div class="logo"><i></i>' + (emb ? '' : 'Play') + '</div><span class="sp"></span><span class="me"></span><span class="sc"></span></div><div class="tbar" hidden><i></i></div><div class="pbody"></div>' +
+    /* id is SECRET (only the host hears it); the public slot comes back in a welcome keyed by a one-time join nonce */
+    var me = { name: opts.name || ss.get('ptplay_name') || '', g: -1, slot: 0, joined: false, welcomed: false, kicked: false, late: -1, pick: -1 };
+    var conn = null, s = null, key = '', lastMsg = 0, gotState = false, dead = false, tapN = 0, tapQ = 0, tapIv = 0, joinIv = 0, lastReact = 0, recvAt = 0, startAt = Date.now(), jn = '', hn = '';
+    /* answered state survives a phone reload (sessionStorage, keyed by code + run + question) */
+    var answered = {
+      k: function (qi) { return 'ptplay_a_' + code + '_' + (s && s.rn || 1) + '_' + qi; },
+      get: function (qi) { var v = ss.get(this.k(qi)); if (v == null || v === '') return null; try { return JSON.parse(v); } catch (e) { return null; } },
+      set: function (qi, a) { ss.set(this.k(qi), JSON.stringify(a)); }
+    };
+    function lockHost(h) { if (!h) return false; if (!hn) { hn = ss.get('ptplay_hn_' + code) || h; ss.set('ptplay_hn_' + code, hn); } return h === hn; }
+    root.innerHTML = '<div class="pl"><div class="ptop"><div class="logo"><i></i>' + (emb ? '' : 'Play') + '</div><span class="sp"></span><span class="me"></span><span class="sc"></span></div><div class="tbar" hidden><span class="tt"><i></i></span><b aria-hidden="true"></b></div><div class="pbody" aria-live="polite"></div>' +
       '<div class="rbar" hidden>' + REACT.map(function (r, i) { return '<button data-r="' + i + '" aria-label="React ' + r + '">' + r + '</button>'; }).join('') + '</div><div class="overlay" hidden></div></div>';
     var body = $(root, '.pbody'), ov = $(root, '.overlay');
     function send(m) { if (conn) conn.send(m); }
     function setBody(h, cls) { body.className = 'pbody' + (cls ? ' ' + cls : ''); body.innerHTML = h; }
     function gc() { return s && s.gr && me.g >= 0 && s.gr[me.g] ? s.gr[me.g][1] : 'var(--g)'; }
     function topbar() {
-      var r = s && s.res && s.res[id];
+      var r = res();
       $(root, '.me').innerHTML = me.welcomed ? '<i style="--c:' + gc() + ';--ct:' + ink(gc()) + '"></i>' + esc(me.name) : '';
       $(root, '.sc').textContent = r ? fmt(r[5]) + ' pts' : '';
       $(root, '.rbar').hidden = !me.welcomed;
@@ -790,51 +902,53 @@
       var p = emb ? T.openDemo(code, 'player', onMsg) : T.ready.then(function () { return T.open(code, 'player', onMsg); });
       p.then(function (c) {
         if (dead) { c.close(); return; }
-        conn = c; send({ t: 'hello', id: id });
+        conn = c; jn = uid(); send({ t: 'hello', id: id, jn: jn });
         if (ss.get('ptplay_joined') === code && me.name && !emb) doJoin();
       }, function () { codeScreen('Could not connect. Check your signal and try again.'); });
     }
     function doJoin() {
       me.joined = true; ss.set('ptplay_name', me.name);
-      var m = { t: 'join', id: id, name: me.name }; if (me.pick >= 0) { m.team = me.pick; m.room = me.pick; }
+      jn = uid(); var m = { t: 'join', id: id, jn: jn, name: me.name }; if (me.pick >= 0) { m.team = me.pick; m.room = me.pick; }
       send(m); clearInterval(joinIv);
       joinIv = setInterval(function () { if (me.welcomed || dead) { clearInterval(joinIv); return; } send(m); }, 2500);
       render(true);
     }
     function onMsg(m) {
       if (!m || dead) return;
+      if (!lockHost(m.hn)) return; // only the first host we hear for this code
       if (m.t === 'state') {
         if (!m.s || (m.s.c && m.s.c !== code)) return;
         lastMsg = Date.now();
         if (m.s.ph === 'closed') { s = null; ov.hidden = false; ov.innerHTML = '<div class="center-p"><h2>The host ended this game</h2><p class="q">Thanks for playing.</p></div>'; return; }
         s = m.s; recvAt = Date.now(); gotState = true; ov.hidden = true;
         if (s.lk && !emb && s.lk !== curLook()) applyLook(s.lk);
-        if (me.welcomed && s.ph === 'lobby' && s.qi < 0) answered = {};
-        render();
-      } else if (m.id === id) {
-        if (m.t === 'welcome') { var first = !me.welcomed; me.welcomed = true; me.name = m.name; me.g = m.g; me.late = m.late; ss.set('ptplay_joined', code); if (first) render(true); }
-        if (m.t === 'kick') { me.kicked = true; me.welcomed = false; me.joined = false; ss.set('ptplay_joined', ''); render(true); }
+        render(); resendIfLost();
+      } else if (m.t === 'welcome' && jn && m.jn === jn) {
+        var first = !me.welcomed; me.welcomed = true; me.name = m.name; me.g = m.g; me.slot = m.sl; ss.set('ptplay_joined', code); if (first) render(true); else topbar();
+      } else if (m.t === 'kick' && ((jn && m.jn === jn) || (me.slot && m.sl === me.slot))) {
+        me.kicked = true; me.welcomed = false; me.joined = false; me.slot = 0; ss.set('ptplay_joined', ''); render(true);
       }
     }
     var wd = setInterval(function () {
       if (dead) return;
       if (conn && !gotState && Date.now() - startAt > 9000 && key === 'conn') { codeScreen('No game found with code ' + code + '. Check the code, or wait for the host to open the lobby.'); if (conn) conn.close(); conn = null; }
-      if (gotState && Date.now() - lastMsg > 7000 && ov.hidden) { ov.hidden = false; ov.innerHTML = '<div class="center-p"><div class="spinner"></div><h2>Waiting for host</h2><p class="q">You will pick up where you left off.</p></div>'; if (conn) send({ t: 'hello', id: id }); }
+      if (gotState && Date.now() - lastMsg > 7000 && ov.hidden) { ov.hidden = false; ov.innerHTML = '<div class="center-p"><div class="spinner"></div><h2>Waiting for host</h2><p class="q">You will pick up where you left off.</p></div>'; if (conn) { jn = jn || uid(); send({ t: 'hello', id: id, jn: jn }); } }
       tbar();
     }, 250);
     function tbar() {
-      var tb = $(root, '.tbar'); var on = s && s.ph === 'question' && s.lm;
+      var tb = $(root, '.tbar'); var on = me.welcomed && s && s.ph === 'question' && s.lm && !s.rd && !(s.lt && s.lt[me.slot]);
       tb.hidden = !on; if (!on) return;
-      var l = s.ps ? s.lf : Math.max(0, s.lf - (Date.now() - recvAt));
+      var l = s.ps ? s.lf : Math.max(0, s.lf - (Date.now() - recvAt)), sec = s.ps ? 'II' : String(Math.ceil(l / 1000));
       $(tb, 'i').style.width = (l / s.lm * 100).toFixed(1) + '%';
+      var b = $(tb, 'b'); if (b.textContent !== sec) b.textContent = sec;
+      tb.classList.toggle('hot', !s.ps && l <= 5000);
     }
-    function res() { return s && s.res ? s.res[id] : null; }
-    function spectator() { return s.sp && !s.sp.some(function (x) { return x[0] === id; }); }
+    function res() { return s && s.res && me.slot ? s.res[me.slot] : null; }
     function kf() {
       if (me.kicked) return 'kick';
       if (!s) return key === 'code' ? 'code' : 'conn';
       if (!me.welcomed) return me.joined ? 'joining' : 'name';
-      return s.ph + ':' + s.qi + ':' + (answered[s.qi] != null ? 'a' : '') + (s.lt && s.lt[id] ? 'l' : '');
+      return s.ph + ':' + s.qi + ':' + (s.rd ? 'r' : '') + (s.ph === 'question' && answered.get(s.qi) != null ? 'a' : '') + (s.lt && s.lt[me.slot] ? 'l' : '');
     }
     function render(force) {
       topbar();
@@ -842,7 +956,7 @@
       if (k === 'code' || k === 'conn') return;
       if (!force && k === key) return partial();
       key = k; clearInterval(tapIv); tapIv = 0;
-      if (s && s.res && s.res[id]) me.outQ = !!s.res[id][4];
+      if (res()) me.outQ = !!res()[4];
       if (k === 'kick') return setBody('<div class="center-p"><h2>You were removed from this game</h2><p class="q">Ask the host if this was a mistake.</p><button class="btn" data-a="another">Join another game</button></div>');
       if (k === 'name') return nameScreen();
       if (k === 'joining') return setBody('<div class="center-p"><div class="spinner"></div><p class="q">Joining…</p></div>');
@@ -860,22 +974,30 @@
       var g = s.gr && me.g >= 0 ? s.gr[me.g] : null;
       setBody('<div class="center-p"><div class="orb" style="--c:' + gc() + ';--ct:' + ink(gc()) + '">' + esc(me.name.charAt(0).toUpperCase()) + '</div><h2>You\'re in!</h2><p>' + esc(me.name) + (g ? ' · <b style="color:' + txc(g[1]) + '">' + esc(g[0]) + '</b>' : '') + '</p><p class="q">Watch the big screen. The game starts soon.</p></div>');
     }
-    function qHead() { return '<div class="pq"><small>' + (s.qi + 1) + ' / ' + s.qn + ' · ' + TL[s.q.ty] + '</small>' + esc(s.q.q) + '</div>'; }
-    function lock(a) { answered[s.qi] = a; send({ t: 'answer', id: id, q: s.qi, a: a }); render(true); }
+    function qHead() { return '<div class="pq"><small>' + (s.qi + 1) + ' / ' + s.qn + ' · ' + (s.q.ty === 'tug' && !s.gr ? 'Fastest fingers' : TL[s.q.ty]) + '</small>' + esc(s.q.q) + '</div>'; }
+    var sentAt = 0;
+    function lock(a) { answered.set(s.qi, a); sentAt = Date.now(); send({ t: 'answer', id: id, q: s.qi, a: a }); render(true); }
+    function resendIfLost() {
+      if (!s || s.ph !== 'question' || s.rd || !s.aq || !me.slot || s.aq.indexOf(me.slot) >= 0 || Date.now() - sentAt < 2500) return;
+      var a = answered.get(s.qi); if (a == null) return;
+      sentAt = Date.now(); send({ t: 'answer', id: id, q: s.qi, a: a });
+    }
     function pQuestion() {
-      var q = s.q, t = q.ty, h = qHead(), vs = '';
-      if (s.lt && s.lt[id]) return setBody('<div class="center-p"><div class="orb" style="--c:' + gc() + ';--ct:' + ink(gc()) + '">✓</div><h2>You\'re in</h2><p class="q">Jump in on the next question.</p></div>');
-      if (s.du && s.du[id] != null) vs = '<div class="vs">' + (s.du[id] ? 'Duel: you vs <b>' + esc(s.du[id]) + '</b>' : 'Bye this round: answer right for +500') + '</div>';
+      var q = s.q, t = q.ty, h = qHead(), vs = '', mine = answered.get(s.qi);
+      if (s.lt && s.lt[me.slot]) return setBody('<div class="center-p"><div class="orb" style="--c:' + gc() + ';--ct:' + ink(gc()) + '">✓</div><h2>You\'re in</h2><p class="q">Jump in on the next question.</p></div>');
+      if (s.rd) return setBody(h + '<div class="center-p readit-p"><span class="mark" aria-hidden="true"></span><h2>Read it</h2><p class="q">Answers appear in a moment.</p></div>');
+      var du = s.du && s.du[me.slot];
+      if (du != null) vs = '<div class="vs">' + (du ? 'Duel: you vs <b>' + esc(du) + '</b>' : 'Bye this round: answer right for +500') + '</div>';
       if (s.sp) {
-        var inSp = s.sp.some(function (x) { return x[0] === id; });
+        var inSp = s.sp.some(function (x) { return x[0] === me.slot; });
         if (inSp) vs = '<div class="vs"><b>Spotlight duel!</b> Everyone is watching</div>';
         else {
-          if (answered[s.qi] != null) return setBody(h + '<div class="center-p"><h2>Prediction locked</h2><p class="q">You picked ' + esc(s.sp[answered[s.qi]][1]) + '</p></div>');
+          if (mine != null) return setBody(h + '<div class="center-p"><h2>Prediction locked</h2><p class="q">You picked ' + esc(s.sp[mine] ? s.sp[mine][1] : '') + '</p></div>');
           return setBody(h + '<div class="vs">Who wins the spotlight duel? +200 if you are right</div><div class="gpick">' + s.sp.map(function (x, i) { return '<button class="gbtn" data-pick="' + i + '" style="--c:' + COL[i ? 1 : 0] + '"><i></i>' + esc(x[1]) + '</button>'; }).join('') + '</div>');
         }
       }
       if (s.m === 'last' && me.outQ && (t === 'mc' || t === 'tf' || t === 'order' || t === 'slider')) vs = '<div class="vs">You\'re spectating: predict for +100</div>';
-      if (answered[s.qi] != null && t !== 'tug' && t !== 'buzz') return setBody(h + vs + '<div class="center-p"><div class="orb" style="--c:' + gc() + ';--ct:' + ink(gc()) + '">✓</div><h2>Locked in</h2><p class="q">' + (t === 'poll' || t === 'cloud' ? 'Thanks for sharing.' : 'Fingers crossed.') + '</p></div>');
+      if (mine != null && t !== 'tug' && t !== 'buzz') return setBody(h + vs + '<div class="center-p"><div class="orb" style="--c:' + gc() + ';--ct:' + ink(gc()) + '">✓</div><h2>Locked in</h2><p class="q">' + (t === 'poll' || t === 'cloud' ? 'Thanks for sharing.' : 'Fingers crossed.') + '</p></div>');
       if (t === 'mc' || t === 'poll' || t === 'tf') {
         var o = t === 'tf' ? tfOpts() : q.o;
         return setBody(h + vs + '<div class="tiles">' + o.map(function (x, i) { return '<button class="tile" data-ans="' + i + '" style="--c:' + COL[i] + ';--ct:' + ink(COL[i]) + '"><span class="l">' + 'ABCD'[i] + glyph(i) + '</span>' + esc(x) + '</button>'; }).join('') + '</div>');
@@ -895,11 +1017,11 @@
         setBody(h + '<div class="tapn">0 taps</div><button class="tap" style="--c:' + gc() + ';--ct:' + ink(gc()) + ';--grad2:linear-gradient(135deg,' + gc() + ',color-mix(in srgb,' + gc() + ' 60%,#000))">TAP</button><p class="q" style="text-align:center">' + (s.gr ? 'Pull for ' + esc(s.gr[me.g] ? s.gr[me.g][0] : 'your team') : 'Most taps wins') + '</p>');
         var tb = $(body, '.tap');
         tb.addEventListener('pointerdown', function (e) { e.preventDefault(); tapN++; tapQ++; $(body, '.tapn').textContent = tapN + ' taps'; });
-        tapIv = setInterval(function () { if (tapQ) { send({ t: 'tap', id: id, n: tapQ }); tapQ = 0; } }, 300);
+        tapIv = setInterval(function () { if (tapQ) { send({ t: 'tap', id: id, n: tapQ }); tapQ = 0; } }, 1000);
         return;
       }
       if (t === 'buzz') {
-        if (answered[s.qi] != null) return setBody(h + '<div class="center-p buzzst"></div>'), partial();
+        if (mine != null) { setBody(h + '<div class="center-p buzzst"></div>'); return partial(true); }
         setBody(h + '<button class="tap buzz" data-a="buzz">BUZZ</button><p class="q" style="text-align:center">First to buzz answers out loud</p>');
       }
     }
@@ -907,16 +1029,20 @@
       var it = s.q.it;
       setBody(pre + '<div class="ord">' + it.map(function (x, i) { var n = me.ord.indexOf(i); return '<button class="' + (n >= 0 ? 'set' : '') + '" data-ord="' + i + '"><b>' + (n >= 0 ? n + 1 : '') + '</b>' + esc(x) + '</button>'; }).join('') + '</div><div style="display:flex;gap:10px;justify-content:center"><button class="btn ghost" data-a="oclr">Clear</button><button class="btn" data-a="olock"' + (me.ord.length === it.length ? '' : ' disabled') + '>Lock in</button></div>');
     }
-    function partial() {
-      if (!s || s.ph !== 'question' || s.q.ty !== 'buzz' || answered[s.qi] == null) return;
+    var lastBz = '';
+    function partial(force) {
+      if (!s || s.ph !== 'question' || s.q.ty !== 'buzz' || answered.get(s.qi) == null) return;
       var st = $(body, '.buzzst'); if (!st) return;
-      var pos = s.bz ? s.bz.map(function (x) { return x[0]; }).indexOf(id) : -1;
-      st.innerHTML = pos === 0 ? '<div class="orb" style="--c:var(--m);color:var(--mtx)">!</div><h2>You\'re up!</h2><p>Say your answer out loud</p>' : pos > 0 ? '<div class="orb" style="--c:var(--y)">' + (pos + 1) + '</div><h2>You buzzed</h2><p class="q">' + esc(s.bz[0][1]) + ' is answering. You are next in line after ' + pos + '.</p>' : '<div class="orb">✓</div><h2>Buzzed</h2><p class="q">Watch the big screen.</p>';
+      var pos = s.bz ? s.bz.map(function (x) { return x[0]; }).indexOf(me.slot) : -1, k = pos + ':' + (s.bz && s.bz[0] ? s.bz[0][1] : '');
+      if (!force && k === lastBz && st.firstChild) return; lastBz = k;
+      st.innerHTML = pos === 0 ? '<div class="orb" style="--c:var(--m);--ct:var(--mtx)">!</div><h2>You\'re up!</h2><p>Say your answer out loud</p>'
+        : pos > 0 ? '<div class="orb" style="--c:var(--y);--ct:var(--a3t)">' + (pos + 1) + '</div><h2>You\'re ' + ordn(pos + 1) + ' in the queue</h2><p class="q">' + esc(s.bz[0][1]) + ' is answering first.</p>'
+        : '<div class="orb" style="--c:' + gc() + ';--ct:' + ink(gc()) + '">✓</div><h2>Buzzed</h2><p class="q">Watch the big screen.</p>';
     }
     function pReveal() {
       var r = res(), rv = s.rv || {}, t = s.q.ty, h = '';
       if (!r) return setBody('<div class="center-p"><h2>Watch the big screen</h2><p class="q">You will play from the next question.</p></div>');
-      var dr = s.dr && s.dr[id], calm = !!s.k, sub = '';
+      var dr = s.dr && s.dr[me.slot], calm = !!s.k, sub = '';
       if (dr) sub = dr[0] === 1 ? 'You beat ' + esc(dr[2]) + (dr[1] ? ' by ' + (dr[1] / 10).toFixed(1) + ' s' : '') : dr[0] === 0 ? esc(dr[2]) + ' took this duel' + (dr[1] && r[2] === 1 ? ' by ' + (dr[1] / 10).toFixed(1) + ' s' : '') : dr[0] === 2 ? 'Bye this round' : 'No winner in this duel';
       if (rv.spot && r[2] !== -1 && !s.dr) sub = rv.spot[2] < 0 ? 'Neither got it' : esc(rv.spot[rv.spot[2]]) + ' won the spotlight';
       if (s.m === 'last' && r[4] && r[2] === 0 && !me.wasOut) sub = 'You\'re out. Stay and predict for points.';
@@ -926,8 +1052,8 @@
       if (t === 'slider' && rv.ans != null) ansTxt = 'Answer: ' + esc(rv.ans);
       if (t === 'buzz') ansTxt = 'Answer: ' + esc(rv.ans);
       if (r[2] === 1) h = '<div class="orb">✓</div><h2>Correct</h2><div class="pts">+' + fmt(r[0]) + '</div>' + (r[3] >= 2 && !calm ? '<p><b style="color:var(--y)">' + r[3] + ' in a row</b></p>' : '');
-      else if (r[2] === 0) h = '<div class="orb bad">✕</div><h2>Not this time</h2>' + (r[0] ? '<div class="pts">+' + fmt(r[0]) + '</div><p class="q">for getting close</p>' : '') + '<p class="q">' + CHEER[(s.qi + id.charCodeAt(0)) % CHEER.length] + '</p>';
-      else h = '<div class="orb" style="--c:' + gc() + ';--ct:' + ink(gc()) + '">' + (t === 'tug' ? '💪' : '★') + '</div><h2>' + (t === 'poll' || t === 'cloud' ? 'Thanks for sharing' : t === 'tug' ? 'Tug over' : 'Round over') + '</h2>' + (r[0] ? '<div class="pts">+' + fmt(r[0]) + '</div>' : '');
+      else if (r[2] === 0) h = '<div class="orb bad">✕</div><h2>Not this time</h2>' + (r[0] ? '<div class="pts">+' + fmt(r[0]) + '</div><p class="q">for getting close</p>' : '') + '<p class="q">' + CHEER[(s.qi + me.slot) % CHEER.length] + '</p>';
+      else h = '<div class="orb" style="--c:' + gc() + ';--ct:' + ink(gc()) + '">' + (t === 'tug' ? '💪' : '★') + '</div><h2>' + (t === 'poll' || t === 'cloud' ? 'Thanks for sharing' : t === 'tug' ? (s.gr ? 'Tug over' : 'Time\'s up') : 'Round over') + '</h2>' + (r[0] ? '<div class="pts">+' + fmt(r[0]) + '</div>' : '');
       setBody('<div class="center-p">' + h + (sub ? '<p class="vs">' + sub + '</p>' : '') + (ansTxt && r[2] !== 1 ? '<p class="q">' + ansTxt + '</p>' : '') + (rv.why ? '<p class="q" style="font-size:.98rem">' + esc(rv.why) + '</p>' : '') + '</div>');
       me.wasOut = !!r[4];
     }
@@ -966,7 +1092,7 @@
         case 'word': { var w = $(body, 'input').value.trim().split(/\s+/)[0]; if (!w) return; lock(w.slice(0, 18)); break; }
         case 'oclr': me.ord = []; orderUI(qHead()); break;
         case 'olock': lock(me.ord.slice()); break;
-        case 'buzz': answered[s.qi] = 1; send({ t: 'buzz', id: id }); render(true); break;
+        case 'buzz': answered.set(s.qi, 1); send({ t: 'buzz', id: id }); render(true); break;
       }
     }
     function onClick(e) {

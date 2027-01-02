@@ -50,40 +50,56 @@
     });
   })).catch(function () { return false; }).then(function (ok) { live = !!ok; return live; });
 
-  /* ---- demo bus ---- */
-  var bus = {}; // code -> {conns:Set, bc}
-  function demoOpen(code, role, onMessage) {
-    var b = bus[code];
+  /* Two topics per game: 'ptplay-CODE' (host -> phones, state) and 'ptplay-CODE-up' (phones -> host, intents).
+     The host listens on -up and sends on the main topic; everyone else does the opposite, so phones never see each
+     other's intents (scale + privacy). */
+  function topics(code, role) { var dn = 'ptplay-' + code, up = dn + '-up'; return role === 'host' ? { listen: up, say: dn } : { listen: dn, say: up }; }
+  /* ---- demo bus (same two-topic shape; BroadcastChannel carries it across tabs) ---- */
+  var bus = {}; // topic -> {conns:Set, refs, bc}
+  function topic(name) {
+    var b = bus[name];
     if (!b) {
-      b = bus[code] = { conns: new Set(), bc: null };
+      b = bus[name] = { conns: new Set(), refs: 0, bc: null };
       try {
-        b.bc = new BroadcastChannel('ptplay-' + code);
+        b.bc = new BroadcastChannel(name);
         b.bc.onmessage = function (e) { b.conns.forEach(function (c) { c.deliver(e.data); }); };
       } catch (e) { b.bc = null; }
     }
+    b.refs++; return b;
+  }
+  function untopic(name) { var b = bus[name]; if (b && --b.refs <= 0) { if (b.bc) try { b.bc.close(); } catch (e) {} delete bus[name]; } }
+  function demoOpen(code, role, onMessage) {
+    var tp = topics(code, role), L = topic(tp.listen), S = topic(tp.say), closed = false;
     var conn = {
-      deliver: function (m) { try { onMessage(m); } catch (e) { console.warn(e); } },
+      deliver: function (m) { if (!closed) try { onMessage(m); } catch (e) { console.warn(e); } },
       send: function (msg) {
+        if (closed) return;
         var data = JSON.parse(JSON.stringify(msg));
-        b.conns.forEach(function (c) { if (c !== conn) setTimeout(function () { if (b.conns.has(c)) c.deliver(data); }, 15 + Math.random() * 25); });
-        if (b.bc) try { b.bc.postMessage(data); } catch (e) {}
+        S.conns.forEach(function (c) { if (c !== conn) setTimeout(function () { if (S.conns.has(c)) c.deliver(data); }, 15 + Math.random() * 25); });
+        if (S.bc) try { S.bc.postMessage(data); } catch (e) {}
       },
-      close: function () { b.conns.delete(conn); if (!b.conns.size) { if (b.bc) try { b.bc.close(); } catch (e) {} delete bus[code]; } }
+      close: function () { if (closed) return; closed = true; L.conns.delete(conn); untopic(tp.listen); untopic(tp.say); }
     };
-    b.conns.add(conn);
+    L.conns.add(conn);
     return Promise.resolve({ send: conn.send, close: conn.close, live: false });
   }
 
   function liveOpen(code, role, onMessage) {
-    var ch = client.channel('ptplay-' + code, { config: { broadcast: { self: false, ack: false } } });
+    var tp = topics(code, role), cfg = { config: { broadcast: { self: false, ack: false } } };
+    var ch = client.channel(tp.listen, cfg);
+    /* Phones never join the send topic: supabase-js delivers broadcasts on an unjoined channel over HTTP, so a phone
+       never receives the other phones' intents. */
+    var out = client.channel(tp.say, cfg);
     ch.on('broadcast', { event: 'm' }, function (p) { try { onMessage(p.payload); } catch (e) { console.warn(e); } });
-    return subscribe(ch, 6000).then(function () {
+    /* The host sends state often, so it joins its send topic too (nobody else sends there, self:false = silent). */
+    var ready = role === 'host' ? Promise.all([subscribe(ch, 6000), subscribe(out, 6000)]) : subscribe(ch, 6000);
+    return ready.then(function () {
       return {
         live: true,
-        send: function (msg) { try { ch.send({ type: 'broadcast', event: 'm', payload: msg }); } catch (e) {} },
-        close: function () { try { client.removeChannel(ch); } catch (e) {} }
+        send: function (msg) { try { var r = out.send({ type: 'broadcast', event: 'm', payload: msg }); if (r && r.catch) r.catch(function () {}); } catch (e) {} },
+        close: function () { try { client.removeChannel(ch); } catch (e) {} try { client.removeChannel(out); } catch (e) {} }
       };
-    }, function (e) { try { client.removeChannel(ch); } catch (x) {} throw e; });
+    }, function (e) { try { client.removeChannel(ch); client.removeChannel(out); } catch (x) {} throw e; });
   }
 
   window.PTTransport = {
