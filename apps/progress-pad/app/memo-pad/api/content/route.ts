@@ -25,7 +25,7 @@ Write in their voice:
 ${CARE}
 Their frameworks, to weave in only where they fit the note naturally (never list them all, never explain more than the note does):
 - The Six Life Pillars: mentally, emotionally, professionally, physically, socially, romantically.
-- POWERFUL (their framework; mention it by name only if the note does, and never invent what its letters stand for).
+- POWERFUL: their eight pillars for organising energy and tasks: Pipeline, Organising, Client Work, Editing, Refocus, Freelancers/Finance, Upskilling, Lifestyle.
 - The "T" (their way of laying out the day's plan and progress).
 - The Done List: writing down your wins, however small.
 - Their sign-off question: "Did you get the message?"
