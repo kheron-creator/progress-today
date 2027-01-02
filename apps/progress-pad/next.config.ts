@@ -30,6 +30,8 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       { source: "/", destination: BASE_PATH, permanent: false },
+      // Progress Today Play, the live game show, is a static app in public/play.
+      { source: "/play", destination: "/play/index.html", permanent: false },
       // Older Memo Pad links ended in .html; send them to the clean address.
       { source: `/memo-pad/:page(${MEMO_PAD_PAGES}).html`, destination: "/memo-pad/:page", permanent: false },
       { source: "/memo-pad/tutorials/index.html", destination: "/memo-pad/tutorials", permanent: false },
